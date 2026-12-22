@@ -1,0 +1,152 @@
+import type { MarketConfig, RetailerConfig } from "@/lib/pc-tools-types";
+
+export const DEFAULT_MARKETS: MarketConfig[] = [
+  {
+    country_code: "US",
+    name: "United States",
+    currency_code: "USD",
+    currency_symbol: "$",
+    tax_display_mode: "tax_excluded",
+    tax_label: "Sales tax added at checkout (varies by state)",
+    regional_price_factor: 1.0,
+    default_kwh_rate: 0.16,
+    enabled: true,
+    sort_order: 1,
+  },
+  {
+    country_code: "MY",
+    name: "Malaysia",
+    currency_code: "MYR",
+    currency_symbol: "RM ",
+    tax_display_mode: "tax_included",
+    tax_label: "SST typically included in retail list prices",
+    regional_price_factor: 1.06,
+    default_kwh_rate: 0.45,
+    enabled: true,
+    sort_order: 2,
+  },
+  {
+    country_code: "UK",
+    name: "United Kingdom",
+    currency_code: "GBP",
+    currency_symbol: "£",
+    tax_display_mode: "tax_included",
+    tax_label: "Includes 20% UK VAT",
+    regional_price_factor: 1.18,
+    default_kwh_rate: 0.24,
+    enabled: true,
+    sort_order: 3,
+  },
+  {
+    country_code: "EU",
+    name: "Europe (Germany / EU)",
+    currency_code: "EUR",
+    currency_symbol: "€",
+    tax_display_mode: "tax_included",
+    tax_label: "Includes ~19% VAT (typical DE retail)",
+    regional_price_factor: 1.19,
+    default_kwh_rate: 0.3,
+    enabled: true,
+    sort_order: 4,
+  },
+  {
+    country_code: "SG",
+    name: "Singapore",
+    currency_code: "SGD",
+    currency_symbol: "S$",
+    tax_display_mode: "tax_included",
+    tax_label: "Includes 9% GST",
+    regional_price_factor: 1.08,
+    default_kwh_rate: 0.3,
+    enabled: true,
+    sort_order: 5,
+  },
+  {
+    country_code: "AU",
+    name: "Australia",
+    currency_code: "AUD",
+    currency_symbol: "A$",
+    tax_display_mode: "tax_included",
+    tax_label: "Includes 10% GST",
+    regional_price_factor: 1.1,
+    default_kwh_rate: 0.32,
+    enabled: true,
+    sort_order: 6,
+  },
+  {
+    country_code: "CA",
+    name: "Canada",
+    currency_code: "CAD",
+    currency_symbol: "C$",
+    tax_display_mode: "tax_excluded",
+    tax_label: "GST/HST/PST added at checkout (varies by province)",
+    regional_price_factor: 1.02,
+    default_kwh_rate: 0.16,
+    enabled: true,
+    sort_order: 7,
+  },
+  {
+    country_code: "JP",
+    name: "Japan",
+    currency_code: "JPY",
+    currency_symbol: "¥",
+    tax_display_mode: "tax_included",
+    tax_label: "Includes 10% Consumption Tax",
+    regional_price_factor: 1.12,
+    default_kwh_rate: 31,
+    enabled: true,
+    sort_order: 8,
+  },
+];
+
+export const DEFAULT_RETAILERS: RetailerConfig[] = [
+  // United States
+  { id: "ret-us-newegg", slug: "newegg-us", name: "Newegg", market_code: "US", base_url: "https://www.newegg.com", search_url_template: "https://www.newegg.com/p/pl?d={query}", integration_type: "reference_directory", shipping_note: "Free shipping on eligible items; varies by seller", enabled: true, sort_order: 1 },
+  { id: "ret-us-amazon", slug: "amazon-us", name: "Amazon US", market_code: "US", base_url: "https://www.amazon.com", search_url_template: "https://www.amazon.com/s?k={query}", integration_type: "reference_directory", shipping_note: "Check seller rating; Prime shipping varies", enabled: true, sort_order: 2 },
+  { id: "ret-us-bestbuy", slug: "bestbuy-us", name: "Best Buy", market_code: "US", base_url: "https://www.bestbuy.com", search_url_template: "https://www.bestbuy.com/site/searchpage.jsp?st={query}", integration_type: "reference_directory", shipping_note: "Free standard shipping or store pickup on most parts", enabled: true, sort_order: 3 },
+  { id: "ret-us-bh", slug: "bhphoto-us", name: "B&H Photo", market_code: "US", base_url: "https://www.bhphotovideo.com", search_url_template: "https://www.bhphotovideo.com/c/search?q={query}", integration_type: "reference_directory", shipping_note: "Free expedited shipping on orders over $49", enabled: true, sort_order: 4 },
+  { id: "ret-us-microcenter", slug: "microcenter-us", name: "Micro Center", market_code: "US", base_url: "https://www.microcenter.com", search_url_template: "https://www.microcenter.com/search/search_results.aspx?Ntt={query}", integration_type: "reference_directory", shipping_note: "Many CPU/GPU deals are in-store pickup only", enabled: true, sort_order: 5 },
+  // Malaysia
+  { id: "ret-my-idealtech", slug: "idealtech-my", name: "Ideal Tech PC", market_code: "MY", base_url: "https://idealtech.com.my", search_url_template: "https://idealtech.com.my/?s={query}&post_type=product", integration_type: "reference_directory", shipping_note: "Courier shipping across Peninsular & East Malaysia", enabled: true, sort_order: 1 },
+  { id: "ret-my-czone", slug: "czone-my", name: "C-Zone", market_code: "MY", base_url: "https://www.czone.com.my", search_url_template: "https://www.czone.com.my/search?q={query}", integration_type: "reference_directory", shipping_note: "Pickup at Low Yat / Klang Valley or delivery", enabled: true, sort_order: 2 },
+  { id: "ret-my-allit", slug: "allit-my", name: "ALL IT Hypermarket", market_code: "MY", base_url: "https://www.allithypermarket.com.my", search_url_template: "https://www.allithypermarket.com.my/search?q={query}", integration_type: "reference_directory", shipping_note: "Store pickup & nationwide courier delivery", enabled: true, sort_order: 3 },
+  { id: "ret-my-viewnet", slug: "viewnet-my", name: "Viewnet", market_code: "MY", base_url: "https://www.viewnet.com.my", search_url_template: "https://www.viewnet.com.my/search?q={query}", integration_type: "reference_directory", shipping_note: "Local retail stock; confirm branch availability", enabled: true, sort_order: 4 },
+  // United Kingdom
+  { id: "ret-uk-scan", slug: "scan-uk", name: "Scan UK", market_code: "UK", base_url: "https://www.scan.co.uk", search_url_template: "https://www.scan.co.uk/search?q={query}", integration_type: "reference_directory", shipping_note: "UK courier shipping; check next-day cutoff", enabled: true, sort_order: 1 },
+  { id: "ret-uk-ocuk", slug: "ocuk-uk", name: "Overclockers UK", market_code: "UK", base_url: "https://www.overclockers.co.uk", search_url_template: "https://www.overclockers.co.uk/search?sSearch={query}", integration_type: "reference_directory", shipping_note: "DPD courier shipping across UK", enabled: true, sort_order: 2 },
+  { id: "ret-uk-amazon", slug: "amazon-uk", name: "Amazon UK", market_code: "UK", base_url: "https://www.amazon.co.uk", search_url_template: "https://www.amazon.co.uk/s?k={query}", integration_type: "reference_directory", shipping_note: "Check seller dispatch; Prime delivery varies", enabled: true, sort_order: 3 },
+  // Europe (Germany / EU)
+  { id: "ret-eu-alternate", slug: "alternate-de", name: "Alternate", market_code: "EU", base_url: "https://www.alternate.de", search_url_template: "https://www.alternate.de/listing.xhtml?q={query}", integration_type: "reference_directory", shipping_note: "DHL shipping across DE/EU", enabled: true, sort_order: 1 },
+  { id: "ret-eu-caseking", slug: "caseking-de", name: "Caseking", market_code: "EU", base_url: "https://www.caseking.de", search_url_template: "https://www.caseking.de/search?q={query}", integration_type: "reference_directory", shipping_note: "EU courier shipping; verify stock per SKU", enabled: true, sort_order: 2 },
+  { id: "ret-eu-amazon", slug: "amazon-de", name: "Amazon DE", market_code: "EU", base_url: "https://www.amazon.de", search_url_template: "https://www.amazon.de/s?k={query}", integration_type: "reference_directory", shipping_note: "Prices include DE VAT; adjusted for EU destination", enabled: true, sort_order: 3 },
+  // Singapore
+  { id: "ret-sg-dynacore", slug: "dynacore-sg", name: "Dynacore", market_code: "SG", base_url: "https://www.dynacoretech.com", search_url_template: "https://www.dynacoretech.com/search?q={query}", integration_type: "reference_directory", shipping_note: "Sim Lim Square pickup or islandwide delivery", enabled: true, sort_order: 1 },
+  { id: "ret-sg-bizgram", slug: "bizgram-sg", name: "Bizgram", market_code: "SG", base_url: "https://www.bizgram.com", search_url_template: "https://www.bizgram.com/?s={query}", integration_type: "reference_directory", shipping_note: "Confirm walk-in cash/NETS vs online price", enabled: true, sort_order: 2 },
+  { id: "ret-sg-amazon", slug: "amazon-sg", name: "Amazon SG", market_code: "SG", base_url: "https://www.amazon.sg", search_url_template: "https://www.amazon.sg/s?k={query}", integration_type: "reference_directory", shipping_note: "Check local vs US/JP import warranty", enabled: true, sort_order: 3 },
+  // Australia
+  { id: "ret-au-pccg", slug: "pccasegear-au", name: "PCCaseGear", market_code: "AU", base_url: "https://www.pccasegear.com", search_url_template: "https://www.pccasegear.com/search?query={query}", integration_type: "reference_directory", shipping_note: "Calculated shipping by postcode", enabled: true, sort_order: 1 },
+  { id: "ret-au-scorptec", slug: "scorptec-au", name: "Scorptec", market_code: "AU", base_url: "https://www.scorptec.com.au", search_url_template: "https://www.scorptec.com.au/search/go?w={query}", integration_type: "reference_directory", shipping_note: "Store pickup in VIC/NSW/QLD or courier", enabled: true, sort_order: 2 },
+  { id: "ret-au-mwave", slug: "mwave-au", name: "Mwave", market_code: "AU", base_url: "https://www.mwave.com.au", search_url_template: "https://www.mwave.com.au/searchresult?w={query}", integration_type: "reference_directory", shipping_note: "Courier delivery across Australia", enabled: true, sort_order: 3 },
+  // Canada
+  { id: "ret-ca-cc", slug: "canadacomputers-ca", name: "Canada Computers", market_code: "CA", base_url: "https://www.canadacomputers.com", search_url_template: "https://www.canadacomputers.com/en/search?s={query}", integration_type: "reference_directory", shipping_note: "In-store pickup or courier across Canada", enabled: true, sort_order: 1 },
+  { id: "ret-ca-memex", slug: "memoryexpress-ca", name: "Memory Express", market_code: "CA", base_url: "https://www.memoryexpress.com", search_url_template: "https://www.memoryexpress.com/Search/Products?Search={query}", integration_type: "reference_directory", shipping_note: "Flat-rate/calculated courier shipping", enabled: true, sort_order: 2 },
+  { id: "ret-ca-newegg", slug: "newegg-ca", name: "Newegg CA", market_code: "CA", base_url: "https://www.newegg.ca", search_url_template: "https://www.newegg.ca/p/pl?d={query}", integration_type: "reference_directory", shipping_note: "Watch shipping origin (CA vs US warehouse)", enabled: true, sort_order: 3 },
+  // Japan
+  { id: "ret-jp-dospara", slug: "dospara-jp", name: "Dospara", market_code: "JP", base_url: "https://www.dospara.co.jp", search_url_template: "https://www.dospara.co.jp/SBR/?q={query}", integration_type: "reference_directory", shipping_note: "Domestic Japan shipping; check points/tax", enabled: true, sort_order: 1 },
+  { id: "ret-jp-tsukumo", slug: "tsukumo-jp", name: "Tsukumo", market_code: "JP", base_url: "https://shop.tsukumo.co.jp", search_url_template: "https://shop.tsukumo.co.jp/search/?keyword={query}", integration_type: "reference_directory", shipping_note: "Akihabara retail & online shipping", enabled: true, sort_order: 2 },
+  { id: "ret-jp-amazon", slug: "amazon-jp", name: "Amazon JP", market_code: "JP", base_url: "https://www.amazon.co.jp", search_url_template: "https://www.amazon.co.jp/s?k={query}", integration_type: "reference_directory", shipping_note: "Verify sold-by Amazon.co.jp for domestic warranty", enabled: true, sort_order: 3 },
+];
+
+export const FALLBACK_EXCHANGE_RATES: Record<string, number> = {
+  USD: 1,
+  MYR: 4.187,
+  GBP: 0.78213,
+  EUR: 0.93397,
+  SGD: 1.3014,
+  AUD: 1.5426,
+  CAD: 1.4412,
+  JPY: 161.62,
+};
+
+export const FALLBACK_FX_SOURCE = "European Central Bank via Frankfurter (cached snapshot)";
+export const FALLBACK_FX_OBSERVED_AT = "2026-12-21T00:00:00Z";

@@ -22,6 +22,10 @@ export async function savePcBuildAction(input: {
   name: string;
   notes?: string;
   parts: PcBuildPartsMap;
+  marketCode?: string;
+  currencyCode?: string;
+  targetBudget?: number | null;
+  selectedOffers?: Partial<Record<string, string>>;
 }): Promise<{ ok: boolean; message: string; build?: SavedPcBuildRow }> {
   const cleanName = input.name.trim();
   if (!cleanName || cleanName.length > 120) {
@@ -52,6 +56,10 @@ export async function savePcBuildAction(input: {
           compatibility_status: report.status,
           estimated_wattage: report.estimatedWattage,
           total_price_usd: report.totalPriceUsd,
+          market_code: input.marketCode || "US",
+          currency_code: input.currencyCode || "USD",
+          target_budget: typeof input.targetBudget === "number" ? input.targetBudget : null,
+          selected_offers: (input.selectedOffers ?? {}) as unknown as Json,
         })
         .eq("id", input.id)
         .eq("user_id", user.id)
@@ -73,6 +81,10 @@ export async function savePcBuildAction(input: {
         compatibility_status: report.status,
         estimated_wattage: report.estimatedWattage,
         total_price_usd: report.totalPriceUsd,
+        market_code: input.marketCode || "US",
+        currency_code: input.currencyCode || "USD",
+        target_budget: typeof input.targetBudget === "number" ? input.targetBudget : null,
+        selected_offers: (input.selectedOffers ?? {}) as unknown as Json,
       })
       .select("id, name, notes, parts, compatibility_status, estimated_wattage, total_price_usd, created_at, updated_at")
       .single();
