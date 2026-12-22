@@ -84,6 +84,13 @@ const TITLE_ALIASES: Record<string, string> = {
   blender: "Blender",
   roblox: "Roblox",
   cp2077: "Cyberpunk 2077",
+  "call of duty mw": "Call of Duty: Modern Warfare",
+  "cod mw": "Call of Duty: Modern Warfare",
+  "mw 2019": "Call of Duty: Modern Warfare",
+  "cod mw2": "Call of Duty: Modern Warfare II",
+  "cod mw3": "Call of Duty: Modern Warfare III",
+  "cod bo6": "Call of Duty: Black Ops 6",
+  warzone: "Call of Duty: Warzone",
 };
 
 const OFFICIAL_NON_STEAM_PROFILES: Record<string, ExternalSpecProfile> = {
@@ -367,13 +374,101 @@ function parseSteamRequirementsHtml(html: string): ParsedRequirementTier {
   return tier;
 }
 
+function stripMarks(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/[®™©]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i += 1) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j += 1) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function titleSimilarity(queryClean: string, candidateClean: string): number {
+  const qTokens = queryClean.split(" ").filter(Boolean);
+  const cTokens = candidateClean.split(" ").filter(Boolean);
+  if (qTokens.length === 0 || cTokens.length === 0) return 0;
+
+  let matched = 0;
+  for (const qt of qTokens) {
+    let best = 0;
+    for (const ct of cTokens) {
+      if (qt === ct) {
+        best = 1;
+        break;
+      }
+      const maxLen = Math.max(qt.length, ct.length);
+      if (maxLen >= 4) {
+        const dist = editDistance(qt, ct);
+        const sim = 1 - dist / maxLen;
+        if (sim > best && dist <= 2) best = sim;
+      }
+    }
+    matched += best;
+  }
+
+  const coverage = matched / qTokens.length;
+  const lengthRatio = Math.min(qTokens.length, cTokens.length) / Math.max(qTokens.length, cTokens.length);
+  return coverage * 0.8 + lengthRatio * 0.2;
+}
+
 function normalizeTitle(raw: string): string {
-  const clean = raw
+  const fixed = raw
+    .trim()
+    .replace(/\bmodern\s+war\s*frame\b/gi, "modern warfare")
+    .replace(/\bmodern\s+war\s*far[a-z]?\b/gi, "modern warfare")
+    .replace(/\bfortnight\b/gi, "fortnite")
+    .replace(/\bvalorent\b/gi, "valorant")
+    .replace(/\bmincraft\b/gi, "minecraft")
+    .replace(/\beldern\s+ring\b/gi, "elden ring")
+    .replace(/\bcyber\s+punk\b/gi, "cyberpunk")
+    .replace(/\bassas+ins?\s+creed\b/gi, "assassin's creed")
+    .replace(/\bred\s+dead\s+redemtion\b/gi, "red dead redemption")
+    .replace(/\bwar\s+zone\b/gi, "warzone")
+    .replace(/^cod\b/i, "call of duty")
+    .replace(/\s+(?:(?:pc|system|minimum|recommended|hardware|game)\s+)*(?:requirements?|specs?)$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const clean = fixed
     .toLowerCase()
     .replace(/[^a-z0-9\s:'\-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return TITLE_ALIASES[clean] ?? raw.trim();
+  return TITLE_ALIASES[clean] ?? fixed;
+}
+
+type SteamSearchItem = {
+  id: number;
+  name: string;
+  type?: string;
+  platforms?: { windows?: boolean; mac?: boolean; linux?: boolean };
+};
+
+async function fetchSteamSearch(term: string): Promise<SteamSearchItem[] | null> {
+  const searchUrl = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&l=english&cc=US`;
+  const searchRes = await fetch(searchUrl, { signal: AbortSignal.timeout(4500) });
+  if (!searchRes.ok) return null;
+  const searchJson = (await searchRes.json()) as { items?: SteamSearchItem[] };
+  return searchJson.items ?? [];
 }
 
 export async function lookupExternalRequirements(rawTitle: string): Promise<ExternalSpecProfile | null> {
@@ -393,84 +488,101 @@ export async function lookupExternalRequirements(rawTitle: string): Promise<Exte
     return hit;
   }
 
-  // 2. Live Steam Store API lookup
+  // 2. Live Steam Store API lookup (with prefix fallback for slight misspellings)
   try {
-    const searchUrl = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&l=english&cc=US`;
-    const searchRes = await fetch(searchUrl, { signal: AbortSignal.timeout(4500) });
-    if (!searchRes.ok) return null;
-    const searchJson = (await searchRes.json()) as {
-      items?: { id: number; name: string; type?: string; platforms?: { windows?: boolean; mac?: boolean; linux?: boolean } }[];
-    };
-    const items = searchJson.items ?? [];
+    let items = await fetchSteamSearch(title);
+    if (!items) return null;
+
+    let usedPrefixFallback = false;
+    if (items.length === 0) {
+      const words = stripMarks(title).split(" ").filter(Boolean);
+      let tries = 0;
+      for (let len = words.length - 1; len >= 2 && tries < 2; len -= 1) {
+        tries += 1;
+        const prefixItems = await fetchSteamSearch(words.slice(0, len).join(" "));
+        if (prefixItems && prefixItems.length > 0) {
+          items = prefixItems;
+          usedPrefixFallback = true;
+          break;
+        }
+      }
+    }
+
     if (items.length === 0) {
       specCache.set(key, { at: Date.now(), value: null });
       return null;
     }
 
-    const wantLower = title.toLowerCase();
-    const junkRe = /\b(soundtrack|ost|dlc|upgrade|redmod|artbook|demo|bundle|pack|pass|skin|coin|pack|wallpaper)\b/i;
+    const wantClean = stripMarks(title);
+    const junkRe = /\b(soundtrack|ost|dlc|upgrade|redmod|artbook|demo|bundle|pack|pass|skin|coin|wallpaper)\b/i;
 
-    const best = items
+    const ranked = items
       .map((item, idx) => {
-        const nameLower = item.name.toLowerCase();
-        let score = Math.max(0, 10 - idx * 2);
-        if (nameLower === wantLower) score += 100;
-        else if (nameLower === `${wantLower} enhanced`) score += 80;
-        else if (nameLower.startsWith(wantLower)) score += 35;
-        else if (nameLower.includes(wantLower)) score += 20;
+        const candClean = stripMarks(item.name);
+        const sim = titleSimilarity(wantClean, candClean);
+        let score = Math.max(0, 10 - idx * 2) + Math.round(sim * 50);
+        if (candClean === wantClean) score += 120;
+        else if (candClean === `${wantClean} enhanced`) score += 90;
+        else if (candClean.startsWith(wantClean)) score += 35;
+        else if (candClean.includes(wantClean)) score += 20;
         if (junkRe.test(item.name) && !junkRe.test(title)) score -= 60;
         if (item.type === "app") score += 5;
-        return { item, score };
+        return { item, score, sim };
       })
-      .sort((a, b) => b.score - a.score)[0]?.item;
+      .filter((entry) => (!usedPrefixFallback ? true : entry.sim >= 0.45))
+      .sort((a, b) => b.score - a.score);
 
-    if (!best) return null;
+    for (const candidate of ranked.slice(0, 3)) {
+      const best = candidate.item;
+      const detailUrl = `https://store.steampowered.com/api/appdetails?appids=${best.id}&l=english`;
+      const detailRes = await fetch(detailUrl, { signal: AbortSignal.timeout(4500) });
+      if (!detailRes.ok) continue;
+      const detailJson = (await detailRes.json()) as Record<
+        string,
+        {
+          success?: boolean;
+          data?: {
+            name?: string;
+            type?: string;
+            platforms?: { windows?: boolean; mac?: boolean; linux?: boolean };
+            pc_requirements?: { minimum?: string; recommended?: string } | [];
+          };
+        }
+      >;
 
-    const detailUrl = `https://store.steampowered.com/api/appdetails?appids=${best.id}&l=english`;
-    const detailRes = await fetch(detailUrl, { signal: AbortSignal.timeout(4500) });
-    if (!detailRes.ok) return null;
-    const detailJson = (await detailRes.json()) as Record<
-      string,
-      {
-        success?: boolean;
-        data?: {
-          name?: string;
-          type?: string;
-          platforms?: { windows?: boolean; mac?: boolean; linux?: boolean };
-          pc_requirements?: { minimum?: string; recommended?: string } | [];
-        };
+      const entry = detailJson[String(best.id)];
+      const data = entry?.data;
+      if (!entry?.success || !data) continue;
+
+      const rawPc = Array.isArray(data.pc_requirements) ? {} : (data.pc_requirements ?? {});
+      const minTier = rawPc.minimum ? parseSteamRequirementsHtml(rawPc.minimum) : { rawLines: [] };
+      const recTier = rawPc.recommended ? parseSteamRequirementsHtml(rawPc.recommended) : undefined;
+
+      if (!minTier.cpu && !minTier.gpu && !minTier.ramGb && minTier.rawLines.length === 0) {
+        continue;
       }
-    >;
 
-    const entry = detailJson[String(best.id)];
-    const data = entry?.data;
-    if (!entry?.success || !data) return null;
+      const profile: ExternalSpecProfile = {
+        name: data.name ?? best.name,
+        kind: data.type === "software" ? "app" : "game",
+        sourceName: "Steam Store Official Specs",
+        officialUrl: `https://store.steampowered.com/app/${best.id}/`,
+        appId: best.id,
+        platforms: {
+          windows: Boolean(data.platforms?.windows ?? best.platforms?.windows ?? true),
+          mac: Boolean(data.platforms?.mac ?? best.platforms?.mac ?? false),
+          linux: Boolean(data.platforms?.linux ?? best.platforms?.linux ?? false),
+        },
+        minimum: minTier,
+        recommended: recTier && recTier.rawLines.length > 0 ? recTier : undefined,
+      };
 
-    const rawPc = Array.isArray(data.pc_requirements) ? {} : (data.pc_requirements ?? {});
-    const minTier = rawPc.minimum ? parseSteamRequirementsHtml(rawPc.minimum) : { rawLines: [] };
-    const recTier = rawPc.recommended ? parseSteamRequirementsHtml(rawPc.recommended) : undefined;
-
-    if (!minTier.cpu && !minTier.gpu && !minTier.ramGb && minTier.rawLines.length === 0) {
-      return null;
+      specCache.set(key, { at: Date.now(), value: profile });
+      return profile;
     }
 
-    const profile: ExternalSpecProfile = {
-      name: data.name ?? best.name,
-      kind: data.type === "software" ? "app" : "game",
-      sourceName: "Steam Store Official Specs",
-      officialUrl: `https://store.steampowered.com/app/${best.id}/`,
-      appId: best.id,
-      platforms: {
-        windows: Boolean(data.platforms?.windows ?? best.platforms?.windows ?? true),
-        mac: Boolean(data.platforms?.mac ?? best.platforms?.mac ?? false),
-        linux: Boolean(data.platforms?.linux ?? best.platforms?.linux ?? false),
-      },
-      minimum: minTier,
-      recommended: recTier && recTier.rawLines.length > 0 ? recTier : undefined,
-    };
-
-    specCache.set(key, { at: Date.now(), value: profile });
-    return profile;
+    specCache.set(key, { at: Date.now(), value: null });
+    return null;
   } catch {
     return null;
   }
@@ -515,11 +627,12 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
   }
 
   // NVIDIA GTX
-  const gtxMatch = l.match(/\bgtx\s*(750|950|960|970|980|1050|1060|1070|1080|1650|1660)\s*(ti|super)?/i);
+  const gtxMatch = l.match(/\bgtx\s*(660|670|680|750|950|960|970|980|1050|1060|1070|1080|1650|1660)\s*(ti|super)?/i);
   if (gtxMatch) {
     const model = gtxMatch[1];
     const suffix = (gtxMatch[2] ?? "").toLowerCase();
     const baseMap: Record<string, number> = {
+      "660": 17, "670": 20, "680": 22,
       "750": 18, "950": 24, "960": 30, "970": 37, "980": 42,
       "1050": 26, "1060": 40, "1070": 49, "1080": 55,
       "1650": 36, "1660": 45,
@@ -540,30 +653,35 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
     return { label: `NVIDIA ${raw}`, score: s, isIntegrated: false };
   }
 
-  // AMD RX
-  const rxMatch = l.match(/\brx\s*(470|480|560|570|580|590|5500|5600|5700|6400|6500|6600|6650|6700|6750|6800|6900|6950|7600|7700|7800|7900|9060|9070)\s*(xt|xtx|gre)?/i);
+  // AMD RX (including mobile M/S suffixes like RX 6600M / RX 6700S)
+  const rxMatch = l.match(/\brx\s*(470|480|560|570|580|590|5500|5600|5700|6400|6500|6550|6600|6650|6700|6750|6800|6850|6900|6950|7600|7700|7800|7900|9060|9070)\s*(m|s)?\s*(xt|xtx|gre)?\b/i);
   if (rxMatch) {
     const model = rxMatch[1];
-    const suffix = (rxMatch[2] ?? "").toLowerCase();
+    const mobileSuffix = (rxMatch[2] ?? "").toUpperCase();
+    const variant = (rxMatch[3] ?? "").toLowerCase();
     const baseMap: Record<string, number> = {
       "470": 32, "480": 36, "560": 24, "570": 35, "580": 38, "590": 41,
       "5500": 38, "5600": 49, "5700": 56,
-      "6400": 28, "6500": 33, "6600": 54, "6650": 59, "6700": 66, "6750": 69, "6800": 75, "6900": 81, "6950": 83,
+      "6400": 28, "6500": 33, "6550": 35, "6600": 54, "6650": 59, "6700": 66, "6750": 69, "6800": 75, "6850": 77, "6900": 81, "6950": 83,
       "7600": 62, "7700": 73, "7800": 79, "7900": 88,
       "9060": 67, "9070": 80,
     };
-    const bonus = suffix === "xtx" ? 6 : suffix === "xt" ? 5 : suffix === "gre" ? 3 : 0;
+    const bonus = variant === "xtx" ? 6 : variant === "xt" ? 5 : variant === "gre" ? 3 : 0;
+    const mobile = Boolean(mobileSuffix) || isLaptop;
+    const mobilePenalty = mobile ? 4 : 0;
     return {
-      label: `RX ${model}${suffix ? ` ${suffix.toUpperCase()}` : ""}${isLaptop ? " (Laptop)" : ""}`,
-      score: Math.min(99, (baseMap[model] ?? 50) + bonus - laptopPenalty),
+      label: `RX ${model}${mobileSuffix}${variant ? ` ${variant.toUpperCase()}` : ""}${mobile ? " (Laptop)" : ""}`,
+      score: Math.min(99, (baseMap[model] ?? 50) + bonus - mobilePenalty),
       isIntegrated: false,
     };
   }
 
-  // Legacy AMD R-series
+  // Legacy AMD R-series & HD series
+  if (/\br9\s*390x?\b/i.test(l)) return { label: "AMD R9 390", score: 36, isIntegrated: false };
   if (/\br9\s*290x\b/i.test(l)) return { label: "AMD R9 290X", score: 34, isIntegrated: false };
   if (/\br9\s*290\b/i.test(l)) return { label: "AMD R9 290", score: 31, isIntegrated: false };
   if (/\br9\s*280x?\b/i.test(l)) return { label: "AMD R9 280", score: 28, isIntegrated: false };
+  if (/\bhd\s*(7950|7970)\b/i.test(l)) return { label: l.includes("7970") ? "AMD HD 7970" : "AMD HD 7950", score: 20, isIntegrated: false };
   if (/\br7\s*(240|370)\b/i.test(l)) return { label: l.includes("370") ? "AMD R7 370" : "AMD R7 240", score: l.includes("370") ? 20 : 8, isIntegrated: false };
   if (/\br5\s*220\b/i.test(l)) return { label: "AMD R5 220", score: 5, isIntegrated: false };
 
@@ -654,11 +772,14 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
     };
   }
 
-  // AMD Ryzen
-  const ryzenMatch = l.match(/\bryzen\s*(3|5|7|9)[\s\-]*(\d{4})?[a-z0-9]{0,4}\b/i);
+  // AMD Ryzen (only allow shorthand R3/R5/R7/R9 when paired with a 4-digit CPU model to avoid Radeon GPU collisions)
+  const ryzenMatch =
+    l.match(/\bryzen\s*(3|5|7|9)(?:[\s\-]*(\d{4})([a-z0-9]{0,4}))?\b/i) ??
+    l.match(/\br(3|5|7|9)[\s\-]+(\d{4})([a-z0-9]{0,4})\b/i);
   if (ryzenMatch) {
     const tier = ryzenMatch[1];
     const model = ryzenMatch[2] ? Number(ryzenMatch[2]) : undefined;
+    const suffix = (ryzenMatch[3] ?? "").toUpperCase();
     const series = model ? Math.floor(model / 1000) : undefined;
     let score = tier === "9" ? 86 : tier === "7" ? 74 : tier === "5" ? 60 : 40;
     if (series) {
@@ -669,9 +790,15 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
       else score = tier === "7" ? 48 : tier === "5" ? 40 : 28;
     }
     return {
-      label: `AMD Ryzen ${tier}${model ? ` ${model}` : ""}`,
+      label: `AMD Ryzen ${tier}${model ? ` ${model}${suffix}` : ""}`,
       score,
     };
+  }
+
+  // Legacy AMD FX
+  const fxMatch = l.match(/\bfx[\s\-]*(6300|8350|8320|4300)\b/i);
+  if (fxMatch) {
+    return { label: `AMD FX-${fxMatch[1]}`, score: 22 };
   }
 
   if (/\b(celeron|pentium|athlon|n100|n200)\b/.test(l)) {
@@ -698,7 +825,9 @@ function scoreMinCpuFromRequirement(reqCpuText: string | undefined): number | un
 
 export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
   const l = text.toLowerCase();
-  const isLaptop = /\b(laptop|macbook|notebook|ultrabook)\b/.test(l);
+  const hasMobileCpu = /\b(?:i[3579][\s\-]*\d{4,5}(?:h|hk|hx|u|p)|ryzen\s*[3579][\s\-]*\d{4}(?:h|hs|hx|u))\b/i.test(l);
+  const hasMobileGpu = /\brx\s*\d{4}[ms]\b/i.test(l);
+  const isLaptop = /\b(laptop|macbook|notebook|ultrabook)\b/.test(l) || hasMobileCpu || hasMobileGpu;
   const os: UserHardwareSpecs["os"] = /\b(mac|macos|macbook|apple\s*m[1-4])\b/.test(l)
     ? "macos"
     : /\b(linux|ubuntu|fedora|steam deck|steamos)\b/.test(l)
@@ -738,6 +867,29 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
     cpuLabel: cpu.label,
     cpuScore: cpu.score,
     ramGb,
+  };
+}
+
+export function mergeUserSpecs(
+  prev: UserHardwareSpecs | undefined,
+  next: UserHardwareSpecs,
+): UserHardwareSpecs {
+  if (!prev) return next;
+  const hasNextGpu = Boolean(next.gpuLabel);
+  const hasNextCpu = Boolean(next.cpuLabel);
+  const hasNextApple = Boolean(next.isAppleSilicon);
+  return {
+    raw: prev.raw === next.raw ? next.raw : `${prev.raw}; ${next.raw}`,
+    os: next.os ?? prev.os,
+    isLaptop: Boolean(prev.isLaptop || next.isLaptop),
+    isAppleSilicon: Boolean(next.isAppleSilicon || prev.isAppleSilicon),
+    appleChip: hasNextApple ? next.appleChip : prev.appleChip,
+    gpuLabel: hasNextGpu ? next.gpuLabel : prev.gpuLabel,
+    gpuScore: hasNextGpu ? next.gpuScore : prev.gpuScore,
+    isIntegratedGpu: hasNextGpu ? next.isIntegratedGpu : prev.isIntegratedGpu,
+    cpuLabel: hasNextCpu ? next.cpuLabel : prev.cpuLabel,
+    cpuScore: hasNextCpu ? next.cpuScore : prev.cpuScore,
+    ramGb: next.ramGb ?? prev.ramGb,
   };
 }
 

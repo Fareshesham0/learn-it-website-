@@ -313,7 +313,114 @@ async function main() {
       body: JSON.stringify({ message: "what is DLSS 4?", mode: "global" }),
     })).json();
     assert(/Deep Learning Super Sampling|DLSS/i.test(w1.reply) && w1.recommendations?.some((r) => r.external && r.href.includes("wikipedia.org")), `DLSS 4 external search failed: ${JSON.stringify(w1)}`);
-    results.push("AI Live External Web Search ('what is DLSS 4?' -> Wikipedia): PASS");
+    assert(!/searched outside|outside learn it|i scanned|queried the database/i.test(w1.reply), `DLSS 4 leaked search narration: ${w1.reply}`);
+    results.push("AI Live External Web Search ('what is DLSS 4?' -> Wikipedia, no narration): PASS");
+
+    // Game title typo matching & no Wikipedia plot summary fallback (user screenshot regression!)
+    const cod = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "call of duty modern war frame requirements", mode: "global" }),
+    })).json();
+    assert(/modern warfare/i.test(cod.reply), `CoD MW typo query did not resolve to Modern Warfare: ${cod.reply}`);
+    assert(!/black ops 6/i.test(cod.reply), `CoD MW typo query leaked Black Ops 6 summary: ${cod.reply}`);
+    assert(cod.sources?.some((s) => s.url.includes("store.steampowered.com")) && Boolean(cod.diagnosticState?.specCheck), `CoD MW missing Steam specCheck: ${JSON.stringify({ sources: cod.sources, state: cod.diagnosticState })}`);
+    results.push(`AI Typo Game Matching ('call of duty modern war frame requirements' -> ${cod.diagnosticState.specCheck.name}): PASS`);
+
+    // Ensure standalone 'warframe' is NOT rewritten to 'warfare'
+    const wf = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "can my laptop run warframe?", mode: "global" }),
+    })).json();
+    assert(/warframe/i.test(wf.reply) && Boolean(wf.diagnosticState?.specCheck), `Standalone Warframe lookup failed: ${wf.reply}`);
+    results.push(`AI Standalone Game Preserved ('warframe' -> ${wf.diagnosticState.specCheck.name}): PASS`);
+
+    // 3-turn split-spec test (exact user screenshot flow!)
+    const cod2 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "cpu ryzen 7 5800h",
+        mode: "global",
+        diagnosticState: cod.diagnosticState,
+      }),
+    })).json();
+    assert(cod2.resolved === false, `Split-spec Turn 2 should ask for remaining specs, got resolved=${cod2.resolved}: ${cod2.reply}`);
+    assert(/Ryzen 7 5800H/i.test(cod2.reply), `Split-spec Turn 2 missing Ryzen 7 5800H: ${cod2.reply}`);
+    assert(!/CPU Cores, Clocks & Cache/i.test(cod2.reply), `Split-spec Turn 2 leaked CPU lesson: ${cod2.reply}`);
+    assert(Boolean(cod2.diagnosticState?.specCheck) && Boolean(cod2.diagnosticState?.userSpecs?.cpuLabel), `Split-spec Turn 2 lost state: ${JSON.stringify(cod2.diagnosticState)}`);
+
+    const cod3 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "gpu rx6600m and 24 gb ram ddr4",
+        mode: "global",
+        diagnosticState: cod2.diagnosticState,
+      }),
+    })).json();
+    assert(cod3.resolved === true, `Split-spec Turn 3 should evaluate verdict: ${cod3.reply}`);
+    assert(/RX 6600M/i.test(cod3.reply) && /Ryzen 7 5800H/i.test(cod3.reply) && /24 GB/i.test(cod3.reply), `Split-spec Turn 3 missing combined specs: ${cod3.reply}`);
+    assert(/can run.*Modern Warfare/i.test(cod3.reply), `Split-spec Turn 3 unexpected verdict: ${cod3.reply}`);
+    results.push("AI Split-Spec Accumulation (CoD MW + 'cpu ryzen 7 5800h' + 'gpu rx6600m and 24 gb ram ddr4'): PASS");
+
+    // Standalone multi-turn spec accumulation (no game named yet)
+    const sa1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "cpu ryzen 7 5800h", mode: "global" }),
+    })).json();
+    assert(/Ryzen 7 5800H/i.test(sa1.reply) && !/CPU Cores, Clocks & Cache/i.test(sa1.reply), `Standalone spec Turn 1 failed: ${sa1.reply}`);
+
+    const sa2 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "gpu rx6600m and 24 gb ram ddr4",
+        mode: "global",
+        diagnosticState: sa1.diagnosticState,
+      }),
+    })).json();
+    assert(/Ryzen 7 5800H/i.test(sa2.reply) && /RX 6600M/i.test(sa2.reply) && /24 GB/i.test(sa2.reply) && !/DDR4 vs DDR5/i.test(sa2.reply), `Standalone spec Turn 2 failed: ${sa2.reply}`);
+
+    const sa3 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "can it run call of duty modern war frame?",
+        mode: "global",
+        diagnosticState: sa2.diagnosticState,
+      }),
+    })).json();
+    assert(sa3.resolved === true && /RX 6600M/i.test(sa3.reply) && /Ryzen 7 5800H/i.test(sa3.reply) && /24 GB/i.test(sa3.reply), `Standalone spec Turn 3 failed: ${sa3.reply}`);
+    results.push("AI Standalone Multi-Turn Specs -> 'can it run call of duty modern war frame?': PASS");
+
+    // Multi-line single-message spec test (Shift+Enter payload)
+    const ml = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "cpu ryzen 7 5800h\ngpu rx6600m and 24 gb ram ddr4",
+        mode: "global",
+        diagnosticState: cod.diagnosticState,
+      }),
+    })).json();
+    assert(ml.resolved === true && /RX 6600M/i.test(ml.reply) && /Ryzen 7 5800H/i.test(ml.reply) && /24 GB/i.test(ml.reply), `Multiline spec test failed: ${ml.reply}`);
+    results.push("AI Multiline Spec Payload (Shift+Enter newline): PASS");
+
+    // Ensure zero internal search narration across all sampled AI replies
+    const narrationRe = /searched outside|outside learn it|i scanned|queried the database/i;
+    for (const [label, sample] of [
+      ["t1", t1], ["t2", t2], ["sRes", sRes], ["lRes", lRes],
+      ["d1", d1], ["d2", d2], ["b1", b1], ["g1", g1],
+      ["g2", g2], ["g2b", g2b], ["g3", g3], ["v1", v1],
+      ["w1", w1], ["cod", cod], ["wf", wf],
+      ["cod2", cod2], ["cod3", cod3], ["sa1", sa1], ["sa2", sa2], ["sa3", sa3], ["ml", ml],
+    ]) {
+      assert(!narrationRe.test(sample.reply ?? ""), `Reply ${label} leaked internal search narration: ${sample.reply}`);
+    }
+    results.push("AI Replies Narration Audit (0 internal search leaks across 21 responses): PASS");
   }
 
   // 4. Verify OpenAI Responses API Agent Loop (function_call -> function_call_output -> url_citation)

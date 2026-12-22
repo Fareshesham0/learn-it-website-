@@ -23,18 +23,25 @@ const STARTER_CHIPS = [
 
 export function AiChatWidget() {
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [diagState, setDiagState] = useState<DiagnosticState | null>(null);
-  const [agentProvider, setAgentProvider] = useState<"openai" | "fallback" | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      text: "Hi! Ask me anything — troubleshoot a PC/laptop issue, check if your device can run a game or app, find shortcuts, or look up tech questions on the web.",
+      text: "Hi! Ask me anything — troubleshoot a PC or laptop issue, check if your device can run a game or app, find OS shortcuts, or ask any tech question.",
       chips: STARTER_CHIPS,
     },
   ]);
+
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el || !open) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [input, open]);
 
   useEffect(() => {
     const el = bodyRef.current;
@@ -77,7 +84,6 @@ export function AiChatWidget() {
         }),
       });
       const data = (await res.json()) as AiChatResponse;
-      if (data.provider) setAgentProvider(data.provider);
       setDiagState(data.diagnosticState ?? null);
       setMessages((prev) => [
         ...prev,
@@ -124,11 +130,7 @@ export function AiChatWidget() {
               </span>
               <div>
                 <strong>Learn It AI</strong>
-                <small>
-                  {agentProvider === "openai"
-                    ? "OpenAI Agent · Web & Learn It tools"
-                    : "AI Agent · Live specs, fixes & web search"}
-                </small>
+                <small>Ask anything — fixes, game specs & tech</small>
               </div>
             </div>
             <div className="ai-drawer-actions">
@@ -240,7 +242,7 @@ export function AiChatWidget() {
             })}
             {loading && (
               <div className="diag-msg is-assistant">
-                <div className="diag-bubble is-thinking">Searching fixes, specs &amp; live web…</div>
+                <div className="diag-bubble is-thinking">Thinking…</div>
               </div>
             )}
           </div>
@@ -252,11 +254,18 @@ export function AiChatWidget() {
               void sendMessage(input);
             }}
           >
-            <input
-              type="text"
+            <textarea
+              ref={inputRef}
+              rows={1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="Ask anything or describe a problem..."
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void sendMessage(input);
+                }
+              }}
+              placeholder="Ask anything… (Shift+Enter for new line)"
               aria-label="Ask Learn It AI"
             />
             <button type="submit" className="icon-button" disabled={loading || !input.trim()} aria-label="Send message">
