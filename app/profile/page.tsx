@@ -38,16 +38,24 @@ export default async function ProfilePage() {
   let xpSummary = null;
   let recentXpEvents: RecentXpEvent[] = [];
   let awardedBadges: AwardedBadge[] = [];
+  let savedBuilds: { id: string; name: string; compatibility_status: string; estimated_wattage: number; total_price_usd: number; updated_at: string }[] = [];
   try {
     learningOverview = await getLearningProgressOverview(supabase, user.id);
     xpSummary = await getAuthenticatedUserXpSummary(supabase);
     recentXpEvents = await getAuthenticatedUserRecentXpEvents(supabase);
     awardedBadges = await getAuthenticatedUserBadges(supabase);
+    const { data: buildsData } = await supabase
+      .from("pc_builds")
+      .select("id, name, compatibility_status, estimated_wattage, total_price_usd, updated_at")
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false });
+    savedBuilds = buildsData ?? [];
   } catch {
     learningOverview = null;
     xpSummary = null;
     recentXpEvents = [];
     awardedBadges = [];
+    savedBuilds = [];
   }
 
   return (
@@ -176,6 +184,42 @@ export default async function ProfilePage() {
         ) : (
           <div className="profile-learning-empty">
             <EmptyState title="No XP activity yet" description="Complete a lesson and your XP activity will appear here." />
+          </div>
+        )}
+      </section>
+      <section className="profile-section profile-builds-section">
+        <SectionHeader
+          eyebrow="PC Builder"
+          title="My Saved Builds"
+          action={{ label: "Open PC Builder", href: "/build" }}
+        />
+        {savedBuilds.length > 0 ? (
+          <div className="my-builds-grid">
+            {savedBuilds.map((build) => {
+              const tone = build.compatibility_status === "ready" ? "success" : build.compatibility_status === "warnings" ? "warning" : "error";
+              return (
+                <article className="saved-build-card" key={build.id}>
+                  <div className="saved-build-head">
+                    <div>
+                      <h3>{build.name}</h3>
+                      <small>Updated {new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(build.updated_at))}</small>
+                    </div>
+                    <StatusBadge tone={tone}>{build.compatibility_status}</StatusBadge>
+                  </div>
+                  <div className="saved-build-stats">
+                    <span><strong>${Number(build.total_price_usd).toLocaleString()}</strong> est.</span>
+                    <span><strong>{build.estimated_wattage}W</strong> draw</span>
+                  </div>
+                  <Link className="button-secondary" href={`/build?build=${build.id}`}>
+                    Open in Builder
+                  </Link>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="profile-learning-empty">
+            <EmptyState title="No saved PC builds yet" description="Plan a custom desktop in the 3D PC Builder and save it under any name." />
           </div>
         )}
       </section>

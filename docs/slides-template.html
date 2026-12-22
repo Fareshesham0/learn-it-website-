@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Learn It — Improvements Slide Deck (PDF)</title>
+<style>
+  @page {
+    size: 13.333in 7.5in;
+    margin: 0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    font-family: "Inter", "Liberation Sans", "DejaVu Sans", sans-serif;
+    color: #183b38;
+    background: #f6f8f4;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .slide {
+    width: 13.333in;
+    height: 7.5in;
+    padding: 0.48in 0.65in 0.42in;
+    background: #f6f8f4;
+    position: relative;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    border-top: 8px solid #176e60;
+    display: flex;
+    flex-direction: column;
+  }
+  .slide:last-child { page-break-after: auto; break-after: auto; }
+  .slide.dark {
+    background: #10322c;
+    color: #ffffff;
+    border-top: 0;
+    border-left: 14px solid #176e60;
+    padding: 0.72in 0.85in;
+    justify-content: space-between;
+  }
+  .eyebrow {
+    font-size: 9.5pt;
+    font-weight: 700;
+    color: #176e60;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    margin: 0 0 4px;
+  }
+  .dark .eyebrow { color: #b9e0d1; }
+  h1.hero-title {
+    font-size: 42pt;
+    line-height: 1.08;
+    margin: 14px 0 18px;
+    letter-spacing: -0.025em;
+  }
+  h2.slide-title {
+    font-size: 25pt;
+    margin: 0 0 12px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #d2e0d9;
+    letter-spacing: -0.02em;
+  }
+  .pill {
+    display: inline-block;
+    background: #176e60;
+    color: #fff;
+    font-size: 9.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    padding: 6px 14px;
+    border-radius: 999px;
+    width: fit-content;
+  }
+  .hero-sub {
+    font-size: 15.5pt;
+    line-height: 1.48;
+    color: #c7e6da;
+    max-width: 9.6in;
+    margin: 0;
+  }
+  .hero-meta {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    border-top: 1.5px solid #2b7b6c;
+    padding-top: 18px;
+    font-size: 11.5pt;
+  }
+  .hero-meta small {
+    display: block;
+    font-size: 8.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #9fd0bd;
+    margin-bottom: 4px;
+  }
+  .footer {
+    position: absolute;
+    bottom: 0.22in;
+    left: 0.65in;
+    right: 0.65in;
+    display: flex;
+    justify-content: space-between;
+    font-size: 9pt;
+    color: #4e6964;
+  }
+  .dark .footer { left: 0.85in; right: 0.85in; color: #b9e0d1; }
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 14px;
+    margin-bottom: 14px;
+  }
+  .kpi {
+    background: #ffffff;
+    border: 1px solid #d2e0d9;
+    border-radius: 12px;
+    padding: 13px 16px;
+  }
+  .kpi.mint { background: #e8f2ee; }
+  .kpi .num { font-size: 27pt; font-weight: 800; color: #176e60; line-height: 1.05; }
+  .kpi.mint .num { color: #183b38; }
+  .kpi .lbl { font-size: 10.5pt; font-weight: 700; color: #4e6964; margin-top: 4px; }
+  table.compare {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5pt;
+    background: #fff;
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #d2e0d9;
+  }
+  table.compare th {
+    background: #176e60;
+    color: #fff;
+    text-align: left;
+    padding: 9px 12px;
+    font-size: 10.5pt;
+  }
+  table.compare td {
+    padding: 8px 12px;
+    border-bottom: 1px solid #e1ebe6;
+  }
+  table.compare tr:nth-child(even) td { background: #f2f7f4; }
+  .split {
+    display: grid;
+    grid-template-columns: 4.15in 1fr;
+    gap: 22px;
+    flex: 1;
+    min-height: 0;
+    align-items: stretch;
+  }
+  .split.reverse { grid-template-columns: 1fr 4.15in; }
+  .split.even { grid-template-columns: 1fr 1fr; }
+  .card {
+    background: #ffffff;
+    border: 1px solid #d2e0d9;
+    border-radius: 12px;
+    padding: 20px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+  }
+  .card h3 {
+    font-size: 15.5pt;
+    margin: 0 0 12px;
+    color: #183b38;
+  }
+  .card ul {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 11.8pt;
+    line-height: 1.5;
+    color: #3e5b56;
+  }
+  .card li { margin-bottom: 10px; }
+  .card li strong { color: #183b38; }
+  .shot-frame {
+    background: #ffffff;
+    border: 1px solid #d2e0d9;
+    border-radius: 12px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    min-height: 0;
+  }
+  .shot-frame img {
+    max-width: 100%;
+    max-height: 4.75in;
+    width: auto;
+    height: auto;
+    border-radius: 6px;
+    display: block;
+  }
+  .shot-frame.compact img { max-height: 3.65in; }
+  .cap { font-size: 9.5pt; color: #4e6964; margin-top: 6px; text-align: center; }
+  .mig-item {
+    background: #ffffff;
+    border: 1px solid #d2e0d9;
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 9px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .mig-item strong { display: block; font-size: 10.2pt; font-family: "Liberation Mono", monospace; }
+  .mig-item span { font-size: 9.8pt; color: #4e6964; }
+  .badge {
+    background: #dcf2e9;
+    color: #0e6e50;
+    font-weight: 700;
+    font-size: 9pt;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .check-row {
+    background: #f6f8f4;
+    border: 1px solid #d2e0d9;
+    border-radius: 8px;
+    padding: 9px 12px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 10.4pt;
+    font-weight: 700;
+  }
+  .dark-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+    margin: 18px 0;
+  }
+  .dark-card {
+    background: #176e60;
+    border-radius: 12px;
+    padding: 22px;
+  }
+  .dark-card h3 { margin: 0 0 10px; font-size: 16pt; color: #fff; }
+  .dark-card p { margin: 0; font-size: 11.8pt; line-height: 1.5; color: #d6ede4; }
+  .roadmap-box {
+    background: #16453d;
+    border: 1px solid #2b7b6c;
+    border-radius: 12px;
+    padding: 18px 22px;
+  }
+  .roadmap-box h3 { margin: 0 0 8px; font-size: 14.5pt; color: #fff; }
+  .roadmap-box p { margin: 0; font-size: 11.8pt; line-height: 1.5; color: #c7e6da; }
+</style>
+</head>
+<body>
+
+  <!-- Slide 1 -->
+  <section class="slide dark">
+    <div>
+      <div class="pill">PROGRESS &amp; IMPROVEMENTS DECK</div>
+      <h1 class="hero-title">Learn It Platform —<br/>Complete Build &amp; Upgrades</h1>
+      <p class="hero-sub">
+        54 officially-sourced 3-level lessons, 96 OS shortcuts (Windows / macOS / Linux),
+        interactive 2D/3D Hardware Explorer &amp; PC Builder with Auto-Fix, 30 repair guides,
+        multi-turn diagnostic AI, and live Supabase PostgreSQL 17 integration.
+      </p>
+    </div>
+    <div class="hero-meta">
+      <div><small>REPOSITORY</small><strong>Fareshesham0/learn-it-website-</strong></div>
+      <div><small>BRANCH</small><strong>feat/complete-learn-it-platform</strong></div>
+      <div><small>DATABASE</small><strong>Supabase Postgres 17 (Live)</strong></div>
+      <div><small>DATE</small><strong>December 22, 2026</strong></div>
+    </div>
+  </section>
+
+  <!-- Slide 2 -->
+  <section class="slide">
+    <p class="eyebrow">Overview</p>
+    <h2 class="slide-title">Before vs. After Transformation</h2>
+    <div class="kpi-row">
+      <div class="kpi"><div class="num">6</div><div class="lbl">Learning Paths</div></div>
+      <div class="kpi"><div class="num">54</div><div class="lbl">3-Level Lessons</div></div>
+      <div class="kpi"><div class="num">96</div><div class="lbl">OS Shortcuts</div></div>
+      <div class="kpi"><div class="num">30</div><div class="lbl">Fix Guides</div></div>
+    </div>
+    <div class="kpi-row">
+      <div class="kpi mint"><div class="num">58</div><div class="lbl">Branded PC Parts</div></div>
+      <div class="kpi mint"><div class="num">14</div><div class="lbl">3D / 2D Parts</div></div>
+      <div class="kpi mint"><div class="num">10</div><div class="lbl">XP &amp; Path Badges</div></div>
+      <div class="kpi mint"><div class="num">0</div><div class="lbl">Build / Console Errors</div></div>
+    </div>
+    <table class="compare">
+      <thead><tr><th>Feature Area</th><th>Before (14cd1ff)</th><th>After (feat/complete-learn-it-platform)</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Curriculum (/learn)</strong></td><td>Starter sample path only</td><td><strong>6 full paths · 54 lessons · Explorer / Learner / Technical + citations</strong></td></tr>
+        <tr><td><strong>Shortcuts (/shortcuts)</strong></td><td>Placeholder page</td><td><strong>96 official Win/Mac/Linux shortcuts · Compare OS · Trainer</strong></td></tr>
+        <tr><td><strong>Explorer (/explore)</strong></td><td>Static placeholder</td><td><strong>Three.js 3D &amp; 2D Blueprint · Desktop/Laptop/Ports · Spotter game</strong></td></tr>
+        <tr><td><strong>PC Builder (/build)</strong></td><td>Missing</td><td><strong>58 real branded parts · 12 rules · Auto-Fix · My Builds</strong></td></tr>
+        <tr><td><strong>Fix Hub (/fix) &amp; AI</strong></td><td>Missing</td><td><strong>30 guides · 1–5 difficulty · Tools · Multi-turn diagnostic AI</strong></td></tr>
+        <tr><td><strong>Settings &amp; Profile</strong></td><td>“Coming later” stubs</td><td><strong>Live depth/OS/theme prefs · Saved My Builds · RLS badge</strong></td></tr>
+      </tbody>
+    </table>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>2 / 11</strong></div>
+  </section>
+
+  <!-- Slide 3 -->
+  <section class="slide">
+    <p class="eyebrow">Backend &amp; Security</p>
+    <h2 class="slide-title">Live Supabase PostgreSQL 17 Schema &amp; RLS</h2>
+    <div class="split even">
+      <div class="card">
+        <h3>Why We Kept &amp; Expanded Supabase</h3>
+        <ul>
+          <li><strong>Zero breakage:</strong> Preserved existing auth, profiles, XP events, and original 4 badge triggers.</li>
+          <li><strong>6 live migrations:</strong> Applied idempotently to <code>ctsjlcfbkibjybiaugxh</code> via Management API (HTTP 201).</li>
+          <li><strong>Strict RLS isolation:</strong> Public read-only catalogs; per-user policies on builds, shortcut mastery, XP &amp; progress.</li>
+          <li><strong>Guest fallback:</strong> Unauthenticated learners save preferences, builds &amp; depth in browser <code>localStorage</code>.</li>
+          <li><strong>Hybrid AI endpoint:</strong> <code>/api/ai/chat</code> caches live Supabase tables (60s TTL) with zero external API keys needed.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="mig-item"><div><strong>20261222000000_expand_platform_schema.sql</strong><span>6 new tables, RLS policies &amp; 6 new badges</span></div><div class="badge">17 KB</div></div>
+        <div class="mig-item"><div><strong>20261222010000_seed_learning_paths_and_lessons.sql</strong><span>6 paths · 54 rich 3-level lessons</span></div><div class="badge">390 KB</div></div>
+        <div class="mig-item"><div><strong>20261222020000_seed_shortcuts.sql</strong><span>96 shortcuts (32 Win · 32 Mac · 32 Linux)</span></div><div class="badge">93 KB</div></div>
+        <div class="mig-item"><div><strong>20261222030000_seed_hardware_components.sql</strong><span>14 Desktop, Laptop &amp; Port components</span></div><div class="badge">41 KB</div></div>
+        <div class="mig-item"><div><strong>20261222040000_seed_pc_parts.sql</strong><span>58 real branded PC builder parts</span></div><div class="badge">45 KB</div></div>
+        <div class="mig-item"><div><strong>20261222050000_seed_troubleshooting_guides.sql</strong><span>30 Desktop &amp; Laptop repair guides</span></div><div class="badge">73 KB</div></div>
+      </div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>3 / 11</strong></div>
+  </section>
+
+  <!-- Slide 4 -->
+  <section class="slide">
+    <p class="eyebrow">Pillar 1 · Curriculum</p>
+    <h2 class="slide-title">All 6 Learning Paths &amp; 3 Adaptive Learning Levels</h2>
+    <p style="margin:0 0 12px;font-size:11.5pt;color:#3e5b56;">
+      <strong>6 Paths (54 lessons):</strong> Computer Basics (12) · Hardware (9) · Using a Computer (9) · Internet &amp; Networking (8) · Maintenance (8) · Cybersecurity (8). &nbsp;|&nbsp;
+      <strong>Depths:</strong> Explorer (SVG diagrams &amp; mini-games) · Learner (balanced + quiz) · Technical (deep specs, CLI &amp; challenge).
+    </p>
+    <div class="split even">
+      <div class="shot-frame compact"><img src="screenshots/learn.png" alt="Learn Paths" /><div class="cap">All 6 learning paths &amp; global depth selector (/learn)</div></div>
+      <div class="shot-frame compact"><img src="screenshots/lesson.png" alt="Meet the CPU" /><div class="cap">Meet the CPU — Explorer, Learner &amp; Technical modes</div></div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>4 / 11</strong></div>
+  </section>
+
+  <!-- Slide 5 -->
+  <section class="slide">
+    <p class="eyebrow">Pillar 2 · Cross-OS Shortcuts</p>
+    <h2 class="slide-title">Windows, macOS &amp; Linux Shortcuts + Trainer</h2>
+    <div class="split">
+      <div class="card">
+        <h3>96 Verified Shortcuts</h3>
+        <ul>
+          <li><strong>32 Windows:</strong> Sourced from Microsoft Support (Win 11).</li>
+          <li><strong>32 macOS:</strong> Sourced from Apple Support docs.</li>
+          <li><strong>32 Linux (GNOME):</strong> Sourced from GNOME Help &amp; Ubuntu Docs.</li>
+          <li><strong>Compare OS:</strong> Side-by-side mapping across all 3 platforms.</li>
+          <li><strong>Shortcut Trainer:</strong> Live key capture &amp; Supabase mastery tracking.</li>
+          <li><strong>Search &amp; Filters:</strong> Filter by level, category &amp; action keywords.</li>
+        </ul>
+      </div>
+      <div class="shot-frame"><img src="screenshots/shortcuts.png" alt="Shortcuts Library" /></div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>5 / 11</strong></div>
+  </section>
+
+  <!-- Slide 6 -->
+  <section class="slide">
+    <p class="eyebrow">Pillar 3 · Spatial Learning</p>
+    <h2 class="slide-title">Interactive 2D/3D Hardware Explorer</h2>
+    <div class="split reverse">
+      <div class="shot-frame"><img src="screenshots/explore.png" alt="3D Hardware Explorer" /></div>
+      <div class="card">
+        <h3>Explore Inside Any PC</h3>
+        <ul>
+          <li><strong>3D + 2D Views:</strong> Vanilla Three.js WebGL viewer + crisp SVG 2D Blueprint.</li>
+          <li><strong>3 Hardware Modes:</strong> Desktop PC, Laptop internals &amp; Ports/Connectors.</li>
+          <li><strong>Exploded View:</strong> Animated separation for clear part inspection.</li>
+          <li><strong>3 Adaptive Levels:</strong> Explorer Find-the-Part game → Learner tips → Technical specs.</li>
+          <li><strong>Polish Applied:</strong> Clearer front panel (opacity 0.14) &amp; angled camera view.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>6 / 11</strong></div>
+  </section>
+
+  <!-- Slide 7 -->
+  <section class="slide">
+    <p class="eyebrow">Pillar 4 · Interactive Builder</p>
+    <h2 class="slide-title">2D/3D PC Builder, Auto-Fix &amp; My Builds</h2>
+    <div class="split">
+      <div class="card">
+        <h3>Plan &amp; Validate Rigs</h3>
+        <ul>
+          <li><strong>58 Branded Parts:</strong> AMD, Intel, ASUS, Gigabyte, Corsair, G.Skill, WD, Samsung, Seasonic, Noctua &amp; more.</li>
+          <li><strong>12 Rules Engine:</strong> Socket, RAM gen, GPU length, cooler clearance, PSU headroom &amp; F-series iGPU check.</li>
+          <li><strong>1-Click Auto-Fix:</strong> Broken Build (6 errors) resolves automatically to “This build CAN RUN!”</li>
+          <li><strong>Live Readouts:</strong> Real-time wattage (513W / 750W) and price estimate ($1,574).</li>
+          <li><strong>My Builds:</strong> Save named builds to Supabase (or localStorage) &amp; view in <code>/profile</code>.</li>
+        </ul>
+      </div>
+      <div class="shot-frame"><img src="screenshots/build.png" alt="PC Builder" /></div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>7 / 11</strong></div>
+  </section>
+
+  <!-- Slide 8 -->
+  <section class="slide">
+    <p class="eyebrow">Pillar 5 · Guided Repair</p>
+    <h2 class="slide-title">Desktop &amp; Laptop Fix Hub + Multi-Turn AI</h2>
+    <div class="split reverse">
+      <div class="shot-frame"><img src="screenshots/fix.png" alt="Troubleshooting Hub" /></div>
+      <div class="card">
+        <h3>Smart Troubleshooting</h3>
+        <ul>
+          <li><strong>30 Repair Guides:</strong> Covers Desktop &amp; Laptop power, heat, display, Wi-Fi, boot, storage &amp; spills.</li>
+          <li><strong>1–5 Difficulty Counter:</strong> Visual difficulty meter helps users decide DIY vs. pro service.</li>
+          <li><strong>Tools &amp; Safety:</strong> Explicit tools checklist, ESD/battery warnings &amp; step tracker.</li>
+          <li><strong>Multi-Turn AI:</strong> “my laptop shut off” → shutdown topics &amp; follow-up chips → exact fix.</li>
+          <li><strong>Grounded Sources:</strong> Every guide cites iFixit, Dell, HP, Lenovo, Microsoft, or Apple.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>8 / 11</strong></div>
+  </section>
+
+  <!-- Slide 9 -->
+  <section class="slide">
+    <p class="eyebrow">Pillar 6 · Unified Experience</p>
+    <h2 class="slide-title">Site-Wide Ask AI Drawer, Home &amp; Settings</h2>
+    <div class="split">
+      <div class="card">
+        <h3>Connected Everywhere</h3>
+        <ul>
+          <li><strong>Floating Ask AI:</strong> Available on every route plus navbar search trigger.</li>
+          <li><strong>Grounded Results:</strong> Searches live lessons, shortcuts, parts, hardware &amp; repair guides.</li>
+          <li><strong>No API Key Needed:</strong> Server-side synonym expansion + weighted ranking + 60s Supabase cache.</li>
+          <li><strong>Settings Upgraded:</strong> Replaced all “Coming later” stubs with Depth, OS, Theme &amp; RLS controls.</li>
+          <li><strong>Profile ‘My Builds’:</strong> Signed-in users see saved rigs alongside XP, streaks &amp; 10 badges.</li>
+        </ul>
+      </div>
+      <div class="shot-frame"><img src="screenshots/home.png" alt="Home Page" /></div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>9 / 11</strong></div>
+  </section>
+
+  <!-- Slide 10 -->
+  <section class="slide">
+    <p class="eyebrow">Trust &amp; Quality</p>
+    <h2 class="slide-title">Official Documentation Sources &amp; QA Matrix</h2>
+    <div class="split even">
+      <div class="card">
+        <h3>Verified Official Sources</h3>
+        <ul>
+          <li><strong>OS &amp; Shortcuts:</strong> Microsoft Learn / Support (Win 11), Apple Support (macOS), GNOME Help &amp; Ubuntu Docs.</li>
+          <li><strong>Hardware Specs:</strong> Intel ARK, AMD, NVIDIA, PCI-SIG (PCIe), JEDEC (DDR4/5), ATX 3.x &amp; USB-IF.</li>
+          <li><strong>Security &amp; Net:</strong> NIST SP 800-63B, CISA guidance, OWASP Cheat Sheets &amp; IETF RFCs.</li>
+          <li><strong>Repairs &amp; Triage:</strong> iFixit Repair Guides, Dell, HP &amp; Lenovo hardware manuals.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Automated &amp; Live QA Results</h3>
+        <div class="check-row"><span>npx tsc --noEmit</span><span class="badge">PASS · 0 errors</span></div>
+        <div class="check-row"><span>npm run lint (ESLint 9)</span><span class="badge">PASS · 0 warnings</span></div>
+        <div class="check-row"><span>npm run build (Next 16.3)</span><span class="badge">PASS · 17 routes</span></div>
+        <div class="check-row"><span>Live Supabase DB counts</span><span class="badge">PASS · 6/54/96/14/58/30</span></div>
+        <div class="check-row"><span>PC Builder Auto-Fix &amp; iGPU</span><span class="badge">PASS · 6 errors → ready</span></div>
+        <div class="check-row"><span>Multi-turn Fix AI + Global AI</span><span class="badge">PASS · exact guide</span></div>
+        <div class="check-row"><span>Headless Chromium E2E (8 routes)</span><span class="badge">PASS · 0 errors</span></div>
+      </div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Progress &amp; Improvements Deck</span><strong>10 / 11</strong></div>
+  </section>
+
+  <!-- Slide 11 -->
+  <section class="slide dark">
+    <div>
+      <p class="eyebrow">Wrap-Up &amp; Roadmap</p>
+      <h1 class="hero-title" style="font-size:36pt;margin-bottom:24px;">Ready for Review &amp; Production</h1>
+      <div class="dark-cards">
+        <div class="dark-card">
+          <h3>Live Database</h3>
+          <p>Supabase Postgres 17 synced<br/>6 new migrations · 100% RLS<br/>268+ verified content records</p>
+        </div>
+        <div class="dark-card">
+          <h3>GitHub Pull Request</h3>
+          <p>Branch: feat/complete-learn-it-platform<br/>Clean commit (no .env / cache)<br/>PR #1 open against main</p>
+        </div>
+        <div class="dark-card">
+          <h3>Deliverables Included</h3>
+          <p>WORK_LOG.md (full history)<br/>Progress Report PDF<br/>Slides (.pptx + .pdf) &amp; 8 PNGs</p>
+        </div>
+      </div>
+      <div class="roadmap-box">
+        <h3>Optional Next Enhancements</h3>
+        <p>
+          1. Connect an optional external LLM key to layer conversational paraphrasing atop the grounded Supabase AI.<br/>
+          2. Add public shareable PC build URLs &amp; live retailer price feeds. &nbsp;&nbsp; 3. Expand localized translations &amp; video clips.
+        </p>
+      </div>
+    </div>
+    <div class="footer"><span>Learn It Platform · Fareshesham0/learn-it-website-</span><strong>11 / 11</strong></div>
+  </section>
+
+</body>
+</html>

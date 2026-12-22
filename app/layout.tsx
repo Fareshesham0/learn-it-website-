@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import Script from "next/script";
+import { AiChatWidget } from "@/components/ai-chat-widget";
 import { Footer } from "@/components/footer";
+import { LearningModeProvider } from "@/components/learning-mode-context";
 import { Navbar } from "@/components/navbar";
 import { ThemeProvider } from "@/components/theme-provider";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import type { LearningMode } from "@/lib/supabase/database.types";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,10 +14,31 @@ export const metadata: Metadata = {
     default: "Learn It | Understand your computer",
     template: "%s | Learn It",
   },
-  description: "Learn practical computer skills, explore hardware, and find clear help for common problems.",
+  description: "Learn practical computer skills across 54 official lessons, explore hardware in 3D/2D, build compatible PCs, practice OS shortcuts, and troubleshoot with AI.",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  let initialMode: LearningMode = "Learner";
+  let authenticated = false;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      authenticated = true;
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("learning_mode")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (profile?.learning_mode === "Explorer" || profile?.learning_mode === "Learner" || profile?.learning_mode === "Technical") {
+        initialMode = profile.learning_mode;
+      }
+    }
+  } catch {
+    authenticated = false;
+  }
+
   return (
     <html lang="en" suppressHydrationWarning>
       <body>
@@ -33,9 +58,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           })()`}
         </Script>
         <ThemeProvider>
-          <Navbar />
-          <main>{children}</main>
-          <Footer />
+          <LearningModeProvider initialMode={initialMode} authenticated={authenticated}>
+            <Navbar />
+            <main>{children}</main>
+            <Footer />
+            <AiChatWidget />
+          </LearningModeProvider>
         </ThemeProvider>
       </body>
     </html>

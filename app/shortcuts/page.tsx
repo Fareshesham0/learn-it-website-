@@ -1,25 +1,61 @@
 import type { Metadata } from "next";
-import { Apple, Command, Globe, Keyboard, Monitor, Terminal } from "lucide-react";
-import { CategoryCard, PageIntro } from "@/components/site-ui";
+import { PageIntro } from "@/components/site-ui";
+import { ShortcutsStudio, type ShortcutProgressMap, type ShortcutRow } from "@/components/shortcuts-studio";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Shortcuts" };
+export const metadata: Metadata = {
+  title: "Shortcuts",
+  description: "Official keyboard shortcuts for Windows, macOS, and Linux (GNOME/Ubuntu) with side-by-side comparisons and an interactive trainer.",
+};
+export const dynamic = "force-dynamic";
 
-const categories = [
-  { icon: Monitor, title: "Windows", description: "Useful key combinations for Windows.", tone: "blue" as const },
-  { icon: Apple, title: "macOS", description: "Move faster around your Mac.", tone: "peach" as const },
-  { icon: Terminal, title: "Linux", description: "Handy shortcuts for Linux desktops.", tone: "mint" as const },
-  { icon: Globe, title: "Browser", description: "Navigate tabs and pages with ease.", tone: "lemon" as const },
-];
+export default async function ShortcutsPage() {
+  let shortcuts: ShortcutRow[] = [];
+  const initialProgress: ShortcutProgressMap = {};
+  let authenticated = false;
 
-export default function ShortcutsPage() {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase
+      .from("shortcuts")
+      .select("id, slug, os, category, action, keys, key_codes, browser_reserved, description, difficulty, equivalent_group, source_title, source_url, sort_order")
+      .order("os", { ascending: true })
+      .order("sort_order", { ascending: true });
+
+    shortcuts = (data ?? []) as ShortcutRow[];
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      authenticated = true;
+      const { data: prog } = await supabase
+        .from("user_shortcut_progress")
+        .select("shortcut_id, correct_count, attempts, mastered")
+        .eq("user_id", user.id);
+
+      prog?.forEach((row) => {
+        initialProgress[row.shortcut_id] = {
+          correct_count: row.correct_count,
+          attempts: row.attempts,
+          mastered: row.mastered,
+        };
+      });
+    }
+  } catch {
+    shortcuts = [];
+  }
+
   return (
     <div className="page-main page-width">
-      <PageIntro eyebrow="Shortcuts" title="A quicker way around" description="Find keyboard shortcuts for your operating system and the apps you use most." />
-      <div className="category-grid">{categories.map((category) => <CategoryCard key={category.title} {...category} />)}</div>
-      <section className="profile-section">
-        <CategoryCard icon={Keyboard} title="Shortcut Trainer" description="Practice until the combinations feel natural." tone="peach" status="Coming later" />
-      </section>
-      <p className="inline-note"><Command size={15} aria-hidden="true" /> Shortcut guides and practice are planned for a future phase.</p>
+      <PageIntro
+        eyebrow="Shortcuts"
+        title="A quicker way around"
+        description="96 verified keyboard shortcuts across Windows, macOS, and Linux — compare equivalents side-by-side and practice inside the Shortcut Trainer."
+      />
+      <ShortcutsStudio
+        shortcuts={shortcuts}
+        initialProgress={initialProgress}
+        authenticated={authenticated}
+      />
     </div>
   );
 }
