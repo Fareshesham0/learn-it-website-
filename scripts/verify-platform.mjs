@@ -49,10 +49,19 @@ function assert(cond, msg) {
 async function main() {
   const results = [];
 
-  // 1. Verify PC Compatibility Engine & Auto-Fix
+  // 1. Verify PC Compatibility Engine, Catalog Expansion & Auto-Fix
   const { ALL_PC_PARTS } = loadTsModule("lib/data/pc-parts.ts");
-  const { evaluatePcBuild } = loadTsModule("lib/pc-compatibility.ts");
+  const { evaluatePcBuild, generateQuickBuild } = loadTsModule("lib/pc-compatibility.ts");
   const catalog = ALL_PC_PARTS.map((p, idx) => ({ ...p, id: `p-${idx}` }));
+
+  const cpuCount = catalog.filter((p) => p.category === "cpu").length;
+  const gpuCount = catalog.filter((p) => p.category === "gpu").length;
+  const psuCount = catalog.filter((p) => p.category === "psu").length;
+  assert(cpuCount === 19, `Expected 19 CPUs, got ${cpuCount}`);
+  assert(gpuCount === 18, `Expected 18 GPUs, got ${gpuCount}`);
+  assert(psuCount === 8, `Expected 8 PSUs, got ${psuCount}`);
+  assert(catalog.length === 79, `Expected 79 total parts, got ${catalog.length}`);
+  results.push(`PC Parts Catalog: ${catalog.length} total (${cpuCount} CPUs, ${gpuCount} GPUs, ${psuCount} PSUs)`);
 
   // Clean build check
   const readyBuild = evaluatePcBuild(
@@ -69,7 +78,23 @@ async function main() {
     catalog,
   );
   assert(readyBuild.status === "ready" && readyBuild.canRun, `Expected ready build, got ${readyBuild.status}: ${JSON.stringify(readyBuild.issues)}`);
-  results.push(`PC Builder clean preset: READY ($${readyBuild.totalPriceUsd}, ${readyBuild.estimatedWattage}W)`);
+  results.push(`PC Builder clean preset: READY (${readyBuild.estimatedWattage}W)`);
+
+  // Quick Build by Budget matrix verification
+  const testBudgets = [550, 650, 1000, 1500, 1800, 2200, 3000, 4000];
+  const testGoals = ["gaming", "office", "creator", "compact"];
+  let matrixCount = 0;
+  for (const goal of testGoals) {
+    for (const budget of testBudgets) {
+      const qb = generateQuickBuild(budget, goal, catalog);
+      assert(
+        qb.report.status === "ready" && qb.report.canRun && qb.report.issues.length === 0,
+        `Quick Build failed for ${goal} $${budget}: status=${qb.report.status} issues=${JSON.stringify(qb.report.issues)}`,
+      );
+      matrixCount += 1;
+    }
+  }
+  results.push(`Quick Build matrix (${matrixCount} budget×goal combos): ALL READY (0 errors, 0 warnings)`);
 
   // Broken build check + Auto-Fix loop
   let broken = {
@@ -137,7 +162,7 @@ async function main() {
     assert(c.lessons_with_content === 54, `lessons_with_content=${c.lessons_with_content}`);
     assert(c.shortcuts === 96, `shortcuts=${c.shortcuts}`);
     assert(c.hardware_components === 14, `hardware_components=${c.hardware_components}`);
-    assert(c.pc_parts === 58, `pc_parts=${c.pc_parts}`);
+    assert(c.pc_parts === 79, `pc_parts=${c.pc_parts}`);
     assert(c.troubleshooting_guides === 30, `troubleshooting_guides=${c.troubleshooting_guides}`);
     results.push(`Supabase Live DB counts: PASS ${JSON.stringify(c)}`);
   }

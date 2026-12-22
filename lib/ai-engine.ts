@@ -846,7 +846,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     recommendations.push({
       type: "pc-part",
       title: `${p.brand} ${p.model}`,
-      subtitle: `$${p.price_usd} · ${p.summary}`,
+      subtitle: p.summary,
       href: "/build",
       badge: p.category.toUpperCase(),
       sourceUrl: p.official_url,
@@ -883,12 +883,12 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     reply = `Here is the answer tuned to **${learningMode}** mode (from **${top.title}**):\n\n${blurb}\n\nOpen any linked lesson, hardware view, or fix guide below for official docs and interactive practice.`;
   } else if (partHits.length > 0) {
     const p = partHits[0].p;
-    reply = `I found **${p.brand} ${p.model}** (~$${p.price_usd}) in the PC Builder catalog: ${p.summary}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances!`;
+    reply = `I found **${p.brand} ${p.model}** in the PC Builder catalog: ${p.summary}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances!`;
   } else if (fixHits.length > 0) {
     const f = fixHits[0].f;
     reply = `That sounds closest to **${f.title}** (Difficulty ${f.difficulty_level}/5 · ${f.difficulty_label}). Open the guide below or switch to **Fix** for multi-turn troubleshooting!`;
   } else {
-    reply = `I searched all 54 lessons, 96 OS shortcuts, 14 hardware parts, 58 PC components, and 30 fix guides for **"${text}"**. Try one of the popular topics below or describe a specific symptom like *"my laptop shut off"*.`;
+    reply = `I searched all 54 lessons, 96 OS shortcuts, 14 hardware parts, ${kb.parts.length} PC components, and 30 fix guides for **"${text}"**. Try one of the popular topics below or describe a specific symptom like *"my laptop shut off"*.`;
   }
 
   return {
