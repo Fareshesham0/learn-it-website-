@@ -5,6 +5,7 @@ import {
   evaluateCanRun,
   hasHardwareSpecs,
   lookupExternalRequirements,
+  mergeUserSpecs,
   parseUserHardwareSpecs,
   searchExternalWeb,
   type ExternalSpecProfile,
@@ -762,7 +763,7 @@ function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string |
   }
 
   const patterns = [
-    /\b(?:can|could|will|does|would|should)\s+(?:my\s+)?(?:pc|laptop|desktop|computer|mac|macbook|system|rig|notebook|machine|i)\s+(?:actually\s+)?(?:run|play|handle|support|edit\s+(?:with|in))\s+(.+)/i,
+    /\b(?:can|could|will|does|would|should)\s+(?:my\s+)?(?:pc|laptop|desktop|computer|mac|macbook|system|rig|notebook|machine|i|it|this)\s+(?:actually\s+)?(?:run|play|handle|support|edit\s+(?:with|in))\s+(.+)/i,
     /\b(?:system|pc|hardware|minimum|recommended)\s+requirements?\s+(?:for|of)\s+(.+)/i,
     /\b(?:specs?|requirements?)\s+(?:needed\s+)?(?:for|to\s+(?:run|play))\s+(.+)/i,
     /^(.+?)\s+(?:(?:pc|system|minimum|recommended|hardware|game)\s+)*(?:requirements?|specs?)\??$/i,
@@ -1081,6 +1082,17 @@ function searchInternalCatalog(
     .map((x) => x.item);
 }
 
+function formatSavedSpecsSummary(specs: UserHardwareSpecs): string {
+  const parts: string[] = [];
+  if (specs.isAppleSilicon && specs.appleChip) parts.push(`**Chip:** Apple ${specs.appleChip}`);
+  else {
+    if (specs.cpuLabel) parts.push(`**CPU:** ${specs.cpuLabel}`);
+    if (specs.gpuLabel) parts.push(`**GPU:** ${specs.gpuLabel}`);
+  }
+  if (specs.ramGb) parts.push(`**RAM:** ${specs.ramGb} GB`);
+  return parts.join(" · ");
+}
+
 export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> {
   const kb = await getKnowledge();
   const mode = req.mode;
@@ -1116,6 +1128,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
       diagnosticState: { candidateSlugs: [], turnCount: 0 },
       highlightFixSlugs: [],
       resolved: false,
+      provider: "fallback",
     };
   }
 
@@ -1123,23 +1136,71 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
   const hasActiveSpecCheck = Boolean(prev?.specCheck);
   const canRunTarget = extractCanRunTarget(text, hasActiveSpecCheck);
 
-  // A. Active spec-check follow-up (either new game/app reusing specs OR user replying with specs)
+  // A. Active spec-check follow-up (merge specs across multiple turns before giving verdict)
   if (hasActiveSpecCheck && prev?.specCheck && !canRunTarget && !isTroubleshootIntent(lower, fixCluster) && hasHardwareSpecs(text)) {
-    const parsedSpecs = parseUserHardwareSpecs(text);
-    return buildSpecVerdictResponse(prev.specCheck, parsedSpecs, (prev.turnCount ?? 1) + 1);
+    const mergedSpecs = mergeUserSpecs(prev.userSpecs, parseUserHardwareSpecs(text));
+    const hasGpuOrMac = Boolean(mergedSpecs.gpuLabel || mergedSpecs.isAppleSilicon || mergedSpecs.os === "macos");
+    if (!hasGpuOrMac) {
+      const missing: string[] = [];
+      if (!mergedSpecs.cpuLabel) missing.push("CPU");
+      missing.push("GPU");
+      if (!mergedSpecs.ramGb) missing.push("RAM");
+      const summary = formatSavedSpecsSummary(mergedSpecs);
+      return {
+        reply: `Got it — saved so far: ${summary}.\n\nShare your **${missing.join(" and ")}** and I'll tell you if your device can run **${prev.specCheck.name}**.`,
+        recommendations: [],
+        sources: [],
+        followUpChips: [
+          "RTX 4060 laptop, 16GB RAM",
+          "RTX 3050 laptop, 16GB RAM",
+          "RX 6600M, 16GB RAM",
+          "Intel UHD integrated graphics, 8GB RAM",
+        ],
+        diagnosticState: {
+          specCheck: prev.specCheck,
+          userSpecs: mergedSpecs,
+          candidateSlugs: [],
+          turnCount: (prev.turnCount ?? 1) + 1,
+        },
+        highlightFixSlugs: [],
+        resolved: false,
+        provider: "fallback",
+      };
+    }
+    return {
+      ...buildSpecVerdictResponse(prev.specCheck, mergedSpecs, (prev.turnCount ?? 1) + 1),
+      provider: "fallback",
+    };
   }
 
   // B. New or follow-up "Can my laptop/PC run <game or app>?"
   if (canRunTarget) {
     const profile = await lookupExternalRequirements(canRunTarget);
     if (profile) {
-      const inlineSpecs = hasHardwareSpecs(text)
-        ? parseUserHardwareSpecs(text)
+      const mergedSpecs = hasHardwareSpecs(text)
+        ? mergeUserSpecs(prev?.userSpecs, parseUserHardwareSpecs(text))
         : prev?.userSpecs;
-      if (inlineSpecs && (inlineSpecs.gpuLabel || inlineSpecs.cpuLabel || inlineSpecs.ramGb || inlineSpecs.isAppleSilicon)) {
-        return buildSpecVerdictResponse(profile, inlineSpecs, (prev?.turnCount ?? 0) + 1);
+      const hasGpuOrMac = Boolean(mergedSpecs && (mergedSpecs.gpuLabel || mergedSpecs.isAppleSilicon || mergedSpecs.os === "macos"));
+      if (mergedSpecs && hasGpuOrMac) {
+        return {
+          ...buildSpecVerdictResponse(profile, mergedSpecs, (prev?.turnCount ?? 0) + 1),
+          provider: "fallback",
+        };
       }
-      return buildSpecPromptResponse(profile);
+      const promptRes = buildSpecPromptResponse(profile);
+      if (mergedSpecs && (mergedSpecs.cpuLabel || mergedSpecs.ramGb)) {
+        const savedLine = formatSavedSpecsSummary(mergedSpecs);
+        return {
+          ...promptRes,
+          reply: `${promptRes.reply}\n\n*Already saved: ${savedLine} — just add your **GPU**${!mergedSpecs.ramGb ? " and **RAM**" : ""} to check!*`,
+          diagnosticState: {
+            ...promptRes.diagnosticState,
+            userSpecs: mergedSpecs,
+          },
+          provider: "fallback",
+        };
+      }
+      return { ...promptRes, provider: "fallback" };
     }
     return {
       reply: `I couldn't find official PC requirements for **${canRunTarget}** — double-check the exact game or app title, or share your **CPU, GPU, and RAM** along with the title so I can help estimate performance.`,
@@ -1151,7 +1212,11 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
         "Can my laptop run Valorant?",
         "Can my PC run Blender?",
       ],
-      diagnosticState: { candidateSlugs: [], turnCount: 1 },
+      diagnosticState: {
+        userSpecs: prev?.userSpecs,
+        candidateSlugs: [],
+        turnCount: 1,
+      },
       highlightFixSlugs: [],
       resolved: false,
       provider: "fallback",
@@ -1164,6 +1229,49 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
   }
   if (prev?.symptomCluster && prev.symptomCluster !== "general" && !/shortcut|hotkey|what is|who is|explain/i.test(lower)) {
     return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
+  }
+
+  // C.5 Standalone hardware specs (no game named yet)
+  const isQuestionLike = /^(?:what|how|why|explain|compare|difference|which|best|should i|upgrade|tell me about|who)\b/i.test(lower);
+  const hasShortcutWord = /\b(shortcut|hotkey|screenshot|lock screen|force quit|spotlight)\b/i.test(lower);
+  if (!isQuestionLike && !hasShortcutWord && hasHardwareSpecs(text)) {
+    const parsedSpecs = parseUserHardwareSpecs(text);
+    const specCount = (parsedSpecs.cpuLabel ? 1 : 0) + (parsedSpecs.gpuLabel ? 1 : 0) + (parsedSpecs.ramGb ? 1 : 0);
+    const looksLikeSpecDrop =
+      Boolean(prev?.userSpecs) ||
+      /\b(my|i have|i got|i've got|cpu|gpu|ram|ddr\d|laptop|pc|macbook)\b/i.test(lower) ||
+      specCount >= 2;
+    if (looksLikeSpecDrop) {
+      const merged = mergeUserSpecs(prev?.userSpecs, parsedSpecs);
+      const summary = formatSavedSpecsSummary(merged);
+      const missing: string[] = [];
+      if (!merged.cpuLabel && !merged.isAppleSilicon) missing.push("CPU");
+      if (!merged.gpuLabel && !merged.isAppleSilicon) missing.push("GPU");
+      if (!merged.ramGb) missing.push("RAM");
+      const reply =
+        missing.length > 0
+          ? `Got it — saved so far: ${summary}.\n\nAdd your remaining specs (**${missing.join(" and ")}**), or tell me which game or app you want to check!`
+          : `Got your full specs: ${summary}.\n\nWhich game or app would you like me to check?`;
+      return {
+        reply,
+        recommendations: [],
+        sources: [],
+        followUpChips: [
+          "Can it run Call of Duty: Modern Warfare?",
+          "Can it run God of War?",
+          "Can it run Cyberpunk 2077?",
+          "Can it run Valorant?",
+        ],
+        diagnosticState: {
+          userSpecs: merged,
+          candidateSlugs: [],
+          turnCount: (prev?.turnCount ?? 0) + 1,
+        },
+        highlightFixSlugs: [],
+        resolved: false,
+        provider: "fallback",
+      };
+    }
   }
 
   const terms = expandTerms(lower);

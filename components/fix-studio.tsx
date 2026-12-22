@@ -89,6 +89,7 @@ export function FixStudio({
 
   // Multi-turn diagnostic AI state
   const threadRef = useRef<HTMLDivElement | null>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const [diagState, setDiagState] = useState<DiagnosticState | null>(null);
@@ -100,6 +101,13 @@ export function FixStudio({
       chips: QUICK_SYMPTOMS,
     },
   ]);
+
+  useEffect(() => {
+    const el = chatInputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 120)}px`;
+  }, [chatInput]);
 
   useEffect(() => {
     const el = threadRef.current;
@@ -405,11 +413,18 @@ export function FixStudio({
           }}
         >
           <MessageSquare size={18} aria-hidden="true" className="diag-input-icon" />
-          <input
-            type="text"
+          <textarea
+            ref={chatInputRef}
+            rows={1}
             value={chatInput}
             onChange={(e) => setChatInput(e.target.value)}
-            placeholder="e.g., my laptop shut off after getting hot..."
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                void sendDiagnostic(chatInput);
+              }
+            }}
+            placeholder="e.g., my laptop shut off after getting hot… (Shift+Enter for new line)"
             aria-label="Describe your computer issue"
           />
           <button type="submit" className="button button-primary" disabled={chatLoading || !chatInput.trim()}>

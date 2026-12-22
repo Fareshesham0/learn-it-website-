@@ -627,11 +627,12 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
   }
 
   // NVIDIA GTX
-  const gtxMatch = l.match(/\bgtx\s*(750|950|960|970|980|1050|1060|1070|1080|1650|1660)\s*(ti|super)?/i);
+  const gtxMatch = l.match(/\bgtx\s*(660|670|680|750|950|960|970|980|1050|1060|1070|1080|1650|1660)\s*(ti|super)?/i);
   if (gtxMatch) {
     const model = gtxMatch[1];
     const suffix = (gtxMatch[2] ?? "").toLowerCase();
     const baseMap: Record<string, number> = {
+      "660": 17, "670": 20, "680": 22,
       "750": 18, "950": 24, "960": 30, "970": 37, "980": 42,
       "1050": 26, "1060": 40, "1070": 49, "1080": 55,
       "1650": 36, "1660": 45,
@@ -652,30 +653,35 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
     return { label: `NVIDIA ${raw}`, score: s, isIntegrated: false };
   }
 
-  // AMD RX
-  const rxMatch = l.match(/\brx\s*(470|480|560|570|580|590|5500|5600|5700|6400|6500|6600|6650|6700|6750|6800|6900|6950|7600|7700|7800|7900|9060|9070)\s*(xt|xtx|gre)?/i);
+  // AMD RX (including mobile M/S suffixes like RX 6600M / RX 6700S)
+  const rxMatch = l.match(/\brx\s*(470|480|560|570|580|590|5500|5600|5700|6400|6500|6550|6600|6650|6700|6750|6800|6850|6900|6950|7600|7700|7800|7900|9060|9070)\s*(m|s)?\s*(xt|xtx|gre)?\b/i);
   if (rxMatch) {
     const model = rxMatch[1];
-    const suffix = (rxMatch[2] ?? "").toLowerCase();
+    const mobileSuffix = (rxMatch[2] ?? "").toUpperCase();
+    const variant = (rxMatch[3] ?? "").toLowerCase();
     const baseMap: Record<string, number> = {
       "470": 32, "480": 36, "560": 24, "570": 35, "580": 38, "590": 41,
       "5500": 38, "5600": 49, "5700": 56,
-      "6400": 28, "6500": 33, "6600": 54, "6650": 59, "6700": 66, "6750": 69, "6800": 75, "6900": 81, "6950": 83,
+      "6400": 28, "6500": 33, "6550": 35, "6600": 54, "6650": 59, "6700": 66, "6750": 69, "6800": 75, "6850": 77, "6900": 81, "6950": 83,
       "7600": 62, "7700": 73, "7800": 79, "7900": 88,
       "9060": 67, "9070": 80,
     };
-    const bonus = suffix === "xtx" ? 6 : suffix === "xt" ? 5 : suffix === "gre" ? 3 : 0;
+    const bonus = variant === "xtx" ? 6 : variant === "xt" ? 5 : variant === "gre" ? 3 : 0;
+    const mobile = Boolean(mobileSuffix) || isLaptop;
+    const mobilePenalty = mobile ? 4 : 0;
     return {
-      label: `RX ${model}${suffix ? ` ${suffix.toUpperCase()}` : ""}${isLaptop ? " (Laptop)" : ""}`,
-      score: Math.min(99, (baseMap[model] ?? 50) + bonus - laptopPenalty),
+      label: `RX ${model}${mobileSuffix}${variant ? ` ${variant.toUpperCase()}` : ""}${mobile ? " (Laptop)" : ""}`,
+      score: Math.min(99, (baseMap[model] ?? 50) + bonus - mobilePenalty),
       isIntegrated: false,
     };
   }
 
-  // Legacy AMD R-series
+  // Legacy AMD R-series & HD series
+  if (/\br9\s*390x?\b/i.test(l)) return { label: "AMD R9 390", score: 36, isIntegrated: false };
   if (/\br9\s*290x\b/i.test(l)) return { label: "AMD R9 290X", score: 34, isIntegrated: false };
   if (/\br9\s*290\b/i.test(l)) return { label: "AMD R9 290", score: 31, isIntegrated: false };
   if (/\br9\s*280x?\b/i.test(l)) return { label: "AMD R9 280", score: 28, isIntegrated: false };
+  if (/\bhd\s*(7950|7970)\b/i.test(l)) return { label: l.includes("7970") ? "AMD HD 7970" : "AMD HD 7950", score: 20, isIntegrated: false };
   if (/\br7\s*(240|370)\b/i.test(l)) return { label: l.includes("370") ? "AMD R7 370" : "AMD R7 240", score: l.includes("370") ? 20 : 8, isIntegrated: false };
   if (/\br5\s*220\b/i.test(l)) return { label: "AMD R5 220", score: 5, isIntegrated: false };
 
@@ -766,11 +772,14 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
     };
   }
 
-  // AMD Ryzen
-  const ryzenMatch = l.match(/\bryzen\s*(3|5|7|9)[\s\-]*(\d{4})?[a-z0-9]{0,4}\b/i);
+  // AMD Ryzen (only allow shorthand R3/R5/R7/R9 when paired with a 4-digit CPU model to avoid Radeon GPU collisions)
+  const ryzenMatch =
+    l.match(/\bryzen\s*(3|5|7|9)(?:[\s\-]*(\d{4})([a-z0-9]{0,4}))?\b/i) ??
+    l.match(/\br(3|5|7|9)[\s\-]+(\d{4})([a-z0-9]{0,4})\b/i);
   if (ryzenMatch) {
     const tier = ryzenMatch[1];
     const model = ryzenMatch[2] ? Number(ryzenMatch[2]) : undefined;
+    const suffix = (ryzenMatch[3] ?? "").toUpperCase();
     const series = model ? Math.floor(model / 1000) : undefined;
     let score = tier === "9" ? 86 : tier === "7" ? 74 : tier === "5" ? 60 : 40;
     if (series) {
@@ -781,9 +790,15 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
       else score = tier === "7" ? 48 : tier === "5" ? 40 : 28;
     }
     return {
-      label: `AMD Ryzen ${tier}${model ? ` ${model}` : ""}`,
+      label: `AMD Ryzen ${tier}${model ? ` ${model}${suffix}` : ""}`,
       score,
     };
+  }
+
+  // Legacy AMD FX
+  const fxMatch = l.match(/\bfx[\s\-]*(6300|8350|8320|4300)\b/i);
+  if (fxMatch) {
+    return { label: `AMD FX-${fxMatch[1]}`, score: 22 };
   }
 
   if (/\b(celeron|pentium|athlon|n100|n200)\b/.test(l)) {
@@ -810,7 +825,9 @@ function scoreMinCpuFromRequirement(reqCpuText: string | undefined): number | un
 
 export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
   const l = text.toLowerCase();
-  const isLaptop = /\b(laptop|macbook|notebook|ultrabook)\b/.test(l);
+  const hasMobileCpu = /\b(?:i[3579][\s\-]*\d{4,5}(?:h|hk|hx|u|p)|ryzen\s*[3579][\s\-]*\d{4}(?:h|hs|hx|u))\b/i.test(l);
+  const hasMobileGpu = /\brx\s*\d{4}[ms]\b/i.test(l);
+  const isLaptop = /\b(laptop|macbook|notebook|ultrabook)\b/.test(l) || hasMobileCpu || hasMobileGpu;
   const os: UserHardwareSpecs["os"] = /\b(mac|macos|macbook|apple\s*m[1-4])\b/.test(l)
     ? "macos"
     : /\b(linux|ubuntu|fedora|steam deck|steamos)\b/.test(l)
@@ -850,6 +867,29 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
     cpuLabel: cpu.label,
     cpuScore: cpu.score,
     ramGb,
+  };
+}
+
+export function mergeUserSpecs(
+  prev: UserHardwareSpecs | undefined,
+  next: UserHardwareSpecs,
+): UserHardwareSpecs {
+  if (!prev) return next;
+  const hasNextGpu = Boolean(next.gpuLabel);
+  const hasNextCpu = Boolean(next.cpuLabel);
+  const hasNextApple = Boolean(next.isAppleSilicon);
+  return {
+    raw: prev.raw === next.raw ? next.raw : `${prev.raw}; ${next.raw}`,
+    os: next.os ?? prev.os,
+    isLaptop: Boolean(prev.isLaptop || next.isLaptop),
+    isAppleSilicon: Boolean(next.isAppleSilicon || prev.isAppleSilicon),
+    appleChip: hasNextApple ? next.appleChip : prev.appleChip,
+    gpuLabel: hasNextGpu ? next.gpuLabel : prev.gpuLabel,
+    gpuScore: hasNextGpu ? next.gpuScore : prev.gpuScore,
+    isIntegratedGpu: hasNextGpu ? next.isIntegratedGpu : prev.isIntegratedGpu,
+    cpuLabel: hasNextCpu ? next.cpuLabel : prev.cpuLabel,
+    cpuScore: hasNextCpu ? next.cpuScore : prev.cpuScore,
+    ramGb: next.ramGb ?? prev.ramGb,
   };
 }
 
