@@ -189,6 +189,38 @@ async function main() {
     })).json();
     assert(lRes.recommendations?.some((r) => r.href.includes("what-is-ram")) && lRes.sources?.length > 0, "RAM query missing lesson/sources");
     results.push("AI Global Query ('what is RAM' + official source): PASS");
+
+    // Typo tolerance & Display cluster isolation test (user screenshot regression)
+    const d1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "i plug my dmi and it doent work", mode: "fix" }),
+    })).json();
+    assert(d1.recommendations?.length >= 2 && d1.recommendations?.length <= 4, `HDMI Turn 1 expected 2-4 recs, got ${d1.recommendations?.length}`);
+    assert(d1.recommendations.every((r) => r.meta === "Display & Graphics"), `HDMI Turn 1 leaked unrelated guides: ${JSON.stringify(d1.recommendations.map((r) => ({ slug: r.slug, meta: r.meta })))}`);
+    assert(d1.resolved === false, "HDMI Turn 1 should ask a narrowing follow-up question");
+    assert(d1.followUpChips?.some((c) => /hdmi|monitor|display/i.test(c)), `HDMI Turn 1 chips not display-specific: ${JSON.stringify(d1.followUpChips)}`);
+
+    const d2 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Desktop PC — monitor says No Signal on HDMI",
+        mode: "fix",
+        diagnosticState: d1.diagnosticState,
+      }),
+    })).json();
+    assert(d2.resolved === true && d2.diagnosticState?.resolvedSlug === "pc-turns-on-no-display-signal", `HDMI Turn 2 failed: ${JSON.stringify(d2)}`);
+    results.push(`AI Typo & Display Isolation ('i plug my dmi and it doent work' -> HDMI No Signal): PASS (${d1.recommendations.length} display guides)`);
+
+    // Typo tolerance for Bluetooth headphones
+    const b1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "my blutooth headphons wont conect", mode: "fix" }),
+    })).json();
+    assert(b1.recommendations?.[0]?.slug === "bluetooth-not-pairing-or-stuttering", `Bluetooth typo test failed: ${JSON.stringify(b1.recommendations)}`);
+    results.push("AI Typo Tolerance ('my blutooth headphons wont conect'): PASS");
   }
 
   console.log("=== VERIFICATION SUMMARY ===");

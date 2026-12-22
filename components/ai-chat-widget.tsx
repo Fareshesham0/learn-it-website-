@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, RotateCcw, Send, Sparkles, X } from "lucide-react";
 import { useLearningMode } from "@/components/learning-mode-context";
@@ -33,6 +33,7 @@ function renderRich(text: string) {
 
 export function AiChatWidget() {
   const { mode } = useLearningMode();
+  const bodyRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -44,6 +45,12 @@ export function AiChatWidget() {
       chips: STARTER_CHIPS,
     },
   ]);
+
+  useEffect(() => {
+    const el = bodyRef.current;
+    if (!el || !open) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, loading, open]);
 
   useEffect(() => {
     const onOpenEvent = () => setOpen(true);
@@ -149,7 +156,7 @@ export function AiChatWidget() {
             </div>
           </div>
 
-          <div className="ai-drawer-body" aria-live="polite">
+          <div className="ai-drawer-body" ref={bodyRef} aria-live="polite">
             {messages.map((m, idx) => (
               <div key={idx} className={`diag-msg is-${m.role}`}>
                 <div className="diag-bubble">
