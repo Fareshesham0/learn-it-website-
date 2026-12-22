@@ -10,6 +10,12 @@ import {
   type ExternalSpecProfile,
   type UserHardwareSpecs,
 } from "@/lib/external-search";
+import {
+  isOpenAiConfigured,
+  runOpenAiAgent,
+  type ChatHistoryTurn,
+  type SiteSearchItem,
+} from "@/lib/openai-agent";
 import type { Database, LearningMode, OfficialSource } from "@/lib/supabase/database.types";
 
 export type AiRecommendation = {
@@ -40,6 +46,7 @@ export type AiChatRequest = {
   mode: "global" | "fix";
   learningMode?: LearningMode;
   diagnosticState?: DiagnosticState | null;
+  history?: ChatHistoryTurn[];
 };
 
 export type AiChatResponse = {
@@ -50,6 +57,7 @@ export type AiChatResponse = {
   diagnosticState: DiagnosticState;
   highlightFixSlugs: string[];
   resolved: boolean;
+  provider?: "openai" | "fallback";
 };
 
 type CachedKnowledge = {
@@ -920,6 +928,146 @@ function buildWebAnswerResponse(
   };
 }
 
+function searchInternalCatalog(
+  kb: CachedKnowledge,
+  query: string,
+  category: string,
+): SiteSearchItem[] {
+  const { normalized: lower } = normalizeQuery(query);
+  const terms = expandTerms(lower);
+  const specificTerms = terms.filter((t) => !GENERIC_CONTEXT_WORDS.has(t));
+  const useTerms = specificTerms.length > 0 ? specificTerms : terms;
+  const cluster = detectCluster(lower);
+  const device = detectDevice(lower);
+  const pathById = new Map(kb.paths.map((p) => [p.id, p]));
+  const items: { score: number; item: SiteSearchItem }[] = [];
+
+  if (category === "all" || category === "fix") {
+    for (const f of kb.fixes) {
+      const score = scoreFix(f, lower, useTerms, device, cluster);
+      if (score >= 5) {
+        items.push({
+          score: score + (category === "fix" ? 6 : 0),
+          item: {
+            type: "fix",
+            title: f.title,
+            href: `/fix?guide=${f.slug}`,
+            slug: f.slug,
+            badge: "Fix Guide",
+            summary: `Difficulty ${f.difficulty_level}/5 · ${f.estimated_minutes} min · ${f.summary}`,
+            sourceUrl: f.sources[0]?.url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "lesson") {
+    for (const l of kb.lessons) {
+      const primary = `${l.title} ${l.summary ?? ""}`;
+      if (!useTerms.some((t) => matchesTerm(primary, t))) continue;
+      let score = 0;
+      for (const t of useTerms) {
+        if (matchesTerm(l.title, t)) score += 6;
+        else if (matchesTerm(`${primary} ${l.learnerLead}`, t)) score += 2;
+      }
+      const p = pathById.get(l.path_id);
+      if (p && score >= 4) {
+        items.push({
+          score,
+          item: {
+            type: "lesson",
+            title: l.title,
+            href: `/learn/${p.slug}/${l.slug}`,
+            badge: p.title,
+            summary: l.learnerLead,
+            sourceUrl: l.sources[0]?.url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "shortcut") {
+    for (const s of kb.shortcuts) {
+      const hay = `${s.action} ${s.category} ${s.description} ${s.keys.join(" ")}`.toLowerCase();
+      let score = 0;
+      for (const t of useTerms) {
+        if (matchesTerm(s.action, t)) score += 5;
+        else if (matchesTerm(hay, t)) score += 2;
+      }
+      if (score >= 5) {
+        items.push({
+          score,
+          item: {
+            type: "shortcut",
+            title: `${s.keys.join(" + ")} — ${s.action}`,
+            href: "/shortcuts",
+            badge: s.os === "macos" ? "macOS" : s.os === "linux" ? "Linux" : "Windows",
+            summary: s.description,
+            sourceUrl: s.source_url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "pc-part") {
+    for (const p of kb.parts) {
+      const primary = `${p.brand} ${p.model}`;
+      if (!useTerms.some((t) => matchesTerm(primary, t))) continue;
+      let score = 0;
+      for (const t of useTerms) {
+        if (matchesTerm(p.model, t)) score += 6;
+        else if (matchesTerm(p.brand, t)) score += 4;
+      }
+      if (score >= 5) {
+        items.push({
+          score,
+          item: {
+            type: "pc-part",
+            title: `${p.brand} ${p.model}`,
+            href: "/build",
+            badge: p.category.toUpperCase(),
+            summary: p.summary,
+            sourceUrl: p.official_url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "hardware") {
+    for (const h of kb.hardware) {
+      const primary = `${h.name} ${h.short_name}`;
+      if (!useTerms.some((t) => matchesTerm(primary, t))) continue;
+      let score = 0;
+      for (const t of useTerms) {
+        if (h.short_name.toLowerCase() === t) score += 8;
+        if (matchesTerm(h.name, t)) score += 5;
+      }
+      if (score >= 5) {
+        items.push({
+          score,
+          item: {
+            type: "hardware",
+            title: h.name,
+            href: "/explore",
+            badge: "3D/2D Explorer",
+            summary: h.summary,
+            sourceUrl: h.sources[0]?.url,
+          },
+        });
+      }
+    }
+  }
+
+  return items
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((x) => x.item);
+}
+
 export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> {
   const kb = await getKnowledge();
   const mode = req.mode;
@@ -927,8 +1075,23 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
   const { normalized: lower } = normalizeQuery(text);
   const prev = req.diagnosticState;
 
+  if (isOpenAiConfigured()) {
+    const agentResult = await runOpenAiAgent({
+      message: text,
+      history: req.history ?? [],
+      mode,
+      searchSite: (query, category) => searchInternalCatalog(kb, query, category),
+      lookupSpecs: lookupExternalRequirements,
+      searchWeb: searchExternalWeb,
+    });
+    if (agentResult) {
+      return agentResult;
+    }
+  }
+
   if (mode === "fix") {
-    return handleFixDiagnostic(req, kb);
+    const fixRes = await handleFixDiagnostic(req, kb);
+    return { ...fixRes, provider: "fallback" };
   }
 
   if (/^reset\s*specs$/i.test(text)) {
@@ -1199,7 +1362,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     f.sources.slice(0, 1).forEach(addSource);
   });
 
-  const finalRecs = recommendations.slice(0, 6);
+  const finalRecs = recommendations.slice(0, 3);
   let reply: string;
 
   if (shortcutIntent && shortcutHits.length > 0) {
@@ -1220,7 +1383,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     reply = `**${h.name}** — ${h.summary}\n\nOpen the 3D/2D Explorer below to inspect how it fits inside a computer.`;
   } else {
     const web = await searchExternalWeb(text);
-    if (web) return buildWebAnswerResponse(text, web);
+    if (web) return { ...buildWebAnswerResponse(text, web), provider: "fallback" };
     reply = `I searched Learn It's lessons, shortcuts, ${kb.parts.length} PC parts, and 30 fix guides — plus external web sources — for **"${text}"**, but didn't find a clear match. Try rephrasing, or ask something like *"Can my laptop run God of War?"* or *"my laptop shut off"*.`;
   }
 
@@ -1237,5 +1400,6 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     diagnosticState: { candidateSlugs: fixHits.map((x) => x.f.slug), turnCount: 1 },
     highlightFixSlugs: fixHits.map((x) => x.f.slug),
     resolved: false,
+    provider: "fallback",
   };
 }

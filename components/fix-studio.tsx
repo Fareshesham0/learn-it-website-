@@ -16,6 +16,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
+import { ChatMarkdown } from "@/components/chat-markdown";
 import type { AiChatResponse, DiagnosticState } from "@/lib/ai-engine";
 import type { FixStep, OfficialSource } from "@/lib/supabase/database.types";
 
@@ -67,17 +68,6 @@ function DifficultyMeter({ level, label }: { level: number; label: string }) {
       </span>
       <span className="difficulty-text">{level}/5 · {label}</span>
     </span>
-  );
-}
-
-function renderBoldText(text: string) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, idx) =>
-    part.startsWith("**") && part.endsWith("**") ? (
-      <strong key={idx}>{part.slice(2, -2)}</strong>
-    ) : (
-      <span key={idx}>{part}</span>
-    ),
   );
 }
 
@@ -133,6 +123,10 @@ export function FixStudio({
       return;
     }
 
+    const history = turns
+      .slice(1)
+      .slice(-10)
+      .map((t) => ({ role: t.role, content: t.text }));
     setChatInput("");
     setTurns((prev) => [...prev, { role: "user", text: msg }]);
     setChatLoading(true);
@@ -144,6 +138,7 @@ export function FixStudio({
           message: msg,
           mode: "fix",
           diagnosticState: diagState,
+          history,
         }),
       });
       const data = (await res.json()) as AiChatResponse;
@@ -344,29 +339,35 @@ export function FixStudio({
           {turns.map((turn, idx) => (
             <div className={`diag-msg is-${turn.role}`} key={idx}>
               <div className="diag-bubble">
-                {turn.text.split("\n\n").map((para, pIdx) => (
-                  <p key={pIdx}>{renderBoldText(para)}</p>
-                ))}
+                {turn.role === "assistant" ? (
+                  <ChatMarkdown text={turn.text} />
+                ) : (
+                  <span>{turn.text}</span>
+                )}
                 {turn.recommendations && turn.recommendations.length > 0 && (
                   <div className="diag-rec-grid">
-                    {turn.recommendations.map((rec) => (
-                      <button
-                        type="button"
-                        key={rec.title}
-                        className="diag-rec-btn"
-                        onClick={() => {
-                          if (rec.slug) setSelectedSlug(rec.slug);
-                        }}
-                      >
-                        {rec.badge && (
-                          <span className="diag-rec-top">
-                            <span className="diag-rec-badge">{rec.badge === "Both" ? "Desktop & Laptop" : rec.badge}</span>
-                          </span>
-                        )}
-                        <strong>{rec.title}</strong>
-                        <small>{rec.subtitle}</small>
-                      </button>
-                    ))}
+                    {turn.recommendations.map((rec) => {
+                      const isExternal = Boolean(rec.external || rec.href.startsWith("http"));
+                      return (
+                        <button
+                          type="button"
+                          key={rec.title}
+                          className="diag-rec-btn"
+                          onClick={() => {
+                            if (rec.slug) setSelectedSlug(rec.slug);
+                            else if (isExternal) window.open(rec.href, "_blank", "noopener,noreferrer");
+                          }}
+                        >
+                          {rec.badge && (
+                            <span className="diag-rec-top">
+                              <span className="diag-rec-badge">{rec.badge === "Both" ? "Desktop & Laptop" : rec.badge}</span>
+                            </span>
+                          )}
+                          <strong>{rec.title}</strong>
+                          <small>{rec.subtitle}</small>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </div>

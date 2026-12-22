@@ -19,11 +19,27 @@ export async function POST(request: Request) {
         ? body.learningMode
         : "Learner";
 
+    const rawHistory = Array.isArray(body.history) ? body.history : [];
+    const history = rawHistory
+      .filter(
+        (item): item is { role: "user" | "assistant"; content: string } =>
+          Boolean(item) &&
+          (item.role === "user" || item.role === "assistant") &&
+          typeof item.content === "string" &&
+          item.content.trim().length > 0,
+      )
+      .slice(-12)
+      .map((item) => ({
+        role: item.role,
+        content: item.content.trim().slice(0, 1500),
+      }));
+
     const result = await runLearnItAi({
       message,
       mode,
       learningMode,
       diagnosticState: body.diagnosticState ?? null,
+      history,
     });
 
     return NextResponse.json(result);

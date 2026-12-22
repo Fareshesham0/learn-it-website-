@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, RotateCcw, Send, Sparkles, X } from "lucide-react";
+import { ChatMarkdown } from "@/components/chat-markdown";
 import type { AiChatResponse, DiagnosticState } from "@/lib/ai-engine";
 
 type ChatMessage = {
@@ -20,31 +21,17 @@ const STARTER_CHIPS = [
   "What is DLSS 4?",
 ];
 
-function renderRich(text: string) {
-  return text.split("\n").map((line, li) => (
-    <span key={li}>
-      {li > 0 && <br />}
-      {line.split(/(\*\*[^*]+\*\*)/g).map((chunk, i) =>
-        chunk.startsWith("**") && chunk.endsWith("**") ? (
-          <strong key={i}>{chunk.slice(2, -2)}</strong>
-        ) : (
-          <span key={i}>{chunk}</span>
-        ),
-      )}
-    </span>
-  ));
-}
-
 export function AiChatWidget() {
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [diagState, setDiagState] = useState<DiagnosticState | null>(null);
+  const [agentProvider, setAgentProvider] = useState<"openai" | "fallback" | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      text: "Hi! Ask me anything — troubleshoot a PC/laptop issue, check if your device can run a game or app (I'll pull live official specs!), find shortcuts, or look up tech questions on the web.",
+      text: "Hi! Ask me anything — troubleshoot a PC/laptop issue, check if your device can run a game or app, find shortcuts, or look up tech questions on the web.",
       chips: STARTER_CHIPS,
     },
   ]);
@@ -71,6 +58,10 @@ export function AiChatWidget() {
   const sendMessage = async (raw: string) => {
     const msg = raw.trim();
     if (!msg || loading) return;
+    const history = messages
+      .slice(1)
+      .slice(-10)
+      .map((m) => ({ role: m.role, content: m.text }));
     setInput("");
     setMessages((prev) => [...prev, { role: "user", text: msg }]);
     setLoading(true);
@@ -82,16 +73,18 @@ export function AiChatWidget() {
           message: msg,
           mode: "global",
           diagnosticState: diagState,
+          history,
         }),
       });
       const data = (await res.json()) as AiChatResponse;
+      if (data.provider) setAgentProvider(data.provider);
       setDiagState(data.diagnosticState ?? null);
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
           text: data.reply ?? "Here's what I found.",
-          recommendations: data.recommendations,
+          recommendations: data.recommendations?.slice(0, 3),
           sources: data.sources,
           chips: data.followUpChips,
         },
@@ -101,7 +94,7 @@ export function AiChatWidget() {
         ...prev,
         {
           role: "assistant",
-          text: "I couldn't reach search right now. Please try again in a second!",
+          text: "I couldn't reach the assistant right now. Please try again in a second!",
         },
       ]);
     } finally {
@@ -131,7 +124,11 @@ export function AiChatWidget() {
               </span>
               <div>
                 <strong>Learn It AI</strong>
-                <small>Tech fixes, game specs &amp; live web search</small>
+                <small>
+                  {agentProvider === "openai"
+                    ? "OpenAI Agent · Web & Learn It tools"
+                    : "AI Agent · Live specs, fixes & web search"}
+                </small>
               </div>
             </div>
             <div className="ai-drawer-actions">
@@ -159,79 +156,88 @@ export function AiChatWidget() {
           </div>
 
           <div className="ai-drawer-body" ref={bodyRef} aria-live="polite">
-            {messages.map((m, idx) => (
-              <div key={idx} className={`diag-msg is-${m.role}`}>
-                <div className="diag-bubble">
-                  {m.text.split("\n\n").map((p, pi) => (
-                    <p key={pi}>{renderRich(p)}</p>
-                  ))}
-                  {m.recommendations && m.recommendations.length > 0 && (
-                    <div className="ai-rec-list">
-                      {m.recommendations.map((rec) => {
-                        const isExternal = Boolean(rec.external || rec.href.startsWith("http"));
-                        const inner = (
-                          <>
-                            <div>
-                              <span className="ai-rec-badge">{rec.badge ?? rec.type}</span>
-                              <strong>{rec.title}</strong>
-                              <small>{rec.subtitle}</small>
-                            </div>
-                            {isExternal ? (
-                              <ExternalLink size={14} aria-hidden="true" />
-                            ) : (
-                              <ArrowRight size={14} aria-hidden="true" />
-                            )}
-                          </>
-                        );
-                        return isExternal ? (
-                          <a
-                            key={`${rec.type}-${rec.title}-${rec.href}`}
-                            href={rec.href}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="ai-rec-link"
-                          >
-                            {inner}
+            {messages.map((m, idx) => {
+              const recs = (m.recommendations ?? []).slice(0, 3);
+              const recUrls = new Set(recs.map((r) => r.href));
+              const extraSources = (m.sources ?? []).filter((s) => !recUrls.has(s.url)).slice(0, 2);
+
+              return (
+                <div key={idx} className={`diag-msg is-${m.role}`}>
+                  <div className="diag-bubble">
+                    {m.role === "assistant" ? (
+                      <ChatMarkdown text={m.text} />
+                    ) : (
+                      <span>{m.text}</span>
+                    )}
+                    {recs.length > 0 && (
+                      <div className="ai-rec-list">
+                        {recs.map((rec) => {
+                          const isExternal = Boolean(rec.external || rec.href.startsWith("http"));
+                          const inner = (
+                            <>
+                              <span className="ai-rec-row-main">
+                                <span className="ai-rec-badge">{rec.badge ?? rec.type}</span>
+                                <span className="ai-rec-title">{rec.title}</span>
+                              </span>
+                              {isExternal ? (
+                                <ExternalLink size={13} aria-hidden="true" />
+                              ) : (
+                                <ArrowRight size={13} aria-hidden="true" />
+                              )}
+                            </>
+                          );
+                          return isExternal ? (
+                            <a
+                              key={`${rec.type}-${rec.title}-${rec.href}`}
+                              href={rec.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="ai-rec-link"
+                              title={rec.subtitle || rec.title}
+                            >
+                              {inner}
+                            </a>
+                          ) : (
+                            <Link
+                              key={`${rec.type}-${rec.title}`}
+                              href={rec.href}
+                              className="ai-rec-link"
+                              title={rec.subtitle || rec.title}
+                              onClick={() => setOpen(false)}
+                            >
+                              {inner}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    )}
+                    {extraSources.length > 0 && (
+                      <div className="ai-sources-mini">
+                        {extraSources.map((src) => (
+                          <a key={src.url} href={src.url} target="_blank" rel="noopener noreferrer">
+                            {src.publisher} <ExternalLink size={11} aria-hidden="true" />
                           </a>
-                        ) : (
-                          <Link
-                            key={`${rec.type}-${rec.title}`}
-                            href={rec.href}
-                            className="ai-rec-link"
-                            onClick={() => setOpen(false)}
-                          >
-                            {inner}
-                          </Link>
-                        );
-                      })}
-                    </div>
-                  )}
-                  {m.sources && m.sources.length > 0 && (
-                    <div className="ai-sources-mini">
-                      {m.sources.slice(0, 2).map((src) => (
-                        <a key={src.url} href={src.url} target="_blank" rel="noopener noreferrer">
-                          {src.publisher} <ExternalLink size={11} aria-hidden="true" />
-                        </a>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {m.chips && idx === messages.length - 1 && (
+                    <div className="diag-chips">
+                      {m.chips.map((chip) => (
+                        <button
+                          type="button"
+                          key={chip}
+                          className="filter-chip"
+                          onClick={() => void sendMessage(chip)}
+                        >
+                          {chip}
+                        </button>
                       ))}
                     </div>
                   )}
                 </div>
-                {m.chips && idx === messages.length - 1 && (
-                  <div className="diag-chips">
-                    {m.chips.map((chip) => (
-                      <button
-                        type="button"
-                        key={chip}
-                        className="filter-chip"
-                        onClick={() => void sendMessage(chip)}
-                      >
-                        {chip}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            ))}
+              );
+            })}
             {loading && (
               <div className="diag-msg is-assistant">
                 <div className="diag-bubble is-thinking">Searching fixes, specs &amp; live web…</div>
