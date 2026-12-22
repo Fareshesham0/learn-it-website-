@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PageIntro } from "@/components/site-ui";
 import { ShortcutsStudio, type ShortcutProgressMap, type ShortcutRow } from "@/components/shortcuts-studio";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
   title: "Shortcuts",
@@ -15,7 +15,8 @@ export default async function ShortcutsPage() {
   let authenticated = false;
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const supabase = await getRequestSupabase();
+    const userPromise = getCurrentUser();
     const { data } = await supabase
       .from("shortcuts")
       .select("id, slug, os, category, action, keys, key_codes, browser_reserved, description, difficulty, equivalent_group, source_title, source_url, sort_order")
@@ -24,7 +25,7 @@ export default async function ShortcutsPage() {
 
     shortcuts = (data ?? []) as ShortcutRow[];
 
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await userPromise;
     if (user) {
       authenticated = true;
       const { data: prog } = await supabase

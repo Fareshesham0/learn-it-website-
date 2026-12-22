@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { getUserForClient } from "@/lib/supabase/session";
 
 export type LevelProgress = {
   totalXp: number;
@@ -67,9 +68,8 @@ export function getXpEventLabel(eventType: RecentXpEvent["eventType"]) {
 }
 
 async function getAuthenticatedUserId(supabase: SupabaseClient<Database>) {
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) return null;
-  return user.id;
+  const user = await getUserForClient(supabase);
+  return user?.id ?? null;
 }
 
 export async function getAuthenticatedUserTotalXp(supabase: SupabaseClient<Database>) {

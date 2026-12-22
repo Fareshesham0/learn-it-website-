@@ -2,7 +2,7 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { NavSearchTrigger } from "@/components/nav-search-trigger";
 import { IconButton } from "@/components/site-ui";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentProfile, getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { getAuthenticatedUserXpSummary } from "@/lib/xp";
 
@@ -19,20 +19,18 @@ export async function Navbar() {
   let accountLevel: number | null = null;
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
 
     if (user) {
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("display_name")
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const supabase = await getRequestSupabase();
+      const [profile, xpSummary] = await Promise.all([
+        getCurrentProfile(),
+        getAuthenticatedUserXpSummary(supabase),
+      ]);
       const metadataName = user.user_metadata?.display_name;
       accountLabel = profile?.display_name?.trim()
         || (typeof metadataName === "string" ? metadataName.trim() : "")
         || "Profile";
-      const xpSummary = await getAuthenticatedUserXpSummary(supabase);
       accountLevel = xpSummary.currentLevel;
     }
   } catch {

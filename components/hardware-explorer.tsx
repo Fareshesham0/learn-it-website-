@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { Box, Cable, ExternalLink, Gamepad2, Laptop, Layers, Monitor, Sparkles } from "lucide-react";
 import { Hardware2DSchematic } from "@/components/hardware-2d-schematic";
-import { Hardware3DViewer } from "@/components/hardware-3d-viewer";
+import dynamic from "next/dynamic";
+
 import { useLearningMode } from "@/components/learning-mode-context";
 import type {
   HardwareExplorerContent,
@@ -12,6 +13,12 @@ import type {
   LearningMode,
   OfficialSource,
 } from "@/lib/supabase/database.types";
+
+// three.js is large — load the 3D viewer only in the browser, after the page is interactive.
+const Hardware3DViewer = dynamic(
+  () => import("@/components/hardware-3d-viewer").then((mod) => mod.Hardware3DViewer),
+  { ssr: false, loading: () => <div className="viewer-loading" aria-busy="true">Loading 3D view…</div> },
+);
 
 export type HardwareRow = {
   id: string;

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { PcBuilderStudio } from "@/components/pc-builder-studio";
 import { PageIntro } from "@/components/site-ui";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type { SavedPcBuildRow } from "@/app/actions/builds";
 
@@ -22,7 +22,8 @@ export default async function BuildPage({
   let authenticated = false;
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const supabase = await getRequestSupabase();
+    const userPromise = getCurrentUser();
     const { data: partsData } = await supabase
       .from("pc_parts")
       .select("id, slug, category, brand, model, price_usd, specs, official_url, summary, sort_order")
@@ -31,7 +32,7 @@ export default async function BuildPage({
 
     catalog = (partsData ?? []) as unknown as PcPartRecord[];
 
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await userPromise;
     if (user) {
       authenticated = true;
       const { data: buildsData } = await supabase

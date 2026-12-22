@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ProfileForm } from "@/components/profile-form";
 import { EmptyState, PageHeader, ProgressBar, SectionHeader, StatusBadge, Button } from "@/components/site-ui";
 import { signOutAction } from "@/app/actions/auth";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import { getLearningProgressOverview } from "@/lib/learning-progress";
 import { getAuthenticatedUserBadges, type AwardedBadge } from "@/lib/badges";
 import { getAuthenticatedUserRecentXpEvents, getAuthenticatedUserXpSummary, type RecentXpEvent } from "@/lib/xp";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function ProfilePage() {
   let supabase;
   try {
-    supabase = await createSupabaseServerClient();
+    supabase = await getRequestSupabase();
   } catch {
     return (
       <div className="page-main page-width">
@@ -25,7 +25,7 @@ export default async function ProfilePage() {
     );
   }
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) redirect("/login");
 
   const { data: profile, error: profileError } = await supabase
@@ -40,15 +40,22 @@ export default async function ProfilePage() {
   let awardedBadges: AwardedBadge[] = [];
   let savedBuilds: { id: string; name: string; parts: Record<string, string | undefined>; compatibility_status: string; estimated_wattage: number; updated_at: string }[] = [];
   try {
-    learningOverview = await getLearningProgressOverview(supabase, user.id);
-    xpSummary = await getAuthenticatedUserXpSummary(supabase);
-    recentXpEvents = await getAuthenticatedUserRecentXpEvents(supabase);
-    awardedBadges = await getAuthenticatedUserBadges(supabase);
-    const { data: buildsData } = await supabase
-      .from("pc_builds")
-      .select("id, name, parts, compatibility_status, estimated_wattage, updated_at")
-      .eq("user_id", user.id)
-      .order("updated_at", { ascending: false });
+    // These are independent reads — fetch them in parallel instead of one after another.
+    const [overview, xp, recent, badges, { data: buildsData }] = await Promise.all([
+      getLearningProgressOverview(supabase, user.id),
+      getAuthenticatedUserXpSummary(supabase),
+      getAuthenticatedUserRecentXpEvents(supabase),
+      getAuthenticatedUserBadges(supabase),
+      supabase
+        .from("pc_builds")
+        .select("id, name, parts, compatibility_status, estimated_wattage, updated_at")
+        .eq("user_id", user.id)
+        .order("updated_at", { ascending: false }),
+    ]);
+    learningOverview = overview;
+    xpSummary = xp;
+    recentXpEvents = recent;
+    awardedBadges = badges;
     savedBuilds = (buildsData ?? []) as typeof savedBuilds;
   } catch {
     learningOverview = null;

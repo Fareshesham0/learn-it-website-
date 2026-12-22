@@ -1,19 +1,19 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen } from "lucide-react";
 import { EmptyState } from "@/components/site-ui";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import { getLearningProgressOverview } from "@/lib/learning-progress";
 import { getAuthenticatedUserXpSummary } from "@/lib/xp";
 
 export async function ContinueLearningSection() {
   let supabase;
   try {
-    supabase = await createSupabaseServerClient();
+    supabase = await getRequestSupabase();
   } catch {
     return <ProgressEmptyState />;
   }
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await getCurrentUser();
   if (!user) {
     return (
       <div className="continue-empty">
@@ -26,8 +26,10 @@ export async function ContinueLearningSection() {
   let overview;
   let xpSummary = null;
   try {
-    overview = await getLearningProgressOverview(supabase, user.id);
-    xpSummary = await getAuthenticatedUserXpSummary(supabase);
+    [overview, xpSummary] = await Promise.all([
+      getLearningProgressOverview(supabase, user.id),
+      getAuthenticatedUserXpSummary(supabase),
+    ]);
   } catch {
     return <ProgressEmptyState />;
   }
