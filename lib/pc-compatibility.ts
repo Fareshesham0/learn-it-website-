@@ -611,3 +611,396 @@ export function evaluatePcBuild(
     slotStatus,
   };
 }
+
+export type QuickBuildGoal = "gaming" | "office" | "creator" | "compact";
+export type PartTier = "Entry" | "Mid-Range" | "High-End" | "Flagship";
+
+export type QuickBuildResult = {
+  name: string;
+  goal: QuickBuildGoal;
+  targetBudgetUsd: number;
+  tierLabel: string;
+  summary: string;
+  parts: PcBuildPartsMap;
+  report: CompatibilityReport;
+};
+
+const TIER_THRESHOLDS: Record<PcPartCategory, [number, number, number]> = {
+  cpu: [170, 300, 460],
+  gpu: [280, 520, 900],
+  motherboard: [130, 210, 270],
+  ram: [65, 120, 220],
+  storage: [75, 130, 200],
+  psu: [70, 125, 165],
+  cooler: [45, 95, 135],
+  case: [60, 105, 140],
+};
+
+export function getPartTier(part: PcPartRecord): PartTier {
+  const [entryMax, midMax, highMax] = TIER_THRESHOLDS[part.category];
+  const ref = Number(part.price_usd ?? 0);
+  if (ref < entryMax) return "Entry";
+  if (ref < midMax) return "Mid-Range";
+  if (ref < highMax) return "High-End";
+  return "Flagship";
+}
+
+type Blueprint = {
+  name: string;
+  tierLabel: string;
+  summary: string;
+  parts: PcBuildPartsMap;
+};
+
+function selectBlueprint(budget: number, goal: QuickBuildGoal): Blueprint {
+  if (goal === "office") {
+    if (budget < 700) {
+      return {
+        name: "Budget Study & Office",
+        tierLabel: "Entry Office",
+        summary: "Quiet everyday PC using integrated graphics — ideal for school, web, docs, and video calls.",
+        parts: {
+          cpu: "intel-core-i5-12400",
+          motherboard: "gigabyte-b760m-ds3h-ddr4",
+          ram: "corsair-vengeance-lpx-16gb-ddr4",
+          storage: "crucial-p3-plus-1tb",
+          psu: "corsair-cx550-550w",
+          cooler: "bequiet-pure-rock-2",
+          case: "cooler-master-masterbox-q300l",
+        },
+      };
+    }
+    if (budget < 1150) {
+      return {
+        name: "Modern Quiet Study & Office",
+        tierLabel: "Mid-Range Office",
+        summary: "Modern AM5 DDR5 platform with 32 GB RAM and built-in graphics for snappy multitasking.",
+        parts: {
+          cpu: "amd-ryzen-5-7600",
+          motherboard: "msi-mag-b650m-mortar-wifi",
+          ram: "crucial-pro-32gb-ddr5-5600",
+          storage: "kingston-kc3000-1tb",
+          psu: "cooler-master-mwe-gold-650",
+          cooler: "bequiet-pure-rock-2",
+          case: "fractal-design-pop-air",
+        },
+      };
+    }
+    if (budget < 1800) {
+      return {
+        name: "Multitasking & Light Creative",
+        tierLabel: "High-Efficiency Desk",
+        summary: "8-core Zen 5 CPU paired with an Arc B580 GPU for dual displays, AV1 video, and heavy tabs.",
+        parts: {
+          cpu: "amd-ryzen-7-9700x",
+          motherboard: "asus-tuf-b650-plus-wifi",
+          gpu: "intel-arc-b580-limited-edition",
+          ram: "crucial-pro-32gb-ddr5-5600",
+          storage: "wd-black-sn850x-2tb",
+          psu: "seasonic-focus-gx-750-atx3",
+          cooler: "thermalright-peerless-assassin-120-se",
+          case: "fractal-design-pop-air",
+        },
+      };
+    }
+    return {
+      name: "Pro Productivity & AI Desktop",
+      tierLabel: "Flagship Office",
+      summary: "20-core Intel Core Ultra workstation with 64 GB DDR5 and 16 GB GDDR7 GPU for heavy productivity.",
+      parts: {
+        cpu: "intel-core-ultra-7-265k",
+        motherboard: "asrock-z890-pro-a-wifi",
+        gpu: "nvidia-rtx-5060-ti-16gb",
+        ram: "kingston-fury-beast-64gb-ddr5",
+        storage: "samsung-990-pro-2tb",
+        psu: "seasonic-focus-gx-750-atx3",
+        cooler: "arctic-liquid-freezer-iii-360",
+        case: "corsair-4000d-airflow",
+      },
+    };
+  }
+
+  if (goal === "creator") {
+    if (budget < 1150) {
+      return {
+        name: "Starter Video & Code Station",
+        tierLabel: "Entry Creator",
+        summary: "14-core Quick Sync CPU plus 12 GB AV1-ready Arc B580 GPU for smooth 1080p/1440p timelines.",
+        parts: {
+          cpu: "intel-core-i5-14600k",
+          motherboard: "gigabyte-b760m-ds3h-ddr4",
+          gpu: "intel-arc-b580-limited-edition",
+          ram: "gskill-ripjaws-v-32gb-ddr4",
+          storage: "kingston-kc3000-1tb",
+          psu: "cooler-master-mwe-gold-650",
+          cooler: "thermalright-peerless-assassin-120-se",
+          case: "cooler-master-masterbox-q300l",
+        },
+      };
+    }
+    if (budget < 1800) {
+      return {
+        name: "12-Core 4K Editing & Coding",
+        tierLabel: "Mid-Range Creator",
+        summary: "12-core Zen 5 CPU, 64 GB DDR5, and 16 GB RTX 5060 Ti built for Premiere, DaVinci, and Docker.",
+        parts: {
+          cpu: "amd-ryzen-9-9900x",
+          motherboard: "asus-tuf-b650-plus-wifi",
+          gpu: "nvidia-rtx-5060-ti-16gb",
+          ram: "kingston-fury-beast-64gb-ddr5",
+          storage: "samsung-990-pro-2tb",
+          psu: "seasonic-focus-gx-750-atx3",
+          cooler: "thermalright-peerless-assassin-120-se",
+          case: "fractal-design-pop-air",
+        },
+      };
+    }
+    if (budget < 2800) {
+      return {
+        name: "Pro 3D & Video Workstation",
+        tierLabel: "High-End Creator",
+        summary: "20-core Ultra 7 paired with RTX 5070 Ti 16 GB, 64 GB DDR5, and 360 mm AIO liquid cooling.",
+        parts: {
+          cpu: "intel-core-ultra-7-265k",
+          motherboard: "asrock-z890-pro-a-wifi",
+          gpu: "nvidia-rtx-5070-ti-16gb",
+          ram: "kingston-fury-beast-64gb-ddr5",
+          storage: "samsung-990-pro-2tb",
+          psu: "corsair-rm850x-shift-atx3",
+          cooler: "arctic-liquid-freezer-iii-360",
+          case: "lian-li-lancool-216",
+        },
+      };
+    }
+    return {
+      name: "Heavy Workstation & Local AI",
+      tierLabel: "Flagship Creator",
+      summary: "24-core Ultra 9, 128 GB DDR5, RTX 5090 32 GB, PCIe 5.0 SSD, and 1200 W ATX 3.1 power.",
+      parts: {
+        cpu: "intel-core-ultra-9-285k",
+        motherboard: "asrock-z890-pro-a-wifi",
+        gpu: "nvidia-rtx-5090-32gb",
+        ram: "corsair-dominator-4x32-128gb-ddr5",
+        storage: "crucial-t700-2tb-gen5",
+        psu: "seasonic-vertex-gx-1200-atx3",
+        cooler: "arctic-liquid-freezer-iii-360",
+        case: "lian-li-lancool-216",
+      },
+    };
+  }
+
+  if (goal === "compact") {
+    if (budget < 1300) {
+      return {
+        name: "Compact Mini-ITX 1080p",
+        tierLabel: "Entry Mini-ITX",
+        summary: "Small-footprint Fractal Terra build with efficient AM5 CPU, SFX Platinum PSU, and RTX 5060.",
+        parts: {
+          cpu: "amd-ryzen-5-7600",
+          motherboard: "asrock-b650i-lightning-wifi",
+          gpu: "nvidia-rtx-5060-8gb",
+          ram: "crucial-pro-32gb-ddr5-5600",
+          storage: "wd-blue-sn580-1tb",
+          psu: "corsair-sf750-sfx-atx3",
+          cooler: "noctua-nh-l9a-low-profile",
+          case: "fractal-design-terra-itx",
+        },
+      };
+    }
+    if (budget < 2000) {
+      return {
+        name: "Compact Mini-ITX 1440p",
+        tierLabel: "Mid-Range Mini-ITX",
+        summary: "2-slot SFF-Ready RTX 5070 packed inside a sleek desk-friendly Mini-ITX chassis.",
+        parts: {
+          cpu: "amd-ryzen-5-9600x",
+          motherboard: "asrock-b650i-lightning-wifi",
+          gpu: "nvidia-rtx-5070-12gb",
+          ram: "gskill-flare-x5-32gb-ddr5-6000",
+          storage: "wd-black-sn850x-2tb",
+          psu: "corsair-sf750-sfx-atx3",
+          cooler: "noctua-nh-l9a-low-profile",
+          case: "fractal-design-terra-itx",
+        },
+      };
+    }
+    return {
+      name: "Flagship Mini-ITX Powerhouse",
+      tierLabel: "High-End Mini-ITX",
+      summary: "Cool 65 W 8-core Zen 5 CPU, 64 GB DDR5, and 16 GB RTX 5070 Ti inside a tiny SFX case.",
+      parts: {
+        cpu: "amd-ryzen-7-9700x",
+        motherboard: "asrock-b650i-lightning-wifi",
+        gpu: "nvidia-rtx-5070-ti-16gb",
+        ram: "kingston-fury-beast-64gb-ddr5",
+        storage: "samsung-990-pro-2tb",
+        psu: "corsair-sf750-sfx-atx3",
+        cooler: "noctua-nh-l9a-low-profile",
+        case: "fractal-design-terra-itx",
+      },
+    };
+  }
+
+  // Default: gaming
+  if (budget < 800) {
+    return {
+      name: "Entry 1080p Gaming",
+      tierLabel: "Entry Gaming",
+      summary: "Value AM4 + Arc B570 10 GB pairing built for crisp 1080p gaming on a tight budget.",
+      parts: {
+        cpu: "amd-ryzen-5-5600",
+        motherboard: "msi-b550m-pro-vdh-wifi",
+        gpu: "intel-arc-b570-10gb",
+        ram: "corsair-vengeance-lpx-16gb-ddr4",
+        storage: "crucial-p3-plus-1tb",
+        psu: "cooler-master-mwe-gold-650",
+        cooler: "thermalright-peerless-assassin-120-se",
+        case: "cooler-master-masterbox-q300l",
+      },
+    };
+  }
+  if (budget < 1150) {
+    return {
+      name: "1080p / Starter 1440p Gaming",
+      tierLabel: "Value AM5 Gaming",
+      summary: "Upgradeable AM5 DDR5 rig with 32 GB RAM and a 16 GB RX 9060 XT for smooth modern titles.",
+      parts: {
+        cpu: "amd-ryzen-5-7600",
+        motherboard: "msi-mag-b650m-mortar-wifi",
+        gpu: "amd-rx-9060-xt-16gb",
+        ram: "crucial-pro-32gb-ddr5-5600",
+        storage: "wd-blue-sn580-1tb",
+        psu: "cooler-master-mwe-gold-650",
+        cooler: "thermalright-peerless-assassin-120-se",
+        case: "fractal-design-pop-air",
+      },
+    };
+  }
+  if (budget < 1600) {
+    return {
+      name: "Sweet-Spot 1440p Gaming",
+      tierLabel: "Mid-Range Gaming",
+      summary: "Zen 5 6-core chip paired with NVIDIA RTX 5070 12 GB, 32 GB EXPO DDR5, and a 2 TB NVMe SSD.",
+      parts: {
+        cpu: "amd-ryzen-5-9600x",
+        motherboard: "asus-tuf-b650-plus-wifi",
+        gpu: "nvidia-rtx-5070-12gb",
+        ram: "gskill-flare-x5-32gb-ddr5-6000",
+        storage: "wd-black-sn850x-2tb",
+        psu: "seasonic-focus-gx-750-atx3",
+        cooler: "thermalright-peerless-assassin-120-se",
+        case: "fractal-design-pop-air",
+      },
+    };
+  }
+  if (budget < 1950) {
+    return {
+      name: "High-FPS 1440p / 4K Gaming",
+      tierLabel: "High-End Gaming",
+      summary: "3D V-Cache Ryzen 7 7800X3D paired with 16 GB Radeon RX 9070 XT and 850 W ATX 3.1 PSU.",
+      parts: {
+        cpu: "amd-ryzen-7-7800x3d",
+        motherboard: "asus-tuf-b650-plus-wifi",
+        gpu: "amd-rx-9070-xt-16gb",
+        ram: "gskill-flare-x5-32gb-ddr5-6000",
+        storage: "wd-black-sn850x-2tb",
+        psu: "corsair-rm850x-shift-atx3",
+        cooler: "thermalright-peerless-assassin-120-se",
+        case: "lian-li-lancool-216",
+      },
+    };
+  }
+  if (budget < 2600) {
+    return {
+      name: "Enthusiast 1440p / 4K Gaming",
+      tierLabel: "Enthusiast Gaming",
+      summary: "Ryzen 7 9800X3D, X870 Wi-Fi 7 board, RTX 5070 Ti 16 GB, and 360 mm liquid cooling.",
+      parts: {
+        cpu: "amd-ryzen-7-9800x3d",
+        motherboard: "gigabyte-x870-aorus-elite-wifi7",
+        gpu: "nvidia-rtx-5070-ti-16gb",
+        ram: "gskill-flare-x5-32gb-ddr5-6000",
+        storage: "samsung-990-pro-2tb",
+        psu: "corsair-rm850x-shift-atx3",
+        cooler: "arctic-liquid-freezer-iii-360",
+        case: "lian-li-lancool-216",
+      },
+    };
+  }
+  if (budget < 3500) {
+    return {
+      name: "4K Ultra Gaming",
+      tierLabel: "Ultra 4K Gaming",
+      summary: "Ryzen 7 9800X3D, RTX 5080 16 GB GDDR7, 64 GB DDR5, and a whisper-quiet 1000 W ATX 3.0 PSU.",
+      parts: {
+        cpu: "amd-ryzen-7-9800x3d",
+        motherboard: "gigabyte-x870-aorus-elite-wifi7",
+        gpu: "nvidia-rtx-5080-16gb",
+        ram: "kingston-fury-beast-64gb-ddr5",
+        storage: "samsung-990-pro-2tb",
+        psu: "bequiet-pure-power-12m-1000w",
+        cooler: "arctic-liquid-freezer-iii-360",
+        case: "lian-li-lancool-216",
+      },
+    };
+  }
+  return {
+    name: "Flagship 4K & AI Rig",
+    tierLabel: "Flagship Build",
+    summary: "16-core Ryzen 9 9950X3D, RTX 5090 32 GB, PCIe 5.0 NVMe SSD, and 1200 W ATX 3.1 power.",
+    parts: {
+      cpu: "amd-ryzen-9-9950x3d",
+      motherboard: "gigabyte-x870-aorus-elite-wifi7",
+      gpu: "nvidia-rtx-5090-32gb",
+      ram: "kingston-fury-beast-64gb-ddr5",
+      storage: "crucial-t700-2tb-gen5",
+      psu: "seasonic-vertex-gx-1200-atx3",
+      cooler: "arctic-liquid-freezer-iii-360",
+      case: "lian-li-lancool-216",
+    },
+  };
+}
+
+export function generateQuickBuild(
+  rawBudgetUsd: number,
+  goal: QuickBuildGoal,
+  catalog: PcPartRecord[],
+): QuickBuildResult {
+  const budget = Math.max(450, Math.min(6000, Math.round(Number.isFinite(rawBudgetUsd) ? rawBudgetUsd : 1200)));
+  const bp = selectBlueprint(budget, goal);
+  const availableSlugs = new Set(catalog.map((p) => p.slug));
+  const parts: PcBuildPartsMap = {};
+
+  for (const cat of ALL_PART_CATEGORIES.map((c) => c.key)) {
+    const slug = bp.parts[cat];
+    if (slug && availableSlugs.has(slug)) {
+      parts[cat] = slug;
+    }
+  }
+
+  for (const reqCat of REQUIRED_CATEGORIES) {
+    if (!parts[reqCat]) {
+      const fallback = catalog
+        .filter((p) => p.category === reqCat)
+        .sort((a, b) => a.price_usd - b.price_usd)[0];
+      if (fallback) parts[reqCat] = fallback.slug;
+    }
+  }
+
+  for (let pass = 0; pass < 6; pass += 1) {
+    const check = evaluatePcBuild(parts, catalog);
+    const fixable = check.issues.find((i) => i.severity === "error" && i.fix);
+    if (!fixable || !fixable.fix) break;
+    parts[fixable.fix.category] = fixable.fix.replacementSlug;
+  }
+
+  return {
+    name: bp.name,
+    goal,
+    targetBudgetUsd: budget,
+    tierLabel: bp.tierLabel,
+    summary: bp.summary,
+    parts,
+    report: evaluatePcBuild(parts, catalog),
+  };
+}

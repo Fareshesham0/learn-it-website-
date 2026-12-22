@@ -38,7 +38,7 @@ export default async function ProfilePage() {
   let xpSummary = null;
   let recentXpEvents: RecentXpEvent[] = [];
   let awardedBadges: AwardedBadge[] = [];
-  let savedBuilds: { id: string; name: string; compatibility_status: string; estimated_wattage: number; total_price_usd: number; updated_at: string }[] = [];
+  let savedBuilds: { id: string; name: string; parts: Record<string, string | undefined>; compatibility_status: string; estimated_wattage: number; updated_at: string }[] = [];
   try {
     learningOverview = await getLearningProgressOverview(supabase, user.id);
     xpSummary = await getAuthenticatedUserXpSummary(supabase);
@@ -46,10 +46,10 @@ export default async function ProfilePage() {
     awardedBadges = await getAuthenticatedUserBadges(supabase);
     const { data: buildsData } = await supabase
       .from("pc_builds")
-      .select("id, name, compatibility_status, estimated_wattage, total_price_usd, updated_at")
+      .select("id, name, parts, compatibility_status, estimated_wattage, updated_at")
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
-    savedBuilds = buildsData ?? [];
+    savedBuilds = (buildsData ?? []) as typeof savedBuilds;
   } catch {
     learningOverview = null;
     xpSummary = null;
@@ -207,7 +207,7 @@ export default async function ProfilePage() {
                     <StatusBadge tone={tone}>{build.compatibility_status}</StatusBadge>
                   </div>
                   <div className="saved-build-stats">
-                    <span><strong>${Number(build.total_price_usd).toLocaleString()}</strong> est.</span>
+                    <span><strong>{Object.values(build.parts ?? {}).filter(Boolean).length}</strong> parts</span>
                     <span><strong>{build.estimated_wattage}W</strong> draw</span>
                   </div>
                   <Link className="button-secondary" href={`/build?build=${build.id}`}>

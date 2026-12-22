@@ -12,6 +12,7 @@ import {
   Hammer,
   Layers,
   Save,
+  Sparkles,
   Trash2,
   Wand2,
   XCircle,
@@ -22,72 +23,44 @@ import { PcBuilderCanvas } from "@/components/pc-builder-canvas";
 import {
   ALL_PART_CATEGORIES,
   evaluatePcBuild,
+  generateQuickBuild,
+  getPartTier,
   type PcPartRecord,
+  type QuickBuildGoal,
 } from "@/lib/pc-compatibility";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 
 const LOCAL_BUILDS_KEY = "learn-it-guest-builds";
 
-const PRESETS: { name: string; label: string; badge: string; parts: PcBuildPartsMap }[] = [
-  {
-    name: "1440p Gaming Rig",
-    label: "1440p Gaming",
-    badge: "Balanced",
-    parts: {
-      cpu: "amd-ryzen-7-7800x3d",
-      motherboard: "asus-tuf-b650-plus-wifi",
-      gpu: "sapphire-pulse-rx-7800-xt",
-      ram: "gskill-flare-x5-32gb-ddr5-6000",
-      storage: "wd-black-sn850x-2tb",
-      psu: "seasonic-focus-gx-750-atx3",
-      cooler: "thermalright-peerless-assassin-120-se",
-      case: "fractal-design-pop-air",
-    },
-  },
-  {
-    name: "Everyday Study & Office",
-    label: "Study / Office",
-    badge: "Quiet value",
-    parts: {
-      cpu: "intel-core-i5-12400",
-      motherboard: "gigabyte-b760m-ds3h-ddr4",
-      ram: "corsair-vengeance-lpx-16gb-ddr4",
-      storage: "crucial-p3-plus-1tb",
-      psu: "corsair-cx550-550w",
-      cooler: "bequiet-pure-rock-2",
-      case: "cooler-master-masterbox-q300l",
-    },
-  },
-  {
-    name: "Compact Mini-ITX",
-    label: "Mini-ITX Desk",
-    badge: "Tiny SFX",
-    parts: {
-      cpu: "amd-ryzen-5-7600",
-      motherboard: "asrock-b650i-lightning-wifi",
-      gpu: "nvidia-rtx-4060-ventus-2x",
-      ram: "crucial-pro-32gb-ddr5-5600",
-      storage: "samsung-990-pro-2tb",
-      psu: "corsair-sf750-sfx-atx3",
-      cooler: "noctua-nh-l9a-low-profile",
-      case: "fractal-design-terra-itx",
-    },
-  },
-  {
-    name: "Broken Build Demo (Try Auto-Fix!)",
-    label: "Try Broken Build!",
-    badge: "Demo errors",
-    parts: {
-      cpu: "amd-ryzen-7-7800x3d",
-      motherboard: "gigabyte-b760m-ds3h-ddr4",
-      gpu: "gigabyte-rtx-4080-super-gaming-oc",
-      ram: "corsair-vengeance-lpx-16gb-ddr4",
-      storage: "samsung-990-pro-2tb",
-      psu: "evga-450-br-bronze",
-      cooler: "noctua-nh-d15-g2",
-      case: "fractal-design-terra-itx",
-    },
-  },
+const DEFAULT_PARTS: PcBuildPartsMap = {
+  cpu: "amd-ryzen-5-9600x",
+  motherboard: "asus-tuf-b650-plus-wifi",
+  gpu: "nvidia-rtx-5070-12gb",
+  ram: "gskill-flare-x5-32gb-ddr5-6000",
+  storage: "wd-black-sn850x-2tb",
+  psu: "seasonic-focus-gx-750-atx3",
+  cooler: "thermalright-peerless-assassin-120-se",
+  case: "fractal-design-pop-air",
+};
+
+const BROKEN_DEMO_PARTS: PcBuildPartsMap = {
+  cpu: "amd-ryzen-7-7800x3d",
+  motherboard: "gigabyte-b760m-ds3h-ddr4",
+  gpu: "gigabyte-rtx-4080-super-gaming-oc",
+  ram: "corsair-vengeance-lpx-16gb-ddr4",
+  storage: "samsung-990-pro-2tb",
+  psu: "evga-450-br-bronze",
+  cooler: "noctua-nh-d15-g2",
+  case: "fractal-design-terra-itx",
+};
+
+const BUDGET_PRESETS = [650, 1000, 1500, 2200, 3500];
+
+const GOAL_OPTIONS: { value: QuickBuildGoal; label: string }[] = [
+  { value: "gaming", label: "Gaming" },
+  { value: "office", label: "Study / Office" },
+  { value: "creator", label: "Creator" },
+  { value: "compact", label: "Mini-ITX" },
 ];
 
 function formatSpecsLine(part: PcPartRecord): string {
@@ -120,9 +93,12 @@ export function PcBuilderStudio({
   const [selectedCategory, setSelectedCategory] = useState<PcPartCategory>("cpu");
   const [compatibleOnly, setCompatibleOnly] = useState(false);
   const [brandFilter, setBrandFilter] = useState("All");
-  const [partsMap, setPartsMap] = useState<PcBuildPartsMap>(PRESETS[0].parts);
+  const [partsMap, setPartsMap] = useState<PcBuildPartsMap>(DEFAULT_PARTS);
+  const [budgetInput, setBudgetInput] = useState("1500");
+  const [quickGoal, setQuickGoal] = useState<QuickBuildGoal>("gaming");
+  const [quickResultNote, setQuickResultNote] = useState<string | null>(null);
   const [savedBuilds, setSavedBuilds] = useState<SavedPcBuildRow[]>(initialBuilds);
-  const [buildName, setBuildName] = useState("My Custom PC");
+  const [buildName, setBuildName] = useState("Sweet-Spot 1440p Gaming");
   const [buildNotes, setBuildNotes] = useState("");
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
@@ -294,6 +270,27 @@ export function PcBuilderStudio({
   const activeCategoryMeta = ALL_PART_CATEGORIES.find((c) => c.key === selectedCategory)!;
   const psuWattage = partsMap.psu ? bySlug.get(partsMap.psu)?.specs.wattage ?? 0 : 0;
   const loadPct = psuWattage > 0 ? Math.min(100, Math.round((report.estimatedWattage / psuWattage) * 100)) : 0;
+  const selectedPartCount = Object.values(partsMap).filter(Boolean).length;
+
+  const handleQuickBuild = () => {
+    const parsed = Number(budgetInput);
+    const result = generateQuickBuild(parsed, quickGoal, catalog);
+    setPartsMap(result.parts);
+    setBuildName(result.name);
+    setBuildNotes(result.summary);
+    setBudgetInput(String(result.targetBudgetUsd));
+    setEditingBuildId(undefined);
+    setSaveMessage(null);
+    const cpu = result.parts.cpu ? bySlug.get(result.parts.cpu) : undefined;
+    const gpu = result.parts.gpu ? bySlug.get(result.parts.gpu) : undefined;
+    const combo = [
+      cpu ? `${cpu.brand} ${cpu.model}` : null,
+      gpu ? `${gpu.brand} ${gpu.model}` : "Integrated Graphics",
+    ]
+      .filter(Boolean)
+      .join(" + ");
+    setQuickResultNote(`${result.tierLabel}: ${combo} — ${result.summary}`);
+  };
 
   return (
     <div className="pc-builder-studio">
@@ -309,27 +306,102 @@ export function PcBuilderStudio({
 
         {tab === "builder" && (
           <div className="preset-bar">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.name}
-                type="button"
-                className={`filter-chip${preset.name.includes("Broken") ? " is-demo-chip" : ""}`}
-                onClick={() => {
-                  setPartsMap(preset.parts);
-                  setBuildName(preset.name);
-                  setEditingBuildId(undefined);
-                  setSaveMessage(null);
-                }}
-              >
-                {preset.label}
-              </button>
-            ))}
+            <button
+              type="button"
+              className="filter-chip is-demo-chip"
+              onClick={() => {
+                setPartsMap(BROKEN_DEMO_PARTS);
+                setBuildName("Broken Build Demo (Try Auto-Fix!)");
+                setEditingBuildId(undefined);
+                setSaveMessage(null);
+                setQuickResultNote(null);
+              }}
+            >
+              Try Broken Build (Demo Auto-Fix)
+            </button>
           </div>
         )}
       </div>
 
       {tab === "builder" ? (
         <>
+          <section className="quick-build-panel" aria-label="Quick Build by Budget">
+            <div className="quick-build-head">
+              <div className="quick-build-title">
+                <Sparkles size={20} aria-hidden="true" />
+                <div>
+                  <h2>Quick Build by Budget</h2>
+                  <p>
+                    Enter your target budget &amp; goal to auto-pick a compatible build from real branded parts.
+                    Prices vary by store &amp; region — check local retailers for live pricing.
+                  </p>
+                </div>
+              </div>
+            </div>
+            <form
+              className="quick-build-controls"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleQuickBuild();
+              }}
+            >
+              <div className="quick-build-field">
+                <label htmlFor="quick-budget-input" className="quick-build-label">Target Budget (USD)</label>
+                <div className="quick-budget-row">
+                  <div className="quick-budget-input-wrap">
+                    <span aria-hidden="true">$</span>
+                    <input
+                      id="quick-budget-input"
+                      type="number"
+                      min={450}
+                      max={6000}
+                      step={50}
+                      value={budgetInput}
+                      onChange={(e) => setBudgetInput(e.target.value)}
+                      aria-label="Target budget in USD"
+                    />
+                  </div>
+                  <div className="quick-budget-presets" role="group" aria-label="Budget presets">
+                    {BUDGET_PRESETS.map((amount) => (
+                      <button
+                        key={amount}
+                        type="button"
+                        className={`filter-chip${Number(budgetInput) === amount ? " is-active" : ""}`}
+                        onClick={() => setBudgetInput(String(amount))}
+                      >
+                        ${amount.toLocaleString()}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+              <div className="quick-build-field">
+                <span className="quick-build-label">Build Goal</span>
+                <div className="quick-goal-row" role="group" aria-label="Build goal">
+                  {GOAL_OPTIONS.map((opt) => (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      className={`filter-chip${quickGoal === opt.value ? " is-active" : ""}`}
+                      onClick={() => setQuickGoal(opt.value)}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button type="submit" className="button button-primary quick-build-submit">
+                <Sparkles size={15} aria-hidden="true" /> Generate Quick Build
+              </button>
+            </form>
+            {quickResultNote && (
+              <div className="quick-build-feedback" role="status">
+                <strong>Quick Build ready:</strong>
+                <span>{quickResultNote}</span>
+              </div>
+            )}
+          </section>
+
           <section className={`compat-banner is-${report.status}`} role="status" aria-live="polite">
             <div className="compat-banner-main">
               {report.status === "ready" && <CheckCircle2 size={28} aria-hidden="true" />}
@@ -347,9 +419,9 @@ export function PcBuilderStudio({
                 <small>{psuWattage > 0 ? `${loadPct}% of ${psuWattage}W PSU` : `Rec ${report.recommendedPsuW}W+`}</small>
               </div>
               <div className="compat-metric">
-                <span>Est. Total</span>
-                <strong>${report.totalPriceUsd.toLocaleString()}</strong>
-                <small>{Object.values(partsMap).filter(Boolean).length} parts</small>
+                <span>Parts Selected</span>
+                <strong>{selectedPartCount}/8</strong>
+                <small>{report.canRun ? "Compatible" : "Needs attention"}</small>
               </div>
               {report.issues.some((i) => i.severity === "error" && i.fix) && (
                 <button type="button" className="button button-primary" onClick={autoFixAll}>
@@ -444,6 +516,7 @@ export function PcBuilderStudio({
                       setBuildName("New Custom Build");
                       setPartsMap({});
                       setSaveMessage(null);
+                      setQuickResultNote(null);
                     }}
                   >
                     Clear All
@@ -523,6 +596,8 @@ export function PcBuilderStudio({
                 )}
                 {visibleParts.map((part) => {
                   const isPicked = partsMap[selectedCategory] === part.slug;
+                  const tier = getPartTier(part);
+                  const tierSlug = tier.toLowerCase().replace(/\s+/g, "-");
                   return (
                     <article key={part.id} className={`part-option-card${isPicked ? " is-picked" : ""}`}>
                       <div className="part-option-head">
@@ -530,7 +605,7 @@ export function PcBuilderStudio({
                           <span className="brand-chip">{part.brand}</span>
                           <strong>{part.model}</strong>
                         </div>
-                        <span className="part-price">${Number(part.price_usd).toLocaleString()}</span>
+                        <span className={`part-tier-badge is-${tierSlug}`}>{tier}</span>
                       </div>
                       <p className="part-specs-line">{formatSpecsLine(part)}</p>
                       <p className="part-summary">{part.summary}</p>
@@ -586,7 +661,6 @@ export function PcBuilderStudio({
                     </div>
                     {b.notes && <p className="saved-build-notes">{b.notes}</p>}
                     <div className="saved-build-stats">
-                      <span><strong>${Number(b.total_price_usd).toLocaleString()}</strong> est.</span>
                       <span><strong>{b.estimated_wattage}W</strong> est. draw</span>
                       <span><strong>{chosenBrands.length}</strong> parts</span>
                     </div>

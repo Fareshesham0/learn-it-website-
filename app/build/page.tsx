@@ -51,7 +51,7 @@ export default async function BuildPage({
       <PageIntro
         eyebrow="PC Builder"
         title="Plan & test your next PC"
-        description="Assemble real branded parts in 3D or 2D, check live compatibility & wattage, auto-fix conflicts in one click, and save named builds to My Builds."
+        description="Enter your budget for a 1-click Quick Build, customize real branded parts in 3D or 2D, check live compatibility & wattage, auto-fix conflicts, and save to My Builds."
       />
       {catalog.length > 0 ? (
         <PcBuilderStudio
