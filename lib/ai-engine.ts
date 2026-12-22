@@ -1,10 +1,25 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
+import {
+  evaluateCanRun,
+  hasHardwareSpecs,
+  lookupExternalRequirements,
+  parseUserHardwareSpecs,
+  searchExternalWeb,
+  type ExternalSpecProfile,
+  type UserHardwareSpecs,
+} from "@/lib/external-search";
+import {
+  isOpenAiConfigured,
+  runOpenAiAgent,
+  type ChatHistoryTurn,
+  type SiteSearchItem,
+} from "@/lib/openai-agent";
 import type { Database, LearningMode, OfficialSource } from "@/lib/supabase/database.types";
 
 export type AiRecommendation = {
-  type: "lesson" | "shortcut" | "hardware" | "fix" | "pc-part";
+  type: "lesson" | "shortcut" | "hardware" | "fix" | "pc-part" | "external";
   title: string;
   subtitle: string;
   href: string;
@@ -12,6 +27,7 @@ export type AiRecommendation = {
   meta?: string;
   slug?: string;
   sourceUrl?: string;
+  external?: boolean;
 };
 
 export type DiagnosticState = {
@@ -21,6 +37,8 @@ export type DiagnosticState = {
   excludedSlugs?: string[];
   turnCount: number;
   resolvedSlug?: string;
+  specCheck?: ExternalSpecProfile;
+  userSpecs?: UserHardwareSpecs;
 };
 
 export type AiChatRequest = {
@@ -28,6 +46,7 @@ export type AiChatRequest = {
   mode: "global" | "fix";
   learningMode?: LearningMode;
   diagnosticState?: DiagnosticState | null;
+  history?: ChatHistoryTurn[];
 };
 
 export type AiChatResponse = {
@@ -38,6 +57,7 @@ export type AiChatResponse = {
   diagnosticState: DiagnosticState;
   highlightFixSlugs: string[];
   resolved: boolean;
+  provider?: "openai" | "fallback";
 };
 
 type CachedKnowledge = {
@@ -450,10 +470,10 @@ function scoreFix(
   return score;
 }
 
-function handleFixDiagnostic(
+async function handleFixDiagnostic(
   req: AiChatRequest,
   kb: CachedKnowledge,
-): AiChatResponse {
+): Promise<AiChatResponse> {
   const { normalized: lower } = normalizeQuery(req.message.trim());
   const prev = req.diagnosticState;
   const askingNextCause = /didn'?t fix it|next likely cause|show next|another cause|not that one/.test(lower);
@@ -491,9 +511,35 @@ function handleFixDiagnostic(
   const topMatches = (relevant.length > 0 ? relevant : ranked).slice(0, cap).map((r) => r.fix);
 
   if (topMatches.length === 0) {
+    const web = await searchExternalWeb(req.message);
+    if (web) {
+      return {
+        reply: `I didn't find an exact internal repair checklist for **"${req.message.trim()}"**, so I searched outside Learn It:\n\n**${web.title}** — ${web.summary}\n\nIf you share whether this is a desktop or laptop and any error code shown, I can narrow it down further.`,
+        recommendations: web.relatedLinks.map((link) => ({
+          type: "external",
+          external: true,
+          title: link.title,
+          subtitle: link.subtitle,
+          href: link.url,
+          badge: link.publisher,
+          sourceUrl: link.url,
+        })),
+        sources: [{ title: web.title, publisher: web.publisher, url: web.url }],
+        followUpChips: [
+          "Display / HDMI or monitor issue",
+          "PC or laptop shuts off / won't turn on",
+          "Blue screen or Windows error code",
+          "Start a new problem",
+        ],
+        diagnosticState: { deviceType: device, symptomCluster: "general", candidateSlugs: [], excludedSlugs: [], turnCount },
+        highlightFixSlugs: [],
+        resolved: false,
+      };
+    }
+
     return {
       reply:
-        "I want to make sure we pick the right official repair guide! Could you tell me two quick details: **(1) Desktop PC or Laptop?** and **(2) What happens** (display/HDMI, power/shutoff, slow, Wi-Fi, battery, sound, or error code)?",
+        "I want to make sure we pick the right fix! Tell me two quick details: **(1) Desktop PC or Laptop?** and **(2) What happens** (display/HDMI, power/shutoff, slow, Wi-Fi, battery, sound, or exact error code)?",
       recommendations: kb.fixes.slice(0, 4).map((f) => ({
         type: "fix",
         title: f.title,
@@ -682,28 +728,444 @@ function handleFixDiagnostic(
   };
 }
 
+const GENERIC_CONTEXT_WORDS = new Set([
+  "laptop", "desktop", "computer", "pc", "windows", "mac", "macos", "macbook", "linux",
+  "game", "games", "gaming", "run", "play", "playing", "app", "software", "program",
+  "spec", "specs", "system", "requirements", "requirement", "minimum", "recommended",
+  "fps", "check", "device", "machine", "hardware", "video", "edit", "editing", "good",
+  "enough", "well", "smooth", "smoothly", "handle", "support", "supported", "new",
+  "my", "your", "this", "that", "version", "compare", "explain", "define", "meaning",
+  "mean", "difference", "between", "versus", "vs", "better", "best", "info", "details",
+  "able", "really", "actually", "please", "find", "look", "search",
+]);
+
+function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string | null {
+  const trimmed = raw.trim();
+  const cleanTitle = (segment: string) =>
+    segment
+      .replace(/[?!.,;:]+$/g, "")
+      .replace(/\s+(?:on|with|for)\s+(?:my\s+)?(?:laptop|pc|desktop|computer|macbook|mac|windows|linux|rtx|gtx|rx|intel|amd|ryzen|i[3579]|core|m[1-4]|\d+\s*gb).*$/i, "")
+      .replace(/\s+(?:well|smoothly|properly|at\s+\d+\s*(?:fps|p)|1080p|1440p|4k|high|ultra|low|medium|settings).*$/i, "")
+      .replace(/^["'“”]+|["'“”]+$/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  if (hasActiveSpecCheck) {
+    const follow = trimmed.match(/^(?:what|how)\s+about\s+(.+?)\??$/i) ?? trimmed.match(/^(?:check|try)\s+(.+?)\??$/i);
+    if (follow) {
+      const candidate = cleanTitle(follow[1]);
+      if (candidate.length >= 2 && !hasHardwareSpecs(candidate) && !/^(another|a different|other)\s+(game|app)/i.test(candidate)) {
+        return candidate;
+      }
+    }
+  }
+
+  const patterns = [
+    /\b(?:can|could|will|does|would|should)\s+(?:my\s+)?(?:pc|laptop|desktop|computer|mac|macbook|system|rig|notebook|machine|i)\s+(?:actually\s+)?(?:run|play|handle|support|edit\s+(?:with|in))\s+(.+)/i,
+    /\b(?:system|pc|hardware|minimum|recommended)\s+requirements?\s+(?:for|of)\s+(.+)/i,
+    /\b(?:specs?|requirements?)\s+(?:needed\s+)?(?:for|to\s+(?:run|play))\s+(.+)/i,
+  ];
+  for (const re of patterns) {
+    const m = trimmed.match(re);
+    if (m?.[1]) {
+      const candidate = cleanTitle(m[1]);
+      if (candidate.length >= 2 && !/^(a|any|all|heavy|modern|most)?\s*(games?|apps?|programs?|software|it|this|that)$/i.test(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+}
+
+function isTroubleshootIntent(lower: string, fixCluster: string | null): boolean {
+  if (
+    /\b(error\s*(?:0x[0-9a-f]+|\d{3,5}|code)|van\s*\d+|bsod|blue\s*screen|crash|crashes|crashing|shut\s*off|shut\s*down|turns?\s*off|won'?t\s*(?:turn on|boot|start|charge|connect|pair|open)|doesn'?t\s*work|not\s*working|no\s*signal|black\s*screen|blank\s*screen|no\s*sound|no\s*internet|overheat|flicker|freeze|freezing|slow|laggy|spill|spilled|swollen|bulg|broken|fix\b|troubleshoot|diagnose|hdmi|displayport|bitlocker|boot\s*loop)\b/i.test(
+      lower,
+    )
+  ) {
+    return true;
+  }
+  return Boolean(fixCluster && /my |help |issue|problem|error|dead|stuck/.test(lower));
+}
+
+function formatTierLines(tier: { os?: string; cpu?: string; ramGb?: number; gpu?: string; storage?: string; rawLines: string[] }): string {
+  const parts: string[] = [];
+  if (tier.cpu) parts.push(`CPU: ${tier.cpu}`);
+  if (tier.gpu) parts.push(`GPU: ${tier.gpu}`);
+  if (tier.ramGb) parts.push(`RAM: ${tier.ramGb} GB`);
+  if (tier.storage) parts.push(`Storage: ${tier.storage}`);
+  return parts.length > 0 ? parts.join(" · ") : tier.rawLines.slice(0, 4).join(" · ");
+}
+
+function buildSpecPromptResponse(profile: ExternalSpecProfile): AiChatResponse {
+  const minLine = formatTierLines(profile.minimum);
+  const recLine = profile.recommended ? formatTierLines(profile.recommended) : null;
+  const platNote =
+    !profile.platforms.mac && !profile.platforms.linux
+      ? "Windows only natively"
+      : [
+          profile.platforms.windows ? "Windows" : null,
+          profile.platforms.mac ? "macOS" : null,
+          profile.platforms.linux ? "Linux" : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+
+  const reply = [
+    `I scanned **${profile.sourceName}** for **${profile.name}** (${platNote}):`,
+    `**Minimum:** ${minLine}`,
+    recLine ? `**Recommended:** ${recLine}` : null,
+    `**To tell you if your laptop/PC can run it, what are your specs?** Tell me your **CPU**, **GPU**, and **RAM** (or click a preset below).`,
+    `Quick check: *Windows → Task Manager → Performance · Mac → Apple menu → About This Mac.*`,
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+
+  return {
+    reply,
+    recommendations: [
+      {
+        type: "external",
+        external: true,
+        title: `${profile.name} — Official System Requirements`,
+        subtitle: `${profile.sourceName} · Click to view full store/spec details`,
+        href: profile.officialUrl,
+        badge: profile.sourceName.includes("Steam") ? "Steam Store" : "Official Specs",
+        sourceUrl: profile.officialUrl,
+      },
+    ],
+    sources: [{ title: `${profile.name} Specs`, publisher: profile.sourceName, url: profile.officialUrl }],
+    followUpChips: [
+      "RTX 4060, i7, 16GB RAM",
+      "RTX 3050 laptop, i5, 16GB RAM",
+      "GTX 1650, i5, 8GB RAM",
+      "Intel UHD integrated graphics, 8GB RAM",
+      "MacBook (Apple M2, 8GB RAM)",
+    ],
+    diagnosticState: {
+      specCheck: profile,
+      candidateSlugs: [],
+      turnCount: 1,
+    },
+    highlightFixSlugs: [],
+    resolved: false,
+  };
+}
+
+function buildSpecVerdictResponse(
+  profile: ExternalSpecProfile,
+  userSpecs: UserHardwareSpecs,
+  turnCount: number,
+): AiChatResponse {
+  const result = evaluateCanRun(userSpecs, profile);
+  const bullets = result.details.map((d) => `• ${d}`).join("\n");
+  const tipsText = result.tips.length > 0 ? `\n\n**Tips:** ${result.tips.join(" ")}` : "";
+  const reply = `${result.headline}\n\n${bullets}${tipsText}`;
+
+  const recs: AiRecommendation[] = [
+    {
+      type: "external",
+      external: true,
+      title: `${profile.name} — Official Specs`,
+      subtitle: `${profile.sourceName} · Verify patches & resolution targets`,
+      href: profile.officialUrl,
+      badge: profile.sourceName.includes("Steam") ? "Steam Store" : "Official Specs",
+      sourceUrl: profile.officialUrl,
+    },
+  ];
+  if (result.verdict === "below") {
+    recs.push({
+      type: "pc-part",
+      title: "Plan an Upgrade in PC Builder",
+      subtitle: "Use Quick Build by Budget to match a compatible CPU & GPU.",
+      href: "/build",
+      badge: "PC Builder",
+    });
+  }
+
+  return {
+    reply,
+    recommendations: recs,
+    sources: [{ title: `${profile.name} Specs`, publisher: profile.sourceName, url: profile.officialUrl }],
+    followUpChips: [
+      "What about Cyberpunk 2077?",
+      "What about Elden Ring?",
+      "What about Valorant?",
+      "Reset specs",
+    ],
+    diagnosticState: {
+      specCheck: profile,
+      userSpecs,
+      candidateSlugs: [],
+      turnCount,
+    },
+    highlightFixSlugs: [],
+    resolved: result.verdict !== "partial",
+  };
+}
+
+function buildWebAnswerResponse(
+  query: string,
+  web: NonNullable<Awaited<ReturnType<typeof searchExternalWeb>>>,
+  followUpChips: string[] = ["Can my laptop run God of War?", "My laptop shut off", "Screenshot shortcut on Mac"],
+): AiChatResponse {
+  return {
+    reply: `I searched outside Learn It for **"${query}"**:\n\n**${web.title}** — ${web.summary}`,
+    recommendations: web.relatedLinks.map((link) => ({
+      type: "external",
+      external: true,
+      title: link.title,
+      subtitle: link.subtitle,
+      href: link.url,
+      badge: link.publisher,
+      sourceUrl: link.url,
+    })),
+    sources: [{ title: web.title, publisher: web.publisher, url: web.url }],
+    followUpChips,
+    diagnosticState: { candidateSlugs: [], turnCount: 1 },
+    highlightFixSlugs: [],
+    resolved: true,
+  };
+}
+
+function searchInternalCatalog(
+  kb: CachedKnowledge,
+  query: string,
+  category: string,
+): SiteSearchItem[] {
+  const { normalized: lower } = normalizeQuery(query);
+  const terms = expandTerms(lower);
+  const specificTerms = terms.filter((t) => !GENERIC_CONTEXT_WORDS.has(t));
+  const useTerms = specificTerms.length > 0 ? specificTerms : terms;
+  const cluster = detectCluster(lower);
+  const device = detectDevice(lower);
+  const pathById = new Map(kb.paths.map((p) => [p.id, p]));
+  const items: { score: number; item: SiteSearchItem }[] = [];
+
+  if (category === "all" || category === "fix") {
+    for (const f of kb.fixes) {
+      const score = scoreFix(f, lower, useTerms, device, cluster);
+      if (score >= 5) {
+        items.push({
+          score: score + (category === "fix" ? 6 : 0),
+          item: {
+            type: "fix",
+            title: f.title,
+            href: `/fix?guide=${f.slug}`,
+            slug: f.slug,
+            badge: "Fix Guide",
+            summary: `Difficulty ${f.difficulty_level}/5 · ${f.estimated_minutes} min · ${f.summary}`,
+            sourceUrl: f.sources[0]?.url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "lesson") {
+    for (const l of kb.lessons) {
+      const primary = `${l.title} ${l.summary ?? ""}`;
+      if (!useTerms.some((t) => matchesTerm(primary, t))) continue;
+      let score = 0;
+      for (const t of useTerms) {
+        if (matchesTerm(l.title, t)) score += 6;
+        else if (matchesTerm(`${primary} ${l.learnerLead}`, t)) score += 2;
+      }
+      const p = pathById.get(l.path_id);
+      if (p && score >= 4) {
+        items.push({
+          score,
+          item: {
+            type: "lesson",
+            title: l.title,
+            href: `/learn/${p.slug}/${l.slug}`,
+            badge: p.title,
+            summary: l.learnerLead,
+            sourceUrl: l.sources[0]?.url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "shortcut") {
+    for (const s of kb.shortcuts) {
+      const hay = `${s.action} ${s.category} ${s.description} ${s.keys.join(" ")}`.toLowerCase();
+      let score = 0;
+      for (const t of useTerms) {
+        if (matchesTerm(s.action, t)) score += 5;
+        else if (matchesTerm(hay, t)) score += 2;
+      }
+      if (score >= 5) {
+        items.push({
+          score,
+          item: {
+            type: "shortcut",
+            title: `${s.keys.join(" + ")} — ${s.action}`,
+            href: "/shortcuts",
+            badge: s.os === "macos" ? "macOS" : s.os === "linux" ? "Linux" : "Windows",
+            summary: s.description,
+            sourceUrl: s.source_url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "pc-part") {
+    for (const p of kb.parts) {
+      const primary = `${p.brand} ${p.model}`;
+      if (!useTerms.some((t) => matchesTerm(primary, t))) continue;
+      let score = 0;
+      for (const t of useTerms) {
+        if (matchesTerm(p.model, t)) score += 6;
+        else if (matchesTerm(p.brand, t)) score += 4;
+      }
+      if (score >= 5) {
+        items.push({
+          score,
+          item: {
+            type: "pc-part",
+            title: `${p.brand} ${p.model}`,
+            href: "/build",
+            badge: p.category.toUpperCase(),
+            summary: p.summary,
+            sourceUrl: p.official_url,
+          },
+        });
+      }
+    }
+  }
+
+  if (category === "all" || category === "hardware") {
+    for (const h of kb.hardware) {
+      const primary = `${h.name} ${h.short_name}`;
+      if (!useTerms.some((t) => matchesTerm(primary, t))) continue;
+      let score = 0;
+      for (const t of useTerms) {
+        if (h.short_name.toLowerCase() === t) score += 8;
+        if (matchesTerm(h.name, t)) score += 5;
+      }
+      if (score >= 5) {
+        items.push({
+          score,
+          item: {
+            type: "hardware",
+            title: h.name,
+            href: "/explore",
+            badge: "3D/2D Explorer",
+            summary: h.summary,
+            sourceUrl: h.sources[0]?.url,
+          },
+        });
+      }
+    }
+  }
+
+  return items
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 5)
+    .map((x) => x.item);
+}
+
 export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> {
   const kb = await getKnowledge();
   const mode = req.mode;
-  const learningMode: LearningMode = req.learningMode ?? "Learner";
   const text = req.message.trim();
   const { normalized: lower } = normalizeQuery(text);
+  const prev = req.diagnosticState;
+
+  if (isOpenAiConfigured()) {
+    const agentResult = await runOpenAiAgent({
+      message: text,
+      history: req.history ?? [],
+      mode,
+      searchSite: (query, category) => searchInternalCatalog(kb, query, category),
+      lookupSpecs: lookupExternalRequirements,
+      searchWeb: searchExternalWeb,
+    });
+    if (agentResult) {
+      return agentResult;
+    }
+  }
 
   if (mode === "fix") {
-    return handleFixDiagnostic(req, kb);
+    const fixRes = await handleFixDiagnostic(req, kb);
+    return { ...fixRes, provider: "fallback" };
+  }
+
+  if (/^reset\s*specs$/i.test(text)) {
+    return {
+      reply: "Cleared your saved specs! Ask **\"Can my laptop run <game or app>?\"** and I'll look up its live requirements and check your setup fresh.",
+      recommendations: [],
+      sources: [],
+      followUpChips: ["Can my laptop run God of War?", "Can my PC run Blender?", "Can my laptop run Valorant?"],
+      diagnosticState: { candidateSlugs: [], turnCount: 0 },
+      highlightFixSlugs: [],
+      resolved: false,
+    };
+  }
+
+  const fixCluster = detectCluster(lower);
+  const hasActiveSpecCheck = Boolean(prev?.specCheck);
+  const canRunTarget = extractCanRunTarget(text, hasActiveSpecCheck);
+
+  // A. Active spec-check follow-up (either new game/app reusing specs OR user replying with specs)
+  if (hasActiveSpecCheck && prev?.specCheck && !canRunTarget && !isTroubleshootIntent(lower, fixCluster) && hasHardwareSpecs(text)) {
+    const parsedSpecs = parseUserHardwareSpecs(text);
+    return buildSpecVerdictResponse(prev.specCheck, parsedSpecs, (prev.turnCount ?? 1) + 1);
+  }
+
+  // B. New or follow-up "Can my laptop/PC run <game or app>?"
+  if (canRunTarget) {
+    const profile = await lookupExternalRequirements(canRunTarget);
+    if (profile) {
+      const inlineSpecs = hasHardwareSpecs(text)
+        ? parseUserHardwareSpecs(text)
+        : prev?.userSpecs;
+      if (inlineSpecs && (inlineSpecs.gpuLabel || inlineSpecs.cpuLabel || inlineSpecs.ramGb || inlineSpecs.isAppleSilicon)) {
+        return buildSpecVerdictResponse(profile, inlineSpecs, (prev?.turnCount ?? 0) + 1);
+      }
+      return buildSpecPromptResponse(profile);
+    }
+    const web = await searchExternalWeb(`${canRunTarget} PC system requirements`);
+    if (web) {
+      return {
+        reply: `I searched outside Learn It for **${canRunTarget}** requirements:\n\n**${web.title}** — ${web.summary}\n\nShare your **CPU, GPU, and RAM** (for example: *RTX 3050 laptop, i5, 16GB RAM*) and I'll help estimate how well it should run!`,
+        recommendations: web.relatedLinks.map((link) => ({
+          type: "external",
+          external: true,
+          title: link.title,
+          subtitle: link.subtitle,
+          href: link.url,
+          badge: link.publisher,
+          sourceUrl: link.url,
+        })),
+        sources: [{ title: web.title, publisher: web.publisher, url: web.url }],
+        followUpChips: [
+          "RTX 4060, i7, 16GB RAM",
+          "RTX 3050 laptop, i5, 16GB RAM",
+          "GTX 1650, i5, 8GB RAM",
+          "Intel UHD integrated graphics, 8GB RAM",
+        ],
+        diagnosticState: { candidateSlugs: [], turnCount: 1 },
+        highlightFixSlugs: [],
+        resolved: false,
+      };
+    }
+  }
+
+  // C. Troubleshooting / Fix routing (in global mode too!)
+  if (isTroubleshootIntent(lower, fixCluster)) {
+    return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
+  }
+  if (prev?.symptomCluster && prev.symptomCluster !== "general" && !/shortcut|hotkey|what is|who is|explain/i.test(lower)) {
+    return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
   }
 
   const terms = expandTerms(lower);
+  const specificTerms = terms.filter((t) => !GENERIC_CONTEXT_WORDS.has(t));
   const pathById = new Map(kb.paths.map((p) => [p.id, p]));
-
-  // Detect if it's strongly a troubleshooting question even in global mode!
-  const fixCluster = detectCluster(lower);
-  if (
-    fixCluster &&
-    /my |help |won't|doesn't work|not working|broken|fix |error |shut|died|black screen|no signal|hdmi|slow|spill/.test(lower)
-  ) {
-    return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
-  }
 
   // Shortcut intent
   const shortcutIntent = /shortcut|hotkey|key|press|screenshot|lock screen|close tab|new folder|rename|task manager|force quit|spotlight/.test(lower);
@@ -719,7 +1181,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     .map((s) => {
       let score = 0;
       const hay = `${s.action} ${s.category} ${s.description} ${s.keys.join(" ")}`.toLowerCase();
-      for (const t of terms) {
+      for (const t of specificTerms) {
         if (matchesTerm(s.action, t)) score += 5;
         else if (matchesTerm(hay, t)) score += 2;
       }
@@ -731,55 +1193,90 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     .sort((a, b) => b.score - a.score)
     .slice(0, 4);
 
+  const isDefinitionQuery = /^(?:what(?:'s| is| are)|who is|explain|tell me about)\s+/i.test(lower);
+
   const lessonHits = kb.lessons
     .map((l) => {
       let score = 0;
-      const hay = `${l.title} ${l.summary ?? ""} ${l.explorerHeadline} ${l.learnerLead}`.toLowerCase();
-      for (const t of terms) {
+      const primary = `${l.title} ${l.summary ?? ""}`;
+      const hay = `${primary} ${l.learnerLead}`;
+      const matchedSpecific = specificTerms.filter((t) => matchesTerm(primary, t));
+      if (matchedSpecific.length === 0) return { l, score: 0 };
+      for (const t of specificTerms) {
         if (matchesTerm(l.title, t)) score += 6;
         else if (matchesTerm(hay, t)) score += 2;
       }
       return { l, score };
     })
-    .filter((x) => x.score >= 3)
+    .filter((x) => x.score >= (isDefinitionQuery ? 6 : 4))
     .sort((a, b) => b.score - a.score)
     .slice(0, 4);
 
   const hwHits = kb.hardware
     .map((h) => {
       let score = 0;
-      const hay = `${h.name} ${h.short_name} ${h.summary}`.toLowerCase();
-      for (const t of terms) {
+      const primary = `${h.name} ${h.short_name}`;
+      if (!specificTerms.some((t) => matchesTerm(primary, t))) return { h, score: 0 };
+      const hay = `${primary} ${h.summary}`;
+      for (const t of specificTerms) {
         if (h.short_name.toLowerCase() === t) score += 8;
         if (matchesTerm(h.name, t)) score += 5;
         else if (matchesTerm(hay, t)) score += 2;
       }
       return { h, score };
     })
-    .filter((x) => x.score >= 4)
+    .filter((x) => x.score >= 5)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
   const partHits = kb.parts
     .map((p) => {
       let score = 0;
-      const hay = `${p.brand} ${p.model} ${p.category} ${p.summary}`.toLowerCase();
-      for (const t of terms) {
+      const primary = `${p.brand} ${p.model}`;
+      if (!specificTerms.some((t) => matchesTerm(primary, t))) return { p, score: 0 };
+      const hay = `${primary} ${p.category} ${p.summary}`;
+      for (const t of specificTerms) {
         if (matchesTerm(p.brand, t)) score += 5;
         if (matchesTerm(p.model, t)) score += 6;
         else if (matchesTerm(hay, t)) score += 2;
       }
       return { p, score };
     })
-    .filter((x) => x.score >= 5)
+    .filter((x) => x.score >= 6)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
   const fixHits = kb.fixes
-    .map((f) => ({ f, score: scoreFix(f, lower, terms, detectDevice(lower), fixCluster) }))
-    .filter((x) => x.score >= 5)
+    .map((f) => ({ f, score: scoreFix(f, lower, specificTerms, detectDevice(lower), fixCluster) }))
+    .filter((x) => x.score >= 6)
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
+
+  // If this looks like a specific lookup whose raw terms don't match our catalog (e.g. "what is DLSS 4?"), search the web directly.
+  const rawSpecificTokens = lower
+    .replace(/[^a-z0-9\s\-]/g, " ")
+    .split(/\s+/)
+    .filter((t) => t.length >= 3 && !STOP_WORDS.has(t) && !GENERIC_CONTEXT_WORDS.has(t));
+  const internalBlob = [
+    ...lessonHits.map((x) => `${x.l.title} ${x.l.summary ?? ""}`),
+    ...hwHits.map((x) => `${x.h.name} ${x.h.short_name}`),
+    ...partHits.map((x) => `${x.p.brand} ${x.p.model}`),
+    ...shortcutHits.map((x) => `${x.s.action} ${x.s.os}`),
+    ...fixHits.map((x) => x.f.title),
+  ].join(" ");
+  const hasAnyInternalHit =
+    lessonHits.length > 0 || hwHits.length > 0 || partHits.length > 0 || shortcutHits.length > 0 || fixHits.length > 0;
+  const isUnmatchedWebLookup =
+    !shortcutIntent &&
+    rawSpecificTokens.length > 0 &&
+    rawSpecificTokens.some((tok) => !matchesTerm(internalBlob, tok) && !(tok in SYNONYMS));
+
+  if (!hasAnyInternalHit || (isDefinitionQuery && isUnmatchedWebLookup)) {
+    const web = await searchExternalWeb(text);
+    if (web) {
+      return buildWebAnswerResponse(text, web);
+    }
+  }
 
   const recommendations: AiRecommendation[] = [];
   const sources: OfficialSource[] = [];
@@ -811,7 +1308,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     recommendations.push({
       type: "lesson",
       title: l.title,
-      subtitle: learningMode === "Explorer" ? l.explorerHeadline : learningMode === "Technical" ? l.technicalLead : l.learnerLead,
+      subtitle: l.learnerLead,
       href: `/learn/${p.slug}/${l.slug}`,
       badge: p.title,
     });
@@ -865,30 +1362,29 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     f.sources.slice(0, 1).forEach(addSource);
   });
 
-  const finalRecs = recommendations.slice(0, 6);
+  const finalRecs = recommendations.slice(0, 3);
   let reply: string;
 
   if (shortcutIntent && shortcutHits.length > 0) {
     const top = shortcutHits[0].s;
     const osName = top.os === "macos" ? "macOS" : top.os === "linux" ? "Linux (GNOME)" : "Windows";
-    reply = `On **${osName}**, press **${top.keys.join(" + ")}** to **${top.action.toLowerCase()}**. ${top.description}\n\nI also included related shortcuts below — click to browse or practice inside the Shortcut Trainer!`;
+    reply = `On **${osName}**, press **${top.keys.join(" + ")}** to **${top.action.toLowerCase()}**. ${top.description}\n\nRelated shortcuts are linked below — click any to open the Shortcut Trainer.`;
   } else if (lessonHits.length > 0) {
     const top = lessonHits[0].l;
-    const blurb =
-      learningMode === "Explorer"
-        ? top.explorerHeadline
-        : learningMode === "Technical"
-          ? top.technicalLead
-          : top.learnerLead;
-    reply = `Here is the answer tuned to **${learningMode}** mode (from **${top.title}**):\n\n${blurb}\n\nOpen any linked lesson, hardware view, or fix guide below for official docs and interactive practice.`;
+    reply = `**${top.title}** — ${top.learnerLead}\n\nOpen the linked lesson or official docs below for the full walkthrough.`;
   } else if (partHits.length > 0) {
     const p = partHits[0].p;
     reply = `I found **${p.brand} ${p.model}** in the PC Builder catalog: ${p.summary}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances!`;
   } else if (fixHits.length > 0) {
     const f = fixHits[0].f;
-    reply = `That sounds closest to **${f.title}** (Difficulty ${f.difficulty_level}/5 · ${f.difficulty_label}). Open the guide below or switch to **Fix** for multi-turn troubleshooting!`;
+    reply = `That sounds closest to **${f.title}** (Difficulty ${f.difficulty_level}/5 · ${f.difficulty_label}). Open the guide below and walk through each step!`;
+  } else if (hwHits.length > 0) {
+    const h = hwHits[0].h;
+    reply = `**${h.name}** — ${h.summary}\n\nOpen the 3D/2D Explorer below to inspect how it fits inside a computer.`;
   } else {
-    reply = `I searched all 54 lessons, 96 OS shortcuts, 14 hardware parts, ${kb.parts.length} PC components, and 30 fix guides for **"${text}"**. Try one of the popular topics below or describe a specific symptom like *"my laptop shut off"*.`;
+    const web = await searchExternalWeb(text);
+    if (web) return { ...buildWebAnswerResponse(text, web), provider: "fallback" };
+    reply = `I searched Learn It's lessons, shortcuts, ${kb.parts.length} PC parts, and 30 fix guides — plus external web sources — for **"${text}"**, but didn't find a clear match. Try rephrasing, or ask something like *"Can my laptop run God of War?"* or *"my laptop shut off"*.`;
   }
 
   return {
@@ -896,13 +1392,14 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     recommendations: finalRecs,
     sources,
     followUpChips: [
-      "What is RAM?",
-      "Screenshot shortcut on Mac",
+      "Can my laptop run God of War?",
       "My laptop shut off",
-      "Compare Ryzen 7 7800X3D in PC Builder",
+      "Screenshot shortcut on Mac",
+      "What is DLSS 4?",
     ],
     diagnosticState: { candidateSlugs: fixHits.map((x) => x.f.slug), turnCount: 1 },
     highlightFixSlugs: fixHits.map((x) => x.f.slug),
     resolved: false,
+    provider: "fallback",
   };
 }
