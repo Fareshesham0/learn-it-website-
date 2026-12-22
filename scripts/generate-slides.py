@@ -345,7 +345,7 @@ add_text(s11, 0.85, 1.12, 11.5, 0.9, "Ready for Review & Production", size=38, b
 
 cards = [
     ("Live Database", "Supabase Postgres 17 synced\n6 new migrations · 100% RLS\n268+ verified content records"),
-    ("Git Branch Ready", "Branch: feat/complete-learn-it-platform\nClean commit (no .env / cache)\nReady to push & open PR → main"),
+    ("GitHub Pull Request", "Branch: feat/complete-learn-it-platform\nClean commit (no .env / cache)\nPR #1 open against main"),
     ("Deliverables Included", "WORK_LOG.md (full history)\nProgress Report PDF\nSlides (.pptx + .pdf) & 8 PNGs"),
 ]
 for i, (heading, body) in enumerate(cards):
