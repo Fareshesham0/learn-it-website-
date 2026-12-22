@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -98,6 +98,7 @@ export function FixStudio({
   const [search, setSearch] = useState(initialQuery ?? "");
 
   // Multi-turn diagnostic AI state
+  const threadRef = useRef<HTMLDivElement | null>(null);
   const [chatInput, setChatInput] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const [diagState, setDiagState] = useState<DiagnosticState | null>(null);
@@ -109,6 +110,12 @@ export function FixStudio({
       chips: QUICK_SYMPTOMS,
     },
   ]);
+
+  useEffect(() => {
+    const el = threadRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [turns, chatLoading]);
 
   const sendDiagnostic = async (rawMessage: string) => {
     const msg = rawMessage.trim();
@@ -333,7 +340,7 @@ export function FixStudio({
           )}
         </div>
 
-        <div className="diag-thread" aria-live="polite">
+        <div className="diag-thread" ref={threadRef} aria-live="polite">
           {turns.map((turn, idx) => (
             <div className={`diag-msg is-${turn.role}`} key={idx}>
               <div className="diag-bubble">
@@ -351,6 +358,11 @@ export function FixStudio({
                           if (rec.slug) setSelectedSlug(rec.slug);
                         }}
                       >
+                        {rec.badge && (
+                          <span className="diag-rec-top">
+                            <span className="diag-rec-badge">{rec.badge === "Both" ? "Desktop & Laptop" : rec.badge}</span>
+                          </span>
+                        )}
                         <strong>{rec.title}</strong>
                         <small>{rec.subtitle}</small>
                       </button>
@@ -359,17 +371,20 @@ export function FixStudio({
                 )}
               </div>
               {turn.chips && idx === turns.length - 1 && (
-                <div className="diag-chips">
-                  {turn.chips.map((chip) => (
-                    <button
-                      type="button"
-                      key={chip}
-                      className="filter-chip"
-                      onClick={() => void sendDiagnostic(chip)}
-                    >
-                      {chip}
-                    </button>
-                  ))}
+                <div className="diag-chips-wrap">
+                  <span className="diag-chips-label">Quick follow-ups</span>
+                  <div className="diag-chips">
+                    {turn.chips.map((chip) => (
+                      <button
+                        type="button"
+                        key={chip}
+                        className="filter-chip"
+                        onClick={() => void sendDiagnostic(chip)}
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

@@ -922,23 +922,28 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
 .diag-ai-title { display: flex; align-items: center; gap: 12px; }
 .diag-ai-title .eyebrow { margin-bottom: 2px; }
 .diag-ai-title h2 { margin: 0; font-size: 20px; }
-.diag-thread { display: grid; gap: 12px; max-height: 360px; overflow-y: auto; padding-right: 4px; }
+.diag-thread { display: grid; gap: 12px; max-height: 520px; overflow-y: auto; padding: 0 4px 6px 0; scroll-behavior: smooth; }
 .diag-msg { display: grid; gap: 7px; }
 .diag-msg.is-user { justify-items: end; }
-.diag-bubble { max-width: 92%; padding: 12px 15px; border-radius: 14px; background: var(--color-surface-subtle); border: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
+.diag-bubble { max-width: 92%; padding: 13px 15px; border-radius: 14px; background: var(--color-surface-subtle); border: 1px solid var(--line); font-size: 13px; line-height: 1.5; }
 .diag-msg.is-user .diag-bubble { background: var(--color-primary-button); color: #fff; border-color: var(--color-primary-button); }
 .diag-bubble p { margin: 0 0 8px; }
 .diag-bubble p:last-child { margin-bottom: 0; }
 .diag-bubble.is-thinking { color: var(--muted); font-style: italic; }
-.diag-rec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 7px; margin-top: 10px; }
-.diag-rec-btn { display: grid; gap: 2px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); text-align: left; cursor: pointer; }
-.diag-rec-btn:hover { border-color: var(--green); }
-.diag-rec-btn strong { font-size: 12px; }
-.diag-rec-btn small { color: var(--muted); font-size: 11px; }
+.diag-rec-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
+.diag-rec-btn { display: grid; gap: 5px; align-content: start; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; transition: border-color .15s ease, transform .15s ease, background-color .15s ease; }
+.diag-rec-btn:hover { border-color: var(--green); background: var(--color-hover-background); transform: translateY(-1px); }
+.diag-rec-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.diag-rec-badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: .02em; background: var(--color-info-soft); color: var(--color-info); }
+.diag-rec-btn strong { font-size: 12.5px; line-height: 1.35; }
+.diag-rec-btn small { color: var(--muted); font-size: 11px; line-height: 1.4; }
+.diag-chips-wrap { display: grid; gap: 6px; margin-top: 2px; }
+.diag-chips-label { font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); }
 .diag-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .diag-input-row { display: flex; align-items: center; gap: 9px; padding: 6px 6px 6px 14px; border: 1px solid var(--color-search-border); border-radius: 12px; background: var(--color-surface-soft); }
 .diag-input-icon { color: var(--muted); flex: 0 0 auto; }
 .diag-input-row input { flex: 1; min-width: 0; height: 38px; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 14px; }
+@media (max-width: 680px) { .diag-rec-grid { grid-template-columns: 1fr; } }
 
 .fix-library-section { display: grid; gap: 14px; }
 .fix-filter-bars { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
