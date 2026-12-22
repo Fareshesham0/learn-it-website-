@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, RotateCcw, Send, Sparkles, X } from "lucide-react";
-import { useLearningMode } from "@/components/learning-mode-context";
 import type { AiChatResponse, DiagnosticState } from "@/lib/ai-engine";
 
 type ChatMessage = {
@@ -15,24 +14,28 @@ type ChatMessage = {
 };
 
 const STARTER_CHIPS = [
-  "What is RAM?",
-  "Screenshot shortcut on Mac",
+  "Can my laptop run God of War?",
   "My laptop shut off",
-  "Ryzen 7 7800X3D specs",
+  "Screenshot shortcut on Mac",
+  "What is DLSS 4?",
 ];
 
 function renderRich(text: string) {
-  return text.split(/(\*\*[^*]+\*\*)/g).map((chunk, i) =>
-    chunk.startsWith("**") && chunk.endsWith("**") ? (
-      <strong key={i}>{chunk.slice(2, -2)}</strong>
-    ) : (
-      <span key={i}>{chunk}</span>
-    ),
-  );
+  return text.split("\n").map((line, li) => (
+    <span key={li}>
+      {li > 0 && <br />}
+      {line.split(/(\*\*[^*]+\*\*)/g).map((chunk, i) =>
+        chunk.startsWith("**") && chunk.endsWith("**") ? (
+          <strong key={i}>{chunk.slice(2, -2)}</strong>
+        ) : (
+          <span key={i}>{chunk}</span>
+        ),
+      )}
+    </span>
+  ));
 }
 
 export function AiChatWidget() {
-  const { mode } = useLearningMode();
   const bodyRef = useRef<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
@@ -41,7 +44,7 @@ export function AiChatWidget() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      text: "GREETING",
+      text: "Hi! Ask me anything — troubleshoot a PC/laptop issue, check if your device can run a game or app (I'll pull live official specs!), find shortcuts, or look up tech questions on the web.",
       chips: STARTER_CHIPS,
     },
   ]);
@@ -78,7 +81,6 @@ export function AiChatWidget() {
         body: JSON.stringify({
           message: msg,
           mode: "global",
-          learningMode: mode,
           diagnosticState: diagState,
         }),
       });
@@ -88,7 +90,7 @@ export function AiChatWidget() {
         ...prev,
         {
           role: "assistant",
-          text: data.reply ?? "Here's what I found across Learn It.",
+          text: data.reply ?? "Here's what I found.",
           recommendations: data.recommendations,
           sources: data.sources,
           chips: data.followUpChips,
@@ -129,7 +131,7 @@ export function AiChatWidget() {
               </span>
               <div>
                 <strong>Learn It AI</strong>
-                <small>{mode} mode · Official docs grounded</small>
+                <small>Tech fixes, game specs &amp; live web search</small>
               </div>
             </div>
             <div className="ai-drawer-actions">
@@ -160,29 +162,48 @@ export function AiChatWidget() {
             {messages.map((m, idx) => (
               <div key={idx} className={`diag-msg is-${m.role}`}>
                 <div className="diag-bubble">
-                  {(m.text === "GREETING"
-                    ? `Hi! I'm your **Learn It AI** guide (currently tuned to **${mode}** depth). Ask me to search lessons, compare shortcuts, check PC parts, or diagnose a computer problem!`
-                    : m.text
-                  ).split("\n\n").map((p, pi) => (
+                  {m.text.split("\n\n").map((p, pi) => (
                     <p key={pi}>{renderRich(p)}</p>
                   ))}
                   {m.recommendations && m.recommendations.length > 0 && (
                     <div className="ai-rec-list">
-                      {m.recommendations.map((rec) => (
-                        <Link
-                          key={`${rec.type}-${rec.title}`}
-                          href={rec.href}
-                          className="ai-rec-link"
-                          onClick={() => setOpen(false)}
-                        >
-                          <div>
-                            <span className="ai-rec-badge">{rec.badge ?? rec.type}</span>
-                            <strong>{rec.title}</strong>
-                            <small>{rec.subtitle}</small>
-                          </div>
-                          <ArrowRight size={14} aria-hidden="true" />
-                        </Link>
-                      ))}
+                      {m.recommendations.map((rec) => {
+                        const isExternal = Boolean(rec.external || rec.href.startsWith("http"));
+                        const inner = (
+                          <>
+                            <div>
+                              <span className="ai-rec-badge">{rec.badge ?? rec.type}</span>
+                              <strong>{rec.title}</strong>
+                              <small>{rec.subtitle}</small>
+                            </div>
+                            {isExternal ? (
+                              <ExternalLink size={14} aria-hidden="true" />
+                            ) : (
+                              <ArrowRight size={14} aria-hidden="true" />
+                            )}
+                          </>
+                        );
+                        return isExternal ? (
+                          <a
+                            key={`${rec.type}-${rec.title}-${rec.href}`}
+                            href={rec.href}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="ai-rec-link"
+                          >
+                            {inner}
+                          </a>
+                        ) : (
+                          <Link
+                            key={`${rec.type}-${rec.title}`}
+                            href={rec.href}
+                            className="ai-rec-link"
+                            onClick={() => setOpen(false)}
+                          >
+                            {inner}
+                          </Link>
+                        );
+                      })}
                     </div>
                   )}
                   {m.sources && m.sources.length > 0 && (
@@ -213,7 +234,7 @@ export function AiChatWidget() {
             ))}
             {loading && (
               <div className="diag-msg is-assistant">
-                <div className="diag-bubble is-thinking">Searching lessons, shortcuts &amp; guides…</div>
+                <div className="diag-bubble is-thinking">Searching fixes, specs &amp; live web…</div>
               </div>
             )}
           </div>

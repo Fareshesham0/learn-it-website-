@@ -213,7 +213,8 @@ async function main() {
       body: JSON.stringify({ message: "what is RAM", mode: "global", learningMode: "Technical" }),
     })).json();
     assert(lRes.recommendations?.some((r) => r.href.includes("what-is-ram")) && lRes.sources?.length > 0, "RAM query missing lesson/sources");
-    results.push("AI Global Query ('what is RAM' + official source): PASS");
+    assert(!/tuned to|Explorer mode|Technical mode|Learner mode/i.test(lRes.reply), `RAM query still references learning mode: ${lRes.reply}`);
+    results.push("AI Global Query ('what is RAM', mode-free + official source): PASS");
 
     // Typo tolerance & Display cluster isolation test (user screenshot regression)
     const d1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
@@ -246,6 +247,72 @@ async function main() {
     })).json();
     assert(b1.recommendations?.[0]?.slug === "bluetooth-not-pairing-or-stuttering", `Bluetooth typo test failed: ${JSON.stringify(b1.recommendations)}`);
     results.push("AI Typo Tolerance ('my blutooth headphons wont conect'): PASS");
+
+    // Live game spec-check Turn 1: God of War (user screenshot regression!)
+    const g1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "CAN my laptop run god of war ?", mode: "global", learningMode: "Explorer" }),
+    })).json();
+    assert(g1.reply.includes("God of War") && /GTX 960/i.test(g1.reply) && /8 GB/i.test(g1.reply), `God of War Turn 1 missing Steam specs: ${g1.reply}`);
+    assert(!/Explorer mode|Desktop vs Laptop Architecture/i.test(g1.reply), `God of War Turn 1 leaked mode/unrelated lesson: ${g1.reply}`);
+    assert(g1.diagnosticState?.specCheck?.appId === 1593500, `God of War Turn 1 missing specCheck state: ${JSON.stringify(g1.diagnosticState)}`);
+    assert(g1.sources?.some((s) => s.url.includes("store.steampowered.com")), "God of War Turn 1 missing Steam external source");
+
+    // Turn 2a: passing specs
+    const g2 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "RTX 3050 laptop, i5-12450H, 16GB RAM",
+        mode: "global",
+        diagnosticState: g1.diagnosticState,
+      }),
+    })).json();
+    assert(g2.resolved === true && /can run God of War|playable/i.test(g2.reply), `God of War Turn 2a failed: ${g2.reply}`);
+
+    // Turn 2b: below-minimum integrated GPU
+    const g2b = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "Intel UHD integrated graphics, 8GB RAM",
+        mode: "global",
+        diagnosticState: g1.diagnosticState,
+      }),
+    })).json();
+    assert(/below minimum|struggles/i.test(g2b.reply), `God of War Turn 2b did not flag integrated GPU: ${g2b.reply}`);
+
+    // Turn 3: follow-up game reusing saved specs
+    const g3 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "what about Cyberpunk 2077?",
+        mode: "global",
+        diagnosticState: g2.diagnosticState,
+      }),
+    })).json();
+    assert(g3.reply.includes("Cyberpunk 2077") && g3.diagnosticState?.specCheck?.appId === 1091500 && g3.resolved === true, `Cyberpunk follow-up failed: ${JSON.stringify({ reply: g3.reply, state: g3.diagnosticState })}`);
+    results.push("AI Live Steam Spec-Check (God of War + Cyberpunk 2077 reusing specs + below-min check): PASS");
+
+    // Non-Steam game lookup (Valorant)
+    const v1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "can my laptop run Valorant?", mode: "global" }),
+    })).json();
+    assert(v1.reply.includes("Valorant") && v1.sources?.some((s) => s.url.includes("playvalorant.com")), `Valorant spec check failed: ${JSON.stringify(v1)}`);
+    results.push("AI Non-Steam Official Specs ('can my laptop run Valorant?'): PASS");
+
+    // Live external web lookup ("what is DLSS 4?")
+    const w1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "what is DLSS 4?", mode: "global" }),
+    })).json();
+    assert(/Deep Learning Super Sampling|DLSS/i.test(w1.reply) && w1.recommendations?.some((r) => r.external && r.href.includes("wikipedia.org")), `DLSS 4 external search failed: ${JSON.stringify(w1)}`);
+    results.push("AI Live External Web Search ('what is DLSS 4?' -> Wikipedia): PASS");
   }
 
   console.log("=== VERIFICATION SUMMARY ===");
