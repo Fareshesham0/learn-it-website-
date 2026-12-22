@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { getUserForClient } from "@/lib/supabase/session";
 
 export type AwardedBadge = {
   id: string;
@@ -13,9 +14,8 @@ export type AwardedBadge = {
 };
 
 async function getAuthenticatedUserId(supabase: SupabaseClient<Database>) {
-  const { data: { user }, error } = await supabase.auth.getUser();
-  if (error || !user) return null;
-  return user.id;
+  const user = await getUserForClient(supabase);
+  return user?.id ?? null;
 }
 
 export async function getAuthenticatedUserBadgeSlugs(supabase: SupabaseClient<Database>) {

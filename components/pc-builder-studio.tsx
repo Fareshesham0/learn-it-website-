@@ -19,7 +19,8 @@ import {
   Zap,
 } from "lucide-react";
 import { deletePcBuildAction, savePcBuildAction, type SavedPcBuildRow } from "@/app/actions/builds";
-import { PcBuilderCanvas } from "@/components/pc-builder-canvas";
+import dynamic from "next/dynamic";
+
 import {
   ALL_PART_CATEGORIES,
   evaluatePcBuild,
@@ -29,6 +30,12 @@ import {
   type QuickBuildGoal,
 } from "@/lib/pc-compatibility";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
+
+// three.js is large — load the 3D canvas only in the browser, after the page is interactive.
+const PcBuilderCanvas = dynamic(
+  () => import("@/components/pc-builder-canvas").then((mod) => mod.PcBuilderCanvas),
+  { ssr: false, loading: () => <div className="viewer-loading" aria-busy="true">Loading 3D view…</div> },
+);
 
 const LOCAL_BUILDS_KEY = "learn-it-guest-builds";
 

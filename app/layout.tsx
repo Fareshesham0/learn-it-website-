@@ -5,7 +5,7 @@ import { Footer } from "@/components/footer";
 import { LearningModeProvider } from "@/components/learning-mode-context";
 import { Navbar } from "@/components/navbar";
 import { ThemeProvider } from "@/components/theme-provider";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentProfile, getCurrentUser } from "@/lib/supabase/session";
 import type { LearningMode } from "@/lib/supabase/database.types";
 import "./globals.css";
 
@@ -22,15 +22,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   let authenticated = false;
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
+    const user = await getCurrentUser();
     if (user) {
       authenticated = true;
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("learning_mode")
-        .eq("user_id", user.id)
-        .maybeSingle();
+      const profile = await getCurrentProfile();
       if (profile?.learning_mode === "Explorer" || profile?.learning_mode === "Learner" || profile?.learning_mode === "Technical") {
         initialMode = profile.learning_mode;
       }

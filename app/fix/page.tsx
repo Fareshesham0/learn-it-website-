@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { FixStudio, type FixGuideRow } from "@/components/fix-studio";
 import { PageHeader } from "@/components/site-ui";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
   title: "Fix & Troubleshoot",
@@ -18,7 +18,7 @@ export default async function FixPage({
   let guides: FixGuideRow[] = [];
 
   try {
-    const supabase = await createSupabaseServerClient();
+    const supabase = await getRequestSupabase();
     const { data } = await supabase
       .from("troubleshooting_guides")
       .select("id, slug, title, device_type, category, difficulty_level, difficulty_label, estimated_minutes, tools_needed, safety_notes, symptoms, summary, steps, diagnostic_tags, sources, sort_order")

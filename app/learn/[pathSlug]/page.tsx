@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, BookOpen, Check, Circle, Clock3, Play } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/site-ui";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = { title: "Learning Path" };
 export const dynamic = "force-dynamic";
@@ -30,11 +30,13 @@ export default async function LearningPathPage({ params }: PageProps) {
   let supabase;
 
   try {
-    supabase = await createSupabaseServerClient();
+    supabase = await getRequestSupabase();
   } catch {
     return <LearningUnavailable />;
   }
 
+  // Start the auth check while the path/lesson queries run.
+  const userPromise = getCurrentUser();
   const { data: path, error: pathError } = await supabase
     .from("learning_paths")
     .select("id, slug, title, description, sort_order, is_published")
@@ -54,7 +56,7 @@ export default async function LearningPathPage({ params }: PageProps) {
 
   if (lessonsError || !lessons) return <LearningUnavailable />;
 
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await userPromise;
   const progressByLesson = new Map<string, string>();
 
   if (user && lessons.length > 0) {

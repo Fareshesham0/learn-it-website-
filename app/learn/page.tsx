@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Clock3, Cpu, Globe2, HardDrive, Keyboard, ShieldCheck, Wrench } from "lucide-react";
 import { LearningModeSelector } from "@/components/learning-mode-selector";
 import { PageHeader, ProgressBar, StatusBadge } from "@/components/site-ui";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
   title: "Learn",
@@ -43,30 +43,34 @@ export default async function LearnPage() {
   }[] = [];
 
   try {
-    const supabase = await createSupabaseServerClient();
-    const { data: { user } } = await supabase.auth.getUser();
-    authenticated = Boolean(user);
-
-    const { data: paths } = await supabase
-      .from("learning_paths")
-      .select("id, slug, title, description, icon, sort_order")
-      .eq("is_published", true)
-      .order("sort_order", { ascending: true });
-
-    const { data: lessons } = await supabase
-      .from("lessons")
-      .select("id, path_id, estimated_minutes")
-      .eq("is_published", true);
-
-    const completedSet = new Set<string>();
-    if (user && lessons?.length) {
-      const { data: progress } = await supabase
+    const supabase = await getRequestSupabase();
+    // Run the public catalog queries and the per-user progress lookup in parallel.
+    const progressPromise = getCurrentUser().then(async (user) => {
+      if (!user) return { user, rows: [] as { lesson_id: string }[] };
+      const { data } = await supabase
         .from("user_lesson_progress")
         .select("lesson_id")
         .eq("user_id", user.id)
         .eq("status", "completed");
-      progress?.forEach((p) => completedSet.add(p.lesson_id));
-    }
+      return { user, rows: data ?? [] };
+    });
+
+    const [{ data: paths }, { data: lessons }, progress] = await Promise.all([
+      supabase
+        .from("learning_paths")
+        .select("id, slug, title, description, icon, sort_order")
+        .eq("is_published", true)
+        .order("sort_order", { ascending: true }),
+      supabase
+        .from("lessons")
+        .select("id, path_id, estimated_minutes")
+        .eq("is_published", true),
+      progressPromise,
+    ]);
+    authenticated = Boolean(progress.user);
+
+    const completedSet = new Set<string>();
+    progress.rows.forEach((p) => completedSet.add(p.lesson_id));
 
     pathCards = (paths ?? []).map((p) => {
       const pLessons = (lessons ?? []).filter((l) => l.path_id === p.id);

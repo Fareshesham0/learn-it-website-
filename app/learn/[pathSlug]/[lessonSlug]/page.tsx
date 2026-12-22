@@ -5,7 +5,7 @@ import { ArrowLeft, ArrowRight, Clock3 } from "lucide-react";
 import { LessonPresentation } from "@/components/lesson-presentation";
 import { LessonProgressControls } from "@/components/lesson-progress-controls";
 import { PageHeader, StatusBadge } from "@/components/site-ui";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import type { LessonContent, OfficialSource } from "@/lib/supabase/database.types";
 
 export const metadata: Metadata = { title: "Lesson" };
@@ -44,11 +44,13 @@ export default async function LessonPage({ params }: PageProps) {
   let supabase;
 
   try {
-    supabase = await createSupabaseServerClient();
+    supabase = await getRequestSupabase();
   } catch {
     return <LearningUnavailable />;
   }
 
+  // Start the auth check while the path/lesson queries run.
+  const userPromise = getCurrentUser();
   const { data: path, error: pathError } = await supabase
     .from("learning_paths")
     .select("id, slug, title")
@@ -70,7 +72,7 @@ export default async function LessonPage({ params }: PageProps) {
   if (lessonIndex < 0) notFound();
 
   const lesson = lessons[lessonIndex];
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await userPromise;
   let progressStatus: string | null = null;
 
   if (user) {

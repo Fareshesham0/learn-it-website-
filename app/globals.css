@@ -1061,3 +1061,50 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
   .three-canvas-mount { height: 300px; }
 }
 
+
+/* Lazy 3D viewer placeholder + route loading skeleton */
+.viewer-loading {
+  display: grid;
+  place-items: center;
+  min-height: 320px;
+  border-radius: 16px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  color: color-mix(in srgb, currentColor 60%, transparent);
+  font-size: 0.9rem;
+}
+
+.route-loading {
+  display: grid;
+  gap: 16px;
+  padding-block: 48px;
+}
+
+.route-loading .skeleton {
+  border-radius: 14px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, currentColor 6%, transparent) 25%,
+    color-mix(in srgb, currentColor 12%, transparent) 50%,
+    color-mix(in srgb, currentColor 6%, transparent) 75%);
+  background-size: 200% 100%;
+  animation: route-shimmer 1.2s ease-in-out infinite;
+}
+
+.route-loading .skeleton-eyebrow { width: 90px; height: 14px; }
+.route-loading .skeleton-title { width: min(520px, 80%); height: 40px; }
+.route-loading .skeleton-text { width: min(680px, 95%); height: 16px; }
+.route-loading .skeleton-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.route-loading .skeleton-card { height: 170px; }
+
+@keyframes route-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-loading .skeleton { animation: none; }
+}
