@@ -27,11 +27,10 @@ export function AiChatWidget() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [diagState, setDiagState] = useState<DiagnosticState | null>(null);
-  const [agentProvider, setAgentProvider] = useState<"openai" | "fallback" | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      text: "Hi! Ask me anything — troubleshoot a PC/laptop issue, check if your device can run a game or app, find shortcuts, or look up tech questions on the web.",
+      text: "Hi! Ask me anything — troubleshoot a PC or laptop issue, check if your device can run a game or app, find OS shortcuts, or ask any tech question.",
       chips: STARTER_CHIPS,
     },
   ]);
@@ -77,7 +76,6 @@ export function AiChatWidget() {
         }),
       });
       const data = (await res.json()) as AiChatResponse;
-      if (data.provider) setAgentProvider(data.provider);
       setDiagState(data.diagnosticState ?? null);
       setMessages((prev) => [
         ...prev,
@@ -124,11 +122,7 @@ export function AiChatWidget() {
               </span>
               <div>
                 <strong>Learn It AI</strong>
-                <small>
-                  {agentProvider === "openai"
-                    ? "OpenAI Agent · Web & Learn It tools"
-                    : "AI Agent · Live specs, fixes & web search"}
-                </small>
+                <small>Ask anything — fixes, game specs & tech</small>
               </div>
             </div>
             <div className="ai-drawer-actions">

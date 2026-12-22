@@ -514,7 +514,7 @@ async function handleFixDiagnostic(
     const web = await searchExternalWeb(req.message);
     if (web) {
       return {
-        reply: `I didn't find an exact internal repair checklist for **"${req.message.trim()}"**, so I searched outside Learn It:\n\n**${web.title}** — ${web.summary}\n\nIf you share whether this is a desktop or laptop and any error code shown, I can narrow it down further.`,
+        reply: `**${web.title}**\n\n${web.summary}\n\nShare whether this is a **desktop or laptop** and any **error code** shown, and I'll narrow down the exact fix.`,
         recommendations: web.relatedLinks.map((link) => ({
           type: "external",
           external: true,
@@ -746,6 +746,7 @@ function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string |
       .replace(/[?!.,;:]+$/g, "")
       .replace(/\s+(?:on|with|for)\s+(?:my\s+)?(?:laptop|pc|desktop|computer|macbook|mac|windows|linux|rtx|gtx|rx|intel|amd|ryzen|i[3579]|core|m[1-4]|\d+\s*gb).*$/i, "")
       .replace(/\s+(?:well|smoothly|properly|at\s+\d+\s*(?:fps|p)|1080p|1440p|4k|high|ultra|low|medium|settings).*$/i, "")
+      .replace(/\s+(?:(?:pc|system|minimum|recommended|hardware|game)\s+)*(?:requirements?|specs?)$/i, "")
       .replace(/^["'“”]+|["'“”]+$/g, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -764,12 +765,18 @@ function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string |
     /\b(?:can|could|will|does|would|should)\s+(?:my\s+)?(?:pc|laptop|desktop|computer|mac|macbook|system|rig|notebook|machine|i)\s+(?:actually\s+)?(?:run|play|handle|support|edit\s+(?:with|in))\s+(.+)/i,
     /\b(?:system|pc|hardware|minimum|recommended)\s+requirements?\s+(?:for|of)\s+(.+)/i,
     /\b(?:specs?|requirements?)\s+(?:needed\s+)?(?:for|to\s+(?:run|play))\s+(.+)/i,
+    /^(.+?)\s+(?:(?:pc|system|minimum|recommended|hardware|game)\s+)*(?:requirements?|specs?)\??$/i,
   ];
   for (const re of patterns) {
     const m = trimmed.match(re);
     if (m?.[1]) {
       const candidate = cleanTitle(m[1]);
-      if (candidate.length >= 2 && !/^(a|any|all|heavy|modern|most)?\s*(games?|apps?|programs?|software|it|this|that)$/i.test(candidate)) {
+      if (
+        candidate.length >= 2 &&
+        !/^(?:a|any|all|heavy|modern|most|my|your|the|this|that)?\s*(?:games?|apps?|programs?|software|it|this|that|laptop|pc|desktop|computer|system|hardware|minimum|recommended|pc\s+system)$/i.test(
+          candidate,
+        )
+      ) {
         return candidate;
       }
     }
@@ -811,12 +818,18 @@ function buildSpecPromptResponse(profile: ExternalSpecProfile): AiChatResponse {
           .filter(Boolean)
           .join(", ");
 
+  const specBullets = [
+    `- **Minimum:** ${minLine}`,
+    recLine ? `- **Recommended:** ${recLine}` : null,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   const reply = [
-    `I scanned **${profile.sourceName}** for **${profile.name}** (${platNote}):`,
-    `**Minimum:** ${minLine}`,
-    recLine ? `**Recommended:** ${recLine}` : null,
-    `**To tell you if your laptop/PC can run it, what are your specs?** Tell me your **CPU**, **GPU**, and **RAM** (or click a preset below).`,
-    `Quick check: *Windows → Task Manager → Performance · Mac → Apple menu → About This Mac.*`,
+    `**${profile.name}** — Official PC Requirements (${platNote})`,
+    specBullets,
+    `Share your **CPU, GPU, and RAM** (or click a preset below) and I'll tell you how well your device can run it.`,
+    `*Quick check: Windows → Task Manager → Performance · Mac → Apple menu → About This Mac.*`,
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -910,7 +923,7 @@ function buildWebAnswerResponse(
   followUpChips: string[] = ["Can my laptop run God of War?", "My laptop shut off", "Screenshot shortcut on Mac"],
 ): AiChatResponse {
   return {
-    reply: `I searched outside Learn It for **"${query}"**:\n\n**${web.title}** — ${web.summary}`,
+    reply: `**${web.title}**\n\n${web.summary}`,
     recommendations: web.relatedLinks.map((link) => ({
       type: "external",
       external: true,
@@ -1128,31 +1141,21 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
       }
       return buildSpecPromptResponse(profile);
     }
-    const web = await searchExternalWeb(`${canRunTarget} PC system requirements`);
-    if (web) {
-      return {
-        reply: `I searched outside Learn It for **${canRunTarget}** requirements:\n\n**${web.title}** — ${web.summary}\n\nShare your **CPU, GPU, and RAM** (for example: *RTX 3050 laptop, i5, 16GB RAM*) and I'll help estimate how well it should run!`,
-        recommendations: web.relatedLinks.map((link) => ({
-          type: "external",
-          external: true,
-          title: link.title,
-          subtitle: link.subtitle,
-          href: link.url,
-          badge: link.publisher,
-          sourceUrl: link.url,
-        })),
-        sources: [{ title: web.title, publisher: web.publisher, url: web.url }],
-        followUpChips: [
-          "RTX 4060, i7, 16GB RAM",
-          "RTX 3050 laptop, i5, 16GB RAM",
-          "GTX 1650, i5, 8GB RAM",
-          "Intel UHD integrated graphics, 8GB RAM",
-        ],
-        diagnosticState: { candidateSlugs: [], turnCount: 1 },
-        highlightFixSlugs: [],
-        resolved: false,
-      };
-    }
+    return {
+      reply: `I couldn't find official PC requirements for **${canRunTarget}** — double-check the exact game or app title, or share your **CPU, GPU, and RAM** along with the title so I can help estimate performance.`,
+      recommendations: [],
+      sources: [],
+      followUpChips: [
+        "Can my laptop run Call of Duty: Modern Warfare?",
+        "Can my laptop run God of War?",
+        "Can my laptop run Valorant?",
+        "Can my PC run Blender?",
+      ],
+      diagnosticState: { candidateSlugs: [], turnCount: 1 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
   }
 
   // C. Troubleshooting / Fix routing (in global mode too!)
@@ -1374,7 +1377,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
     reply = `**${top.title}** — ${top.learnerLead}\n\nOpen the linked lesson or official docs below for the full walkthrough.`;
   } else if (partHits.length > 0) {
     const p = partHits[0].p;
-    reply = `I found **${p.brand} ${p.model}** in the PC Builder catalog: ${p.summary}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances!`;
+    reply = `**${p.brand} ${p.model}** — ${p.summary}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances.`;
   } else if (fixHits.length > 0) {
     const f = fixHits[0].f;
     reply = `That sounds closest to **${f.title}** (Difficulty ${f.difficulty_level}/5 · ${f.difficulty_label}). Open the guide below and walk through each step!`;
@@ -1384,7 +1387,7 @@ export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> 
   } else {
     const web = await searchExternalWeb(text);
     if (web) return { ...buildWebAnswerResponse(text, web), provider: "fallback" };
-    reply = `I searched Learn It's lessons, shortcuts, ${kb.parts.length} PC parts, and 30 fix guides — plus external web sources — for **"${text}"**, but didn't find a clear match. Try rephrasing, or ask something like *"Can my laptop run God of War?"* or *"my laptop shut off"*.`;
+    reply = `I couldn't find a clear match for **"${text}"** — try adding a bit more detail (like the exact game title, error code, or device), or try one of the prompts below.`;
   }
 
   return {

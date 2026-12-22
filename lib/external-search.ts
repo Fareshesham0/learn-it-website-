@@ -84,6 +84,13 @@ const TITLE_ALIASES: Record<string, string> = {
   blender: "Blender",
   roblox: "Roblox",
   cp2077: "Cyberpunk 2077",
+  "call of duty mw": "Call of Duty: Modern Warfare",
+  "cod mw": "Call of Duty: Modern Warfare",
+  "mw 2019": "Call of Duty: Modern Warfare",
+  "cod mw2": "Call of Duty: Modern Warfare II",
+  "cod mw3": "Call of Duty: Modern Warfare III",
+  "cod bo6": "Call of Duty: Black Ops 6",
+  warzone: "Call of Duty: Warzone",
 };
 
 const OFFICIAL_NON_STEAM_PROFILES: Record<string, ExternalSpecProfile> = {
@@ -367,13 +374,101 @@ function parseSteamRequirementsHtml(html: string): ParsedRequirementTier {
   return tier;
 }
 
+function stripMarks(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/[®™©]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function editDistance(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp: number[] = Array.from({ length: n + 1 }, (_, i) => i);
+  for (let i = 1; i <= m; i += 1) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j += 1) {
+      const temp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = temp;
+    }
+  }
+  return dp[n];
+}
+
+function titleSimilarity(queryClean: string, candidateClean: string): number {
+  const qTokens = queryClean.split(" ").filter(Boolean);
+  const cTokens = candidateClean.split(" ").filter(Boolean);
+  if (qTokens.length === 0 || cTokens.length === 0) return 0;
+
+  let matched = 0;
+  for (const qt of qTokens) {
+    let best = 0;
+    for (const ct of cTokens) {
+      if (qt === ct) {
+        best = 1;
+        break;
+      }
+      const maxLen = Math.max(qt.length, ct.length);
+      if (maxLen >= 4) {
+        const dist = editDistance(qt, ct);
+        const sim = 1 - dist / maxLen;
+        if (sim > best && dist <= 2) best = sim;
+      }
+    }
+    matched += best;
+  }
+
+  const coverage = matched / qTokens.length;
+  const lengthRatio = Math.min(qTokens.length, cTokens.length) / Math.max(qTokens.length, cTokens.length);
+  return coverage * 0.8 + lengthRatio * 0.2;
+}
+
 function normalizeTitle(raw: string): string {
-  const clean = raw
+  const fixed = raw
+    .trim()
+    .replace(/\bmodern\s+war\s*frame\b/gi, "modern warfare")
+    .replace(/\bmodern\s+war\s*far[a-z]?\b/gi, "modern warfare")
+    .replace(/\bfortnight\b/gi, "fortnite")
+    .replace(/\bvalorent\b/gi, "valorant")
+    .replace(/\bmincraft\b/gi, "minecraft")
+    .replace(/\beldern\s+ring\b/gi, "elden ring")
+    .replace(/\bcyber\s+punk\b/gi, "cyberpunk")
+    .replace(/\bassas+ins?\s+creed\b/gi, "assassin's creed")
+    .replace(/\bred\s+dead\s+redemtion\b/gi, "red dead redemption")
+    .replace(/\bwar\s+zone\b/gi, "warzone")
+    .replace(/^cod\b/i, "call of duty")
+    .replace(/\s+(?:(?:pc|system|minimum|recommended|hardware|game)\s+)*(?:requirements?|specs?)$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  const clean = fixed
     .toLowerCase()
     .replace(/[^a-z0-9\s:'\-]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-  return TITLE_ALIASES[clean] ?? raw.trim();
+  return TITLE_ALIASES[clean] ?? fixed;
+}
+
+type SteamSearchItem = {
+  id: number;
+  name: string;
+  type?: string;
+  platforms?: { windows?: boolean; mac?: boolean; linux?: boolean };
+};
+
+async function fetchSteamSearch(term: string): Promise<SteamSearchItem[] | null> {
+  const searchUrl = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&l=english&cc=US`;
+  const searchRes = await fetch(searchUrl, { signal: AbortSignal.timeout(4500) });
+  if (!searchRes.ok) return null;
+  const searchJson = (await searchRes.json()) as { items?: SteamSearchItem[] };
+  return searchJson.items ?? [];
 }
 
 export async function lookupExternalRequirements(rawTitle: string): Promise<ExternalSpecProfile | null> {
@@ -393,84 +488,101 @@ export async function lookupExternalRequirements(rawTitle: string): Promise<Exte
     return hit;
   }
 
-  // 2. Live Steam Store API lookup
+  // 2. Live Steam Store API lookup (with prefix fallback for slight misspellings)
   try {
-    const searchUrl = `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&l=english&cc=US`;
-    const searchRes = await fetch(searchUrl, { signal: AbortSignal.timeout(4500) });
-    if (!searchRes.ok) return null;
-    const searchJson = (await searchRes.json()) as {
-      items?: { id: number; name: string; type?: string; platforms?: { windows?: boolean; mac?: boolean; linux?: boolean } }[];
-    };
-    const items = searchJson.items ?? [];
+    let items = await fetchSteamSearch(title);
+    if (!items) return null;
+
+    let usedPrefixFallback = false;
+    if (items.length === 0) {
+      const words = stripMarks(title).split(" ").filter(Boolean);
+      let tries = 0;
+      for (let len = words.length - 1; len >= 2 && tries < 2; len -= 1) {
+        tries += 1;
+        const prefixItems = await fetchSteamSearch(words.slice(0, len).join(" "));
+        if (prefixItems && prefixItems.length > 0) {
+          items = prefixItems;
+          usedPrefixFallback = true;
+          break;
+        }
+      }
+    }
+
     if (items.length === 0) {
       specCache.set(key, { at: Date.now(), value: null });
       return null;
     }
 
-    const wantLower = title.toLowerCase();
-    const junkRe = /\b(soundtrack|ost|dlc|upgrade|redmod|artbook|demo|bundle|pack|pass|skin|coin|pack|wallpaper)\b/i;
+    const wantClean = stripMarks(title);
+    const junkRe = /\b(soundtrack|ost|dlc|upgrade|redmod|artbook|demo|bundle|pack|pass|skin|coin|wallpaper)\b/i;
 
-    const best = items
+    const ranked = items
       .map((item, idx) => {
-        const nameLower = item.name.toLowerCase();
-        let score = Math.max(0, 10 - idx * 2);
-        if (nameLower === wantLower) score += 100;
-        else if (nameLower === `${wantLower} enhanced`) score += 80;
-        else if (nameLower.startsWith(wantLower)) score += 35;
-        else if (nameLower.includes(wantLower)) score += 20;
+        const candClean = stripMarks(item.name);
+        const sim = titleSimilarity(wantClean, candClean);
+        let score = Math.max(0, 10 - idx * 2) + Math.round(sim * 50);
+        if (candClean === wantClean) score += 120;
+        else if (candClean === `${wantClean} enhanced`) score += 90;
+        else if (candClean.startsWith(wantClean)) score += 35;
+        else if (candClean.includes(wantClean)) score += 20;
         if (junkRe.test(item.name) && !junkRe.test(title)) score -= 60;
         if (item.type === "app") score += 5;
-        return { item, score };
+        return { item, score, sim };
       })
-      .sort((a, b) => b.score - a.score)[0]?.item;
+      .filter((entry) => (!usedPrefixFallback ? true : entry.sim >= 0.45))
+      .sort((a, b) => b.score - a.score);
 
-    if (!best) return null;
+    for (const candidate of ranked.slice(0, 3)) {
+      const best = candidate.item;
+      const detailUrl = `https://store.steampowered.com/api/appdetails?appids=${best.id}&l=english`;
+      const detailRes = await fetch(detailUrl, { signal: AbortSignal.timeout(4500) });
+      if (!detailRes.ok) continue;
+      const detailJson = (await detailRes.json()) as Record<
+        string,
+        {
+          success?: boolean;
+          data?: {
+            name?: string;
+            type?: string;
+            platforms?: { windows?: boolean; mac?: boolean; linux?: boolean };
+            pc_requirements?: { minimum?: string; recommended?: string } | [];
+          };
+        }
+      >;
 
-    const detailUrl = `https://store.steampowered.com/api/appdetails?appids=${best.id}&l=english`;
-    const detailRes = await fetch(detailUrl, { signal: AbortSignal.timeout(4500) });
-    if (!detailRes.ok) return null;
-    const detailJson = (await detailRes.json()) as Record<
-      string,
-      {
-        success?: boolean;
-        data?: {
-          name?: string;
-          type?: string;
-          platforms?: { windows?: boolean; mac?: boolean; linux?: boolean };
-          pc_requirements?: { minimum?: string; recommended?: string } | [];
-        };
+      const entry = detailJson[String(best.id)];
+      const data = entry?.data;
+      if (!entry?.success || !data) continue;
+
+      const rawPc = Array.isArray(data.pc_requirements) ? {} : (data.pc_requirements ?? {});
+      const minTier = rawPc.minimum ? parseSteamRequirementsHtml(rawPc.minimum) : { rawLines: [] };
+      const recTier = rawPc.recommended ? parseSteamRequirementsHtml(rawPc.recommended) : undefined;
+
+      if (!minTier.cpu && !minTier.gpu && !minTier.ramGb && minTier.rawLines.length === 0) {
+        continue;
       }
-    >;
 
-    const entry = detailJson[String(best.id)];
-    const data = entry?.data;
-    if (!entry?.success || !data) return null;
+      const profile: ExternalSpecProfile = {
+        name: data.name ?? best.name,
+        kind: data.type === "software" ? "app" : "game",
+        sourceName: "Steam Store Official Specs",
+        officialUrl: `https://store.steampowered.com/app/${best.id}/`,
+        appId: best.id,
+        platforms: {
+          windows: Boolean(data.platforms?.windows ?? best.platforms?.windows ?? true),
+          mac: Boolean(data.platforms?.mac ?? best.platforms?.mac ?? false),
+          linux: Boolean(data.platforms?.linux ?? best.platforms?.linux ?? false),
+        },
+        minimum: minTier,
+        recommended: recTier && recTier.rawLines.length > 0 ? recTier : undefined,
+      };
 
-    const rawPc = Array.isArray(data.pc_requirements) ? {} : (data.pc_requirements ?? {});
-    const minTier = rawPc.minimum ? parseSteamRequirementsHtml(rawPc.minimum) : { rawLines: [] };
-    const recTier = rawPc.recommended ? parseSteamRequirementsHtml(rawPc.recommended) : undefined;
-
-    if (!minTier.cpu && !minTier.gpu && !minTier.ramGb && minTier.rawLines.length === 0) {
-      return null;
+      specCache.set(key, { at: Date.now(), value: profile });
+      return profile;
     }
 
-    const profile: ExternalSpecProfile = {
-      name: data.name ?? best.name,
-      kind: data.type === "software" ? "app" : "game",
-      sourceName: "Steam Store Official Specs",
-      officialUrl: `https://store.steampowered.com/app/${best.id}/`,
-      appId: best.id,
-      platforms: {
-        windows: Boolean(data.platforms?.windows ?? best.platforms?.windows ?? true),
-        mac: Boolean(data.platforms?.mac ?? best.platforms?.mac ?? false),
-        linux: Boolean(data.platforms?.linux ?? best.platforms?.linux ?? false),
-      },
-      minimum: minTier,
-      recommended: recTier && recTier.rawLines.length > 0 ? recTier : undefined,
-    };
-
-    specCache.set(key, { at: Date.now(), value: profile });
-    return profile;
+    specCache.set(key, { at: Date.now(), value: null });
+    return null;
   } catch {
     return null;
   }

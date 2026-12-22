@@ -313,7 +313,40 @@ async function main() {
       body: JSON.stringify({ message: "what is DLSS 4?", mode: "global" }),
     })).json();
     assert(/Deep Learning Super Sampling|DLSS/i.test(w1.reply) && w1.recommendations?.some((r) => r.external && r.href.includes("wikipedia.org")), `DLSS 4 external search failed: ${JSON.stringify(w1)}`);
-    results.push("AI Live External Web Search ('what is DLSS 4?' -> Wikipedia): PASS");
+    assert(!/searched outside|outside learn it|i scanned|queried the database/i.test(w1.reply), `DLSS 4 leaked search narration: ${w1.reply}`);
+    results.push("AI Live External Web Search ('what is DLSS 4?' -> Wikipedia, no narration): PASS");
+
+    // Game title typo matching & no Wikipedia plot summary fallback (user screenshot regression!)
+    const cod = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "call of duty modern war frame requirements", mode: "global" }),
+    })).json();
+    assert(/modern warfare/i.test(cod.reply), `CoD MW typo query did not resolve to Modern Warfare: ${cod.reply}`);
+    assert(!/black ops 6/i.test(cod.reply), `CoD MW typo query leaked Black Ops 6 summary: ${cod.reply}`);
+    assert(cod.sources?.some((s) => s.url.includes("store.steampowered.com")) && Boolean(cod.diagnosticState?.specCheck), `CoD MW missing Steam specCheck: ${JSON.stringify({ sources: cod.sources, state: cod.diagnosticState })}`);
+    results.push(`AI Typo Game Matching ('call of duty modern war frame requirements' -> ${cod.diagnosticState.specCheck.name}): PASS`);
+
+    // Ensure standalone 'warframe' is NOT rewritten to 'warfare'
+    const wf = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "can my laptop run warframe?", mode: "global" }),
+    })).json();
+    assert(/warframe/i.test(wf.reply) && Boolean(wf.diagnosticState?.specCheck), `Standalone Warframe lookup failed: ${wf.reply}`);
+    results.push(`AI Standalone Game Preserved ('warframe' -> ${wf.diagnosticState.specCheck.name}): PASS`);
+
+    // Ensure zero internal search narration across all sampled AI replies
+    const narrationRe = /searched outside|outside learn it|i scanned|queried the database/i;
+    for (const [label, sample] of [
+      ["t1", t1], ["t2", t2], ["sRes", sRes], ["lRes", lRes],
+      ["d1", d1], ["d2", d2], ["b1", b1], ["g1", g1],
+      ["g2", g2], ["g2b", g2b], ["g3", g3], ["v1", v1],
+      ["w1", w1], ["cod", cod], ["wf", wf],
+    ]) {
+      assert(!narrationRe.test(sample.reply ?? ""), `Reply ${label} leaked internal search narration: ${sample.reply}`);
+    }
+    results.push("AI Replies Narration Audit (0 internal search leaks across 15 responses): PASS");
   }
 
   // 4. Verify OpenAI Responses API Agent Loop (function_call -> function_call_output -> url_citation)
