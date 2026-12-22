@@ -1,0 +1,201 @@
+import fs from "node:fs";
+import path from "node:path";
+import ts from "typescript";
+
+const ROOT = process.cwd();
+const PROJECT_REF = "ctsjlcfbkibjybiaugxh";
+const BASE_URL = process.env.VERIFY_URL || "http://localhost:3000";
+
+function loadTsModule(relPath) {
+  const fullPath = path.join(ROOT, relPath);
+  const visited = new Map();
+  function compile(filePath) {
+    if (visited.has(filePath)) return visited.get(filePath);
+    const src = fs.readFileSync(filePath, "utf8");
+    const out = ts.transpileModule(src, {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        esModuleInterop: true,
+      },
+    }).outputText;
+    const mod = { exports: {} };
+    visited.set(filePath, mod.exports);
+    const req = (spec) => {
+      if (spec.startsWith("@/")) {
+        const base = path.join(ROOT, spec.slice(2));
+        for (const c of [`${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")]) {
+          if (fs.existsSync(c)) return compile(c);
+        }
+      }
+      if (spec.startsWith(".")) {
+        const base = path.resolve(path.dirname(filePath), spec);
+        for (const c of [`${base}.ts`, `${base}.tsx`, path.join(base, "index.ts")]) {
+          if (fs.existsSync(c)) return compile(c);
+        }
+      }
+      return {};
+    };
+    new Function("require", "module", "exports", out)(req, mod, mod.exports);
+    return mod.exports;
+  }
+  return compile(fullPath);
+}
+
+function assert(cond, msg) {
+  if (!cond) throw new Error("ASSERT_FAILED: " + msg);
+}
+
+async function main() {
+  const results = [];
+
+  // 1. Verify PC Compatibility Engine & Auto-Fix
+  const { ALL_PC_PARTS } = loadTsModule("lib/data/pc-parts.ts");
+  const { evaluatePcBuild } = loadTsModule("lib/pc-compatibility.ts");
+  const catalog = ALL_PC_PARTS.map((p, idx) => ({ ...p, id: `p-${idx}` }));
+
+  // Clean build check
+  const readyBuild = evaluatePcBuild(
+    {
+      cpu: "amd-ryzen-7-7800x3d",
+      motherboard: "asus-tuf-b650-plus-wifi",
+      gpu: "sapphire-pulse-rx-7800-xt",
+      ram: "gskill-flare-x5-32gb-ddr5-6000",
+      storage: "wd-black-sn850x-2tb",
+      psu: "seasonic-focus-gx-750-atx3",
+      cooler: "thermalright-peerless-assassin-120-se",
+      case: "fractal-design-pop-air",
+    },
+    catalog,
+  );
+  assert(readyBuild.status === "ready" && readyBuild.canRun, `Expected ready build, got ${readyBuild.status}: ${JSON.stringify(readyBuild.issues)}`);
+  results.push(`PC Builder clean preset: READY ($${readyBuild.totalPriceUsd}, ${readyBuild.estimatedWattage}W)`);
+
+  // Broken build check + Auto-Fix loop
+  let broken = {
+    cpu: "amd-ryzen-7-7800x3d",
+    motherboard: "gigabyte-b760m-ds3h-ddr4",
+    gpu: "gigabyte-rtx-4080-super-gaming-oc",
+    ram: "corsair-vengeance-lpx-16gb-ddr4",
+    storage: "samsung-990-pro-2tb",
+    psu: "evga-450-br-bronze",
+    cooler: "noctua-nh-d15-g2",
+    case: "fractal-design-terra-itx",
+  };
+  const brokenReport = evaluatePcBuild(broken, catalog);
+  const errCount = brokenReport.issues.filter((i) => i.severity === "error").length;
+  assert(brokenReport.status === "incompatible" && errCount >= 5, `Expected >=5 errors on broken build, got ${errCount}`);
+
+  for (let i = 0; i < 8; i += 1) {
+    const check = evaluatePcBuild(broken, catalog);
+    const fixable = check.issues.find((x) => x.severity === "error" && x.fix);
+    if (!fixable || !fixable.fix) break;
+    broken = { ...broken, [fixable.fix.category]: fixable.fix.replacementSlug };
+  }
+  const fixedReport = evaluatePcBuild(broken, catalog);
+  assert(fixedReport.canRun === true && fixedReport.issues.filter((i) => i.severity === "error").length === 0, `Auto-Fix did not resolve all errors: ${JSON.stringify(fixedReport.issues)}`);
+  results.push(`PC Builder broken build: ${errCount} errors detected -> Auto-Fix resolved to '${fixedReport.status}'`);
+
+  // Test F-series no-iGPU rule
+  const noGpuReport = evaluatePcBuild(
+    {
+      cpu: "intel-core-i5-13600kf",
+      motherboard: "asus-rog-strix-z790-h-gaming-wifi",
+      ram: "corsair-vengeance-32gb-ddr5-6000",
+      storage: "samsung-990-pro-2tb",
+      psu: "seasonic-focus-gx-750-atx3",
+      cooler: "thermalright-peerless-assassin-120-se",
+      case: "fractal-design-pop-air",
+    },
+    catalog,
+  );
+  assert(noGpuReport.issues.some((i) => i.id === "no-video-output"), "Expected no-video-output error for KF CPU without GPU");
+  results.push("PC Builder iGPU rule: PASS");
+
+  // 2. Verify live Supabase row counts if token present
+  if (process.env.SUPABASE_ACCESS_TOKEN) {
+    const res = await fetch(`https://api.supabase.com/v1/projects/${PROJECT_REF}/database/query`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${process.env.SUPABASE_ACCESS_TOKEN}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        query: `SELECT
+          (SELECT count(*)::int FROM public.learning_paths) AS learning_paths,
+          (SELECT count(*)::int FROM public.lessons WHERE content_json <> '{}'::jsonb) AS lessons_with_content,
+          (SELECT count(*)::int FROM public.shortcuts) AS shortcuts,
+          (SELECT count(*)::int FROM public.hardware_components) AS hardware_components,
+          (SELECT count(*)::int FROM public.pc_parts) AS pc_parts,
+          (SELECT count(*)::int FROM public.troubleshooting_guides) AS troubleshooting_guides,
+          (SELECT count(*)::int FROM public.badges) AS badges;`,
+      }),
+    });
+    const rows = await res.json();
+    const c = rows[0];
+    assert(c.learning_paths === 6, `learning_paths=${c.learning_paths}`);
+    assert(c.lessons_with_content === 54, `lessons_with_content=${c.lessons_with_content}`);
+    assert(c.shortcuts === 96, `shortcuts=${c.shortcuts}`);
+    assert(c.hardware_components === 14, `hardware_components=${c.hardware_components}`);
+    assert(c.pc_parts === 58, `pc_parts=${c.pc_parts}`);
+    assert(c.troubleshooting_guides === 30, `troubleshooting_guides=${c.troubleshooting_guides}`);
+    results.push(`Supabase Live DB counts: PASS ${JSON.stringify(c)}`);
+  }
+
+  // 3. Verify live HTTP routes & /api/ai/chat if server running
+  if (process.argv.includes("--http")) {
+    const routes = ["/", "/learn", "/learn/computer-basics/meet-the-cpu", "/learn/cybersecurity/passwords-passkeys-and-mfa", "/shortcuts", "/explore", "/build", "/fix", "/settings"];
+    for (const r of routes) {
+      const resp = await fetch(`${BASE_URL}${r}`);
+      assert(resp.status === 200, `Route ${r} returned ${resp.status}`);
+    }
+    results.push(`All ${routes.length} SSR routes returned HTTP 200`);
+
+    // Multi-turn AI fix diagnostic test
+    const t1 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "my laptop shut off", mode: "fix" }),
+    })).json();
+    assert(t1.recommendations?.length >= 3 && t1.followUpChips?.length >= 2, `Turn 1 failed: ${JSON.stringify(t1)}`);
+    assert(!t1.resolved, "Turn 1 should ask a narrowing follow-up question");
+
+    const t2 = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: "it gets very hot and the fans are loud before dying",
+        mode: "fix",
+        diagnosticState: t1.diagnosticState,
+      }),
+    })).json();
+    assert(t2.resolved === true && t2.diagnosticState?.resolvedSlug === "laptop-shuts-off-when-overheating", `Turn 2 failed: ${JSON.stringify(t2)}`);
+    results.push(`AI Multi-Turn Fix ('my laptop shut off' -> overheat): PASS (${t2.diagnosticState.resolvedSlug})`);
+
+    // Global shortcut query test
+    const sRes = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "screenshot shortcut on mac", mode: "global", learningMode: "Explorer" }),
+    })).json();
+    assert(JSON.stringify(sRes).includes("Cmd") && JSON.stringify(sRes).includes("4"), `Mac screenshot query failed: ${JSON.stringify(sRes)}`);
+    results.push("AI Global Query ('screenshot shortcut on mac'): PASS");
+
+    // Global lesson query test
+    const lRes = await (await fetch(`${BASE_URL}/api/ai/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "what is RAM", mode: "global", learningMode: "Technical" }),
+    })).json();
+    assert(lRes.recommendations?.some((r) => r.href.includes("what-is-ram")) && lRes.sources?.length > 0, "RAM query missing lesson/sources");
+    results.push("AI Global Query ('what is RAM' + official source): PASS");
+  }
+
+  console.log("=== VERIFICATION SUMMARY ===");
+  results.forEach((line) => console.log("✓ " + line));
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

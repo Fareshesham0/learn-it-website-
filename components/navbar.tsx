@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { Search, UserRound } from "lucide-react";
+import { UserRound } from "lucide-react";
+import { NavSearchTrigger } from "@/components/nav-search-trigger";
 import { IconButton } from "@/components/site-ui";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -58,7 +59,7 @@ export async function Navbar() {
           <Link className="nav-sign-in" href={accountHref}>{accountText}</Link>
         </nav>
         <div className="nav-actions">
-          <IconButton icon={Search} label="Search help topics" href="/fix" />
+          <NavSearchTrigger />
           <IconButton icon={UserRound} label={accountLabel ? "Profile" : "Sign in"} href={accountHref} className="profile-button" />
           <ThemeToggle />
           <details className="mobile-menu">

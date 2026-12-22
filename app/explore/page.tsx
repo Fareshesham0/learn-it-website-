@@ -1,22 +1,41 @@
 import type { Metadata } from "next";
-import { Cable, Cpu, Laptop, Monitor } from "lucide-react";
-import { CategoryCard, PageIntro } from "@/components/site-ui";
+import { HardwareExplorer, type HardwareRow } from "@/components/hardware-explorer";
+import { PageIntro } from "@/components/site-ui";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "Explore" };
+export const metadata: Metadata = {
+  title: "Explore",
+  description: "Explore desktop PCs, laptops, and ports in interactive 3D and 2D across Explorer, Learner, and Technical learning depths.",
+};
+export const dynamic = "force-dynamic";
 
-const categories = [
-  { icon: Monitor, title: "Desktop PC", description: "See how a desktop computer fits together.", tone: "mint" as const },
-  { icon: Laptop, title: "Laptop", description: "Explore the compact parts inside a laptop.", tone: "blue" as const },
-  { icon: Cpu, title: "Components", description: "Get familiar with the parts that do the work.", tone: "peach" as const },
-  { icon: Cable, title: "Ports & Connectors", description: "Learn what plugs in where and why.", tone: "lemon" as const },
-];
+export default async function ExplorePage() {
+  let components: HardwareRow[] = [];
 
-export default function ExplorePage() {
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data } = await supabase
+      .from("hardware_components")
+      .select("id, slug, name, short_name, device_type, category, zone_3d, summary, explorer_content, learner_content, technical_content, sources, sort_order")
+      .order("sort_order", { ascending: true });
+
+    components = (data ?? []) as unknown as HardwareRow[];
+  } catch {
+    components = [];
+  }
+
   return (
     <div className="page-main page-width">
-      <PageIntro eyebrow="Explore" title="Get to know your computer" description="Take a closer look at the devices and components you use every day." />
-      <div className="category-grid">{categories.map((category) => <CategoryCard key={category.title} {...category} />)}</div>
-      <p className="inline-note">Interactive hardware views are planned for a later phase.</p>
+      <PageIntro
+        eyebrow="Explore"
+        title="Get to know your computer"
+        description="Rotate real 3D models or switch to 2D blueprints for desktops, laptops, and ports — tailored to Explorer, Learner, or Technical depth."
+      />
+      {components.length > 0 ? (
+        <HardwareExplorer components={components} />
+      ) : (
+        <p className="inline-note">Hardware catalog is not available right now. Check Supabase configuration and refresh.</p>
+      )}
     </div>
   );
 }
