@@ -15,6 +15,10 @@ const PRESET_MULTIPLIERS: Record<string, Record<string, number>> = {
   "Red Dead Redemption 2": { Medium: 1.32, High: 1.15, Ultra: 1.0 },
   "Elden Ring": { Medium: 1.18, High: 1.0, Ultra: 0.92 },
   "Alan Wake 2": { Medium: 1.35, High: 1.0, Ultra: 0.78 },
+  Valorant: { Medium: 1.15, High: 1.0, Ultra: 0.92 },
+  "Grand Theft Auto V Enhanced": { Medium: 1.3, High: 1.14, Ultra: 1.0 },
+  "Baldur's Gate 3": { Medium: 1.24, High: 1.1, Ultra: 1.0 },
+  "Black Myth: Wukong": { Medium: 1.38, High: 1.0, Ultra: 0.74 },
 };
 
 const CPU_GAMING_TIER: Record<string, number> = {
@@ -111,6 +115,8 @@ export function estimatePerformance(
     "Never treat estimated FPS as guaranteed — review the cited test rig and resolution conditions.",
   ];
 
+  const isWorkstation = input.title.toLowerCase().includes("blender") || input.title.toLowerCase().includes("pugetbench");
+
   // Never fabricate numbers when there is no dedicated GPU benchmark!
   if (!gpu) {
     return {
@@ -119,7 +125,7 @@ export function estimatePerformance(
       resolution: input.resolution,
       preset: input.preset,
       upscaling: input.upscaling,
-      metricUnit: input.title.includes("Blender") ? "Score" : "FPS",
+      metricUnit: isWorkstation ? "Score" : "FPS",
       rangeLow: null,
       rangeMid: null,
       rangeHigh: null,
@@ -140,7 +146,7 @@ export function estimatePerformance(
     };
   }
 
-  const isBlender = input.title.toLowerCase().includes("blender");
+  const isBlender = isWorkstation;
   const targetRes: BenchmarkResolution = isBlender ? "Workstation" : input.resolution === "Workstation" ? "1440p" : input.resolution;
 
   const findRecord = (res: BenchmarkResolution) =>
@@ -212,11 +218,11 @@ export function estimatePerformance(
 
     // 3. CPU sensitivity adjustment at lower resolutions
     const cpuIdx = getCpuGamingIndex(cpu?.slug);
+    const isEsports = input.title === "Counter-Strike 2" || input.title === "Valorant";
     if (cpu && cpuIdx < 0.96) {
-      const cpuSensitivity =
-        input.title === "Counter-Strike 2"
-          ? targetRes === "1080p" ? 0.85 : targetRes === "1440p" ? 0.55 : 0.25
-          : targetRes === "1080p" ? 0.42 : targetRes === "1440p" ? 0.2 : 0.08;
+      const cpuSensitivity = isEsports
+        ? targetRes === "1080p" ? 0.85 : targetRes === "1440p" ? 0.55 : 0.25
+        : targetRes === "1080p" ? 0.42 : targetRes === "1440p" ? 0.2 : 0.08;
       const cpuFactor = 1 - (1 - cpuIdx) * cpuSensitivity;
       if (cpuFactor < 0.985) {
         factor *= cpuFactor;
@@ -262,9 +268,12 @@ export function estimatePerformance(
   }
 
   const cpuIdx = getCpuGamingIndex(cpu?.slug);
+  const isEsportsTitle = input.title === "Counter-Strike 2" || input.title === "Valorant";
   const cpuUtil = isBlender
-    ? "Low–Moderate (GPU Cycles mode)"
-    : input.title === "Counter-Strike 2" && targetRes === "1080p"
+    ? input.title.toLowerCase().includes("pugetbench")
+      ? "High (CPU + GPU hybrid video timeline workload)"
+      : "Low–Moderate (GPU Cycles mode)"
+    : isEsportsTitle && targetRes === "1080p"
       ? "High (65–90% — competitive CPU-sensitive title)"
       : targetRes === "1080p" && cpuIdx < 0.86
         ? "High (60–85% — may limit peak GPU frames)"
@@ -273,10 +282,12 @@ export function estimatePerformance(
           : "Moderate (35–65%)";
 
   const gpuUtil = isBlender
-    ? "Very High (95–100% rendering load)"
+    ? input.title.toLowerCase().includes("pugetbench")
+      ? "High (GPU effects, color & hardware encode/decode)"
+      : "Very High (95–100% rendering load)"
     : targetRes === "4K"
       ? "Very High (96–99% — GPU-bound)"
-      : targetRes === "1080p" && (input.title === "Counter-Strike 2" || cpuIdx < 0.84)
+      : targetRes === "1080p" && (isEsportsTitle || cpuIdx < 0.84)
         ? "Moderate–High (60–85%)"
         : "High (88–99%)";
 

@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getAuthenticatedUserBadges, getAuthenticatedUserBadgeSlugs } from "@/lib/badges";
+import type { XpEventType } from "@/lib/supabase/database.types";
+import { getXpEventLabel } from "@/lib/xp-shared";
 
 type ProgressStatus = "in_progress" | "completed";
 type ProgressActionState = {
@@ -19,15 +21,16 @@ function getSlug(formData: FormData, field: string) {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function getXpMessage(eventType: "lesson_completed" | "final_mission_completed" | "path_completed", xpAmount: number) {
+function getXpMessage(eventType: XpEventType, xpAmount: number) {
   switch (eventType) {
     case "final_mission_completed":
       return `Final mission completed · +${xpAmount} XP`;
     case "path_completed":
       return `Path completed · +${xpAmount} bonus XP`;
     case "lesson_completed":
-    default:
       return `Lesson completed · +${xpAmount} XP`;
+    default:
+      return `${getXpEventLabel(eventType)} · +${xpAmount} XP`;
   }
 }
 

@@ -111,11 +111,13 @@ export type BuildSummaryLine = {
   partSlug: string;
   partName: string;
   offer: ProductOfferView | null;
+  msrpReferenceLocal: number;
   priceLocal: number | null;
-  shippingLocal: number;
+  shippingLocal: number | null;
   deliveredLocal: number | null;
   priceStatus: PriceStatus;
   isStale: boolean;
+  checkedAt: string | null;
 };
 
 export type BuildSummary = {
@@ -126,6 +128,10 @@ export type BuildSummary = {
   taxLabel: string;
   subtotalLocal: number;
   shippingLocal: number;
+  knownShippingLocal: number;
+  unknownShippingCount: number;
+  hasUnknownShipping: boolean;
+  msrpReferenceTotalLocal: number;
   totalLocal: number;
   totalUsd: number;
   hasEstimates: boolean;
@@ -428,6 +434,14 @@ export type TroubleshootingOption = {
   note?: string;
 };
 
+export type TroubleshootingDiagramId =
+  | "gpu-vs-mobo-hdmi"
+  | "psu-switch"
+  | "ram-reseat"
+  | "airflow-dust"
+  | "m2-ssd"
+  | "battery-hazard";
+
 export type TroubleshootingNode = {
   id: string;
   title: string;
@@ -438,6 +452,7 @@ export type TroubleshootingNode = {
   checkAction?: string;
   whyItMatters: string;
   expectedOutcome?: string;
+  diagramId?: TroubleshootingDiagramId;
   isTerminal?: boolean;
   terminalStatus?: "resolved" | "escalated_safety" | "technician_handoff";
   resolutionAdvice?: string[];
@@ -450,7 +465,7 @@ export type TroubleshootingFlow = {
   category: string;
   title: string;
   subtitle: string;
-  icon: "power" | "monitor" | "boot" | "thermometer" | "crash" | "gauge" | "wifi";
+  icon: "power" | "monitor" | "boot" | "thermometer" | "crash" | "gauge" | "wifi" | "shield";
   estimatedMinutes: number;
   startNodeId: string;
   nodes: Record<string, TroubleshootingNode>;

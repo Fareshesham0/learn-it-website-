@@ -168,30 +168,40 @@ export function PriceFinderPanel({
         <div className="pc-tools-card">
           <div className="pc-tools-grid-4">
             <div className="pc-tools-stat">
-              <span>Parts Subtotal</span>
+              <span>Est. Reference Total</span>
               <strong>{formatMoney(buildSummary.subtotalLocal, market.currency_code, market.currency_symbol)}</strong>
-              <small>{buildSummary.lines.length} part(s) included</small>
+              <small>MSRP-based · NOT live checkout (≈ {formatMoney(buildSummary.totalUsd, "USD", "$")})</small>
             </div>
             <div className="pc-tools-stat">
-              <span>Est. Shipping</span>
-              <strong>{formatMoney(buildSummary.shippingLocal, market.currency_code, market.currency_symbol)}</strong>
-              <small>From chosen offers</small>
-            </div>
-            <div className="pc-tools-stat">
-              <span>Total Delivered Est.</span>
-              <strong>{formatMoney(buildSummary.totalLocal, market.currency_code, market.currency_symbol)}</strong>
-              <small>≈ {formatMoney(buildSummary.totalUsd, "USD", "$")} USD</small>
-            </div>
-            <div className="pc-tools-stat">
-              <span>Price Provenance</span>
-              <strong style={{ fontSize: "1rem" }}>
-                {buildSummary.hasVerifiedOffers
-                  ? "Verified"
-                  : buildSummary.hasStaleOffers
-                    ? "Includes Stale"
-                    : "Reference Est."}
+              <span>Retailer Shipping</span>
+              <strong style={buildSummary.hasUnknownShipping ? { fontSize: "1.05rem", color: "var(--color-text-muted)" } : undefined}>
+                {buildSummary.hasUnknownShipping
+                  ? buildSummary.knownShippingLocal > 0
+                    ? `${formatMoney(buildSummary.knownShippingLocal, market.currency_code, market.currency_symbol)} + Unknown`
+                    : "Unknown (check store)"
+                  : formatMoney(buildSummary.knownShippingLocal, market.currency_code, market.currency_symbol)}
               </strong>
-              <small>{market.tax_display_mode === "tax_included" ? "Tax incl. est." : "Excludes sales tax"}</small>
+              <small>
+                {buildSummary.hasUnknownShipping
+                  ? `${buildSummary.unknownShippingCount} of ${buildSummary.lines.length} part(s) unverified`
+                  : "From chosen offers"}
+              </small>
+            </div>
+            <div className="pc-tools-stat">
+              <span>Actual Checkout Total</span>
+              <strong style={{ fontSize: "1.02rem" }}>Verify live at retailer</strong>
+              <small>Add live price + shipping + {market.tax_label}</small>
+            </div>
+            <div className="pc-tools-stat">
+              <span>Last Checked / FX Date</span>
+              <strong style={{ fontSize: "1.02rem" }}>{fx.observedAt.slice(0, 10)}</strong>
+              <small>
+                {buildSummary.hasVerifiedOffers
+                  ? "Verified offers"
+                  : buildSummary.hasStaleOffers
+                    ? "Includes stale cached"
+                    : "MSRP ref estimate"}
+              </small>
             </div>
           </div>
 
@@ -211,8 +221,10 @@ export function PriceFinderPanel({
                   <th>Part</th>
                   <th>Chosen Store</th>
                   <th>Status</th>
-                  <th>Price</th>
+                  <th>MSRP Ref</th>
+                  <th>Store Offer</th>
                   <th>Shipping</th>
+                  <th>Last Checked</th>
                   <th>Action</th>
                 </tr>
               </thead>
@@ -227,8 +239,34 @@ export function PriceFinderPanel({
                       </td>
                       <td>{line.offer?.retailerName ?? "—"}</td>
                       <td><span className={`pct-badge ${badge.cls}`}>{badge.label}</span></td>
-                      <td>{formatMoney(line.priceLocal, market.currency_code, market.currency_symbol)}</td>
-                      <td>{line.priceLocal === null ? "—" : formatMoney(line.shippingLocal, market.currency_code, market.currency_symbol)}</td>
+                      <td>
+                        <span className="pct-msrp-pill">
+                          {formatMoney(line.msrpReferenceLocal, market.currency_code, market.currency_symbol)}
+                        </span>
+                      </td>
+                      <td>
+                        <strong>
+                          {line.priceStatus === "estimate"
+                            ? "Est. only"
+                            : formatMoney(line.priceLocal, market.currency_code, market.currency_symbol)}
+                        </strong>
+                      </td>
+                      <td>
+                        {line.priceLocal === null ? (
+                          "—"
+                        ) : line.shippingLocal === null ? (
+                          <span className="pct-badge is-muted">Unknown</span>
+                        ) : line.shippingLocal === 0 ? (
+                          <span className="pct-badge is-ok">Free</span>
+                        ) : (
+                          formatMoney(line.shippingLocal, market.currency_code, market.currency_symbol)
+                        )}
+                      </td>
+                      <td>
+                        <span className="pc-tools-market-meta">
+                          {line.checkedAt ? line.checkedAt.slice(0, 10) : "—"}
+                        </span>
+                      </td>
                       <td>
                         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                           <button type="button" className="pc-tools-handoff-btn" onClick={() => openPartOffers(line.partSlug)}>
@@ -249,7 +287,7 @@ export function PriceFinderPanel({
           </div>
 
           <p className="pc-tools-market-meta" style={{ margin: 0 }}>
-            <strong>Excluded costs:</strong> {buildSummary.excludedCosts.join(" · ")}.
+            <strong>Excluded from reference estimate:</strong> {buildSummary.excludedCosts.join(" · ")}.
           </p>
         </div>
       )}
@@ -358,15 +396,18 @@ export function PriceFinderPanel({
                           </div>
                           <div className="pc-tools-market-meta">
                             {offer.shippingCostLocal === null
-                              ? "Shipping: N/A"
+                              ? "Shipping: Unknown (check store)"
                               : offer.shippingCostLocal === 0
                                 ? "Free / store pickup"
                                 : `+ ${formatMoney(offer.shippingCostLocal, offer.currencyCode, offer.currencySymbol)} ship`}
                           </div>
                         </div>
                         <div className="pc-tools-market-meta">
-                          <div><strong>Total:</strong> {formatMoney(offer.deliveredTotalLocal, offer.currencyCode, offer.currencySymbol)}</div>
-                          <div>Checked: {offer.checkedAt.slice(0, 10)}</div>
+                          <div>
+                            <strong>{offer.priceStatus === "estimate" ? "MSRP Ref:" : "Total:"}</strong>{" "}
+                            {formatMoney(offer.deliveredTotalLocal, offer.currencyCode, offer.currencySymbol)}
+                          </div>
+                          <div>Last checked: {offer.checkedAt.slice(0, 10)}</div>
                         </div>
                         <div className="pct-offer-actions">
                           {partsMap[focusedPart.category] === focusedPart.slug && offer.priceStatus !== "unavailable" && (

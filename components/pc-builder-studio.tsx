@@ -195,7 +195,12 @@ export function PcBuilderStudio({
     },
   );
   const [selectedOffers, setSelectedOffers] = useState<Partial<Record<PcPartCategory, string>>>({});
-  const [budgetInput, setBudgetInput] = useState("1500");
+  const [budgetInput, setBudgetInput] = useState(() => {
+    const startMarket =
+      (initialMarketCode && markets.find((m) => m.country_code === initialMarketCode)) || markets[0];
+    const startRate = getFxRate(startMarket.currency_code, initialFx);
+    return String(roundLocalPrice(1500 * startRate, startMarket.currency_code));
+  });
   const [quickGoal, setQuickGoal] = useState<QuickBuildGoal>("gaming");
   const [quickResultMeta, setQuickResultMeta] = useState<{
     note: string;
@@ -226,6 +231,34 @@ export function PcBuilderStudio({
       window.history.replaceState({}, "", url.toString());
     }
   };
+
+  // Restore saved market preference from localStorage when ?market= is not explicitly specified
+  useEffect(() => {
+    if (initialMarketCode && markets.some((m) => m.country_code === initialMarketCode)) {
+      try {
+        window.localStorage.setItem("learn-it-market-code", initialMarketCode);
+      } catch {
+        // Ignore storage errors.
+      }
+      return;
+    }
+    queueMicrotask(() => {
+      try {
+        const stored = window.localStorage.getItem("learn-it-market-code");
+        if (stored && stored !== "US" && markets.some((m) => m.country_code === stored)) {
+          const target = markets.find((m) => m.country_code === stored)!;
+          const nextRate = getFxRate(target.currency_code, initialFx);
+          setMarketCode(stored);
+          setBudgetInput(String(roundLocalPrice(1500 * nextRate, target.currency_code)));
+          const url = new URL(window.location.href);
+          url.searchParams.set("market", stored);
+          window.history.replaceState({}, "", url.toString());
+        }
+      } catch {
+        // Ignore storage errors.
+      }
+    });
+  }, [initialMarketCode, markets, initialFx]);
 
   // Refresh official ECB exchange rates in the background
   useEffect(() => {
@@ -328,6 +361,16 @@ export function PcBuilderStudio({
     setMarketCode(nextCode);
     setSelectedOffers({});
     setQuickResultMeta(null);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem("learn-it-market-code", nextCode);
+      } catch {
+        // Ignore storage errors.
+      }
+      const url = new URL(window.location.href);
+      url.searchParams.set("market", nextCode);
+      window.history.replaceState({}, "", url.toString());
+    }
   };
 
   const applyFix = (category: PcPartCategory, replacementSlug: string) => {

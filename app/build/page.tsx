@@ -93,7 +93,10 @@ export default async function BuildPage({
         .from("product_offers")
         .select("id, part_id, retailer_id, market_code, variant_label, is_exact_match, condition, price, currency_code, shipping_cost, stock_status, price_status, source_url, source_note, checked_at"),
       supabase.from("exchange_rates").select("quote_currency, rate, source, observed_at").eq("base_currency", "USD"),
-      supabase.from("benchmark_results").select("slug, title, workload_type, app_version, gpu_slug, test_cpu, test_ram, resolution, preset, upscaling, avg_fps, low_1pct_fps, metric_unit, vram_usage_gb, driver_version, source_publisher, source_url, tested_at, sample_count, notes"),
+      supabase
+        .from("benchmark_results")
+        .select("slug, title, workload_type, app_version, gpu_slug, test_cpu, test_ram, resolution, preset, upscaling, avg_fps, low_1pct_fps, metric_unit, vram_usage_gb, driver_version, source_publisher, source_url, tested_at, sample_count, notes")
+        .limit(2000),
     ]);
 
     catalog = (partsData ?? []) as unknown as PcPartRecord[];

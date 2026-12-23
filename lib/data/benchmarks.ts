@@ -15,6 +15,7 @@ type GpuBenchmarkProfile = {
   r1440: number;
   r4k: number;
   blenderScore: number;
+  pugetVideoScore: number;
   era: "2023-2024" | "2025-2026";
   driver: string;
   testedAt: string;
@@ -24,24 +25,24 @@ type GpuBenchmarkProfile = {
 };
 
 const GPU_PROFILES: GpuBenchmarkProfile[] = [
-  { slug: "intel-arc-b570-10gb", r1080: 0.96, r1440: 0.94, r4k: 0.88, blenderScore: 2150, era: "2025-2026", driver: "Intel Arc 32.0.101", testedAt: "2025-01-16", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "intel-arc-b580-limited-edition", r1080: 1.08, r1440: 1.09, r4k: 1.04, blenderScore: 2550, era: "2025-2026", driver: "Intel Arc 32.0.101", testedAt: "2024-12-12", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/intel-arc-b580/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "sapphire-pulse-rx-7600", r1080: 0.95, r1440: 0.91, r4k: 0.82, blenderScore: 1720, era: "2023-2024", driver: "AMD Adrenalin 24.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/amd-radeon-rx-7600/", cpu: "AMD Ryzen 7 7800X3D" },
-  { slug: "nvidia-rtx-4060-ventus-2x", r1080: 1.0, r1440: 1.0, r4k: 1.0, blenderScore: 3420, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/msi-geforce-rtx-4060-ventus-2x/", cpu: "AMD Ryzen 7 7800X3D" },
-  { slug: "nvidia-rtx-5060-8gb", r1080: 1.24, r1440: 1.23, r4k: 1.18, blenderScore: 4250, era: "2025-2026", driver: "NVIDIA Game Ready 576.x", testedAt: "2025-05-19", publisher: "Tom's Hardware GPU Benchmarks", sourceUrl: "https://www.tomshardware.com/reviews/gpu-hierarchy,4388.html", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "amd-rx-9060-xt-16gb", r1080: 1.38, r1440: 1.44, r4k: 1.48, blenderScore: 2680, era: "2025-2026", driver: "AMD Adrenalin 25.6", testedAt: "2025-06-05", publisher: "Hardware Unboxed / TechSpot", sourceUrl: "https://www.techspot.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "nvidia-rtx-5060-ti-16gb", r1080: 1.46, r1440: 1.54, r4k: 1.62, blenderScore: 5210, era: "2025-2026", driver: "NVIDIA Game Ready 576.x", testedAt: "2025-04-16", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "sapphire-pulse-rx-7800-xt", r1080: 1.52, r1440: 1.66, r4k: 1.76, blenderScore: 2980, era: "2023-2024", driver: "AMD Adrenalin 24.x", testedAt: "2024-06-15", publisher: "Hardware Unboxed / TechSpot", sourceUrl: "https://www.techspot.com/review/2734-amd-radeon-7800-xt/", cpu: "AMD Ryzen 7 7800X3D" },
-  { slug: "asus-dual-rtx-4070-super", r1080: 1.62, r1440: 1.72, r4k: 1.78, blenderScore: 6040, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/asus-geforce-rtx-4070-super-dual/", cpu: "AMD Ryzen 7 7800X3D" },
-  { slug: "nvidia-rtx-5070-12gb", r1080: 1.82, r1440: 1.98, r4k: 2.08, blenderScore: 6950, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-03-04", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/nvidia-geforce-rtx-5070-founders-edition/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "amd-rx-9070-16gb", r1080: 1.88, r1440: 2.06, r4k: 2.22, blenderScore: 3650, era: "2025-2026", driver: "AMD Adrenalin 25.3", testedAt: "2025-03-05", publisher: "Hardware Unboxed / TechSpot", sourceUrl: "https://www.techspot.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "powercolor-hellhound-rx-7900-xt", r1080: 1.92, r1440: 2.15, r4k: 2.38, blenderScore: 3560, era: "2023-2024", driver: "AMD Adrenalin 24.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 7800X3D" },
-  { slug: "amd-rx-9070-xt-16gb", r1080: 2.08, r1440: 2.34, r4k: 2.55, blenderScore: 4220, era: "2025-2026", driver: "AMD Adrenalin 25.3", testedAt: "2025-03-05", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "nvidia-rtx-5070-ti-16gb", r1080: 2.24, r1440: 2.52, r4k: 2.74, blenderScore: 8420, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-02-19", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "gigabyte-rtx-4080-super-gaming-oc", r1080: 2.28, r1440: 2.56, r4k: 2.82, blenderScore: 8950, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 7800X3D" },
-  { slug: "nvidia-rtx-5080-16gb", r1080: 2.52, r1440: 2.9, r4k: 3.24, blenderScore: 10250, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-01-29", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/nvidia-geforce-rtx-5080-founders-edition/", cpu: "AMD Ryzen 7 9800X3D" },
-  { slug: "nvidia-rtx-4090-founders-size-trio", r1080: 2.75, r1440: 3.25, r4k: 3.72, blenderScore: 11850, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 7800X3D" },
-  { slug: "nvidia-rtx-5090-32gb", r1080: 3.15, r1440: 3.92, r4k: 4.82, blenderScore: 15800, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-01-23", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/nvidia-geforce-rtx-5090-founders-edition/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "intel-arc-b570-10gb", r1080: 0.96, r1440: 0.94, r4k: 0.88, blenderScore: 2150, pugetVideoScore: 6800, era: "2025-2026", driver: "Intel Arc 32.0.101", testedAt: "2025-01-16", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "intel-arc-b580-limited-edition", r1080: 1.08, r1440: 1.09, r4k: 1.04, blenderScore: 2550, pugetVideoScore: 7450, era: "2025-2026", driver: "Intel Arc 32.0.101", testedAt: "2024-12-12", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/intel-arc-b580/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "sapphire-pulse-rx-7600", r1080: 0.95, r1440: 0.91, r4k: 0.82, blenderScore: 1720, pugetVideoScore: 6250, era: "2023-2024", driver: "AMD Adrenalin 24.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/amd-radeon-rx-7600/", cpu: "AMD Ryzen 7 7800X3D" },
+  { slug: "nvidia-rtx-4060-ventus-2x", r1080: 1.0, r1440: 1.0, r4k: 1.0, blenderScore: 3420, pugetVideoScore: 7600, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/msi-geforce-rtx-4060-ventus-2x/", cpu: "AMD Ryzen 7 7800X3D" },
+  { slug: "nvidia-rtx-5060-8gb", r1080: 1.24, r1440: 1.23, r4k: 1.18, blenderScore: 4250, pugetVideoScore: 8450, era: "2025-2026", driver: "NVIDIA Game Ready 576.x", testedAt: "2025-05-19", publisher: "Tom's Hardware GPU Benchmarks", sourceUrl: "https://www.tomshardware.com/reviews/gpu-hierarchy,4388.html", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "amd-rx-9060-xt-16gb", r1080: 1.38, r1440: 1.44, r4k: 1.48, blenderScore: 2680, pugetVideoScore: 8100, era: "2025-2026", driver: "AMD Adrenalin 25.6", testedAt: "2025-06-05", publisher: "Hardware Unboxed / TechSpot", sourceUrl: "https://www.techspot.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "nvidia-rtx-5060-ti-16gb", r1080: 1.46, r1440: 1.54, r4k: 1.62, blenderScore: 5210, pugetVideoScore: 9350, era: "2025-2026", driver: "NVIDIA Game Ready 576.x", testedAt: "2025-04-16", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "sapphire-pulse-rx-7800-xt", r1080: 1.52, r1440: 1.66, r4k: 1.76, blenderScore: 2980, pugetVideoScore: 8500, era: "2023-2024", driver: "AMD Adrenalin 24.x", testedAt: "2024-06-15", publisher: "Hardware Unboxed / TechSpot", sourceUrl: "https://www.techspot.com/review/2734-amd-radeon-7800-xt/", cpu: "AMD Ryzen 7 7800X3D" },
+  { slug: "asus-dual-rtx-4070-super", r1080: 1.62, r1440: 1.72, r4k: 1.78, blenderScore: 6040, pugetVideoScore: 9850, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/asus-geforce-rtx-4070-super-dual/", cpu: "AMD Ryzen 7 7800X3D" },
+  { slug: "nvidia-rtx-5070-12gb", r1080: 1.82, r1440: 1.98, r4k: 2.08, blenderScore: 6950, pugetVideoScore: 10650, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-03-04", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/nvidia-geforce-rtx-5070-founders-edition/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "amd-rx-9070-16gb", r1080: 1.88, r1440: 2.06, r4k: 2.22, blenderScore: 3650, pugetVideoScore: 9600, era: "2025-2026", driver: "AMD Adrenalin 25.3", testedAt: "2025-03-05", publisher: "Hardware Unboxed / TechSpot", sourceUrl: "https://www.techspot.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "powercolor-hellhound-rx-7900-xt", r1080: 1.92, r1440: 2.15, r4k: 2.38, blenderScore: 3560, pugetVideoScore: 9550, era: "2023-2024", driver: "AMD Adrenalin 24.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 7800X3D" },
+  { slug: "amd-rx-9070-xt-16gb", r1080: 2.08, r1440: 2.34, r4k: 2.55, blenderScore: 4220, pugetVideoScore: 10400, era: "2025-2026", driver: "AMD Adrenalin 25.3", testedAt: "2025-03-05", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "nvidia-rtx-5070-ti-16gb", r1080: 2.24, r1440: 2.52, r4k: 2.74, blenderScore: 8420, pugetVideoScore: 11850, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-02-19", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "gigabyte-rtx-4080-super-gaming-oc", r1080: 2.28, r1440: 2.56, r4k: 2.82, blenderScore: 8950, pugetVideoScore: 12100, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 7800X3D" },
+  { slug: "nvidia-rtx-5080-16gb", r1080: 2.52, r1440: 2.9, r4k: 3.24, blenderScore: 10250, pugetVideoScore: 12950, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-01-29", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/nvidia-geforce-rtx-5080-founders-edition/", cpu: "AMD Ryzen 7 9800X3D" },
+  { slug: "nvidia-rtx-4090-founders-size-trio", r1080: 2.75, r1440: 3.25, r4k: 3.72, blenderScore: 11850, pugetVideoScore: 13400, era: "2023-2024", driver: "NVIDIA Game Ready 555.x", testedAt: "2024-06-15", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/", cpu: "AMD Ryzen 7 7800X3D" },
+  { slug: "nvidia-rtx-5090-32gb", r1080: 3.15, r1440: 3.92, r4k: 4.82, blenderScore: 15800, pugetVideoScore: 14900, era: "2025-2026", driver: "NVIDIA Game Ready 572.x", testedAt: "2025-01-23", publisher: "TechPowerUp GPU Review Database", sourceUrl: "https://www.techpowerup.com/review/nvidia-geforce-rtx-5090-founders-edition/", cpu: "AMD Ryzen 7 9800X3D" },
 ];
 
 type GameBaseline = {
@@ -151,6 +152,66 @@ const GAMES: GameBaseline[] = [
     vram4k: 13.6,
     note: "Very demanding mesh-shader title; 8 GB GPUs may need Medium textures at 1080p/1440p.",
   },
+  {
+    title: "Valorant",
+    slugPart: "valorant",
+    workload: "game",
+    version: "UE5 Patch (2025)",
+    preset: "High",
+    base1080: 320,
+    base1440: 255,
+    base4k: 148,
+    lowRatio: 0.72,
+    vram1080: 3.8,
+    vram1440: 4.5,
+    vram4k: 5.6,
+    note: "Strongly CPU-bound at 1080p — single-core boost and cache dictate peak esports FPS.",
+  },
+  {
+    title: "Grand Theft Auto V Enhanced",
+    slugPart: "gta5-enhanced",
+    workload: "game",
+    version: "Enhanced (Native Raster)",
+    preset: "Ultra",
+    base1080: 96,
+    base1440: 68,
+    base4k: 39,
+    lowRatio: 0.79,
+    vram1080: 6.4,
+    vram1440: 7.8,
+    vram4k: 9.8,
+    note: "Native rasterization baseline without ray-traced reflections/GI enabled.",
+  },
+  {
+    title: "Baldur's Gate 3",
+    slugPart: "bg3",
+    workload: "game",
+    version: "Patch 7/8 (Act 3 City)",
+    preset: "Ultra",
+    base1080: 84,
+    base1440: 61,
+    base4k: 35,
+    lowRatio: 0.68,
+    vram1080: 6.9,
+    vram1440: 8.2,
+    vram4k: 10.1,
+    note: "Act 3 crowds stress CPU memory latency alongside GPU shading — 1% lows reflect city scenes.",
+  },
+  {
+    title: "Black Myth: Wukong",
+    slugPart: "wukong",
+    workload: "game",
+    version: "1.0+ (Native High)",
+    preset: "High",
+    base1080: 54,
+    base1440: 36,
+    base4k: 18,
+    lowRatio: 0.77,
+    vram1080: 8.4,
+    vram1440: 10.2,
+    vram4k: 12.8,
+    note: "Heavy Unreal Engine 5 benchmark at native 100% scale; upscaling strongly recommended for 1440p/4K.",
+  },
 ];
 
 function round1(n: number) {
@@ -175,6 +236,12 @@ for (const gpu of GPU_PROFILES) {
       }
       if (game.slugPart === "cs2" && r.res === "1440p") {
         avg = Math.min(avg, 440);
+      }
+      if (game.slugPart === "valorant" && r.res === "1080p") {
+        avg = Math.min(avg, gpu.era === "2025-2026" ? 720 : 620);
+      }
+      if (game.slugPart === "valorant" && r.res === "1440p") {
+        avg = Math.min(avg, 580);
       }
       if (game.fpsCap) {
         avg = Math.min(game.fpsCap, avg);
@@ -232,9 +299,34 @@ for (const gpu of GPU_PROFILES) {
     sample_count: 5,
     notes: "Higher score = faster GPU Cycles rendering. NVIDIA GPUs benefit from OptiX hardware ray-tracing acceleration.",
   });
+
+  // PugetBench Video Editing (Premiere Pro / DaVinci Resolve GPU reference)
+  CURATED_BENCHMARKS.push({
+    slug: `pugetbench-video-${gpu.slug}-workstation`,
+    title: "PugetBench Video Editing (Premiere / DaVinci)",
+    workload_type: "creator",
+    app_version: "PugetBench 2025 Standard",
+    gpu_slug: gpu.slug,
+    test_cpu: gpu.cpu,
+    test_ram: "32GB DDR5-6000 CL30",
+    resolution: "Workstation",
+    preset: "Standard",
+    upscaling: "Native",
+    avg_fps: gpu.pugetVideoScore,
+    low_1pct_fps: null,
+    metric_unit: "Score",
+    vram_usage_gb: 9.2,
+    driver_version: gpu.driver,
+    source_publisher: "Puget Systems Benchmarks",
+    source_url: "https://benchmarks.pugetsystems.com/benchmarks/",
+    tested_at: gpu.testedAt,
+    sample_count: 4,
+    notes: "Higher score = smoother 4K/8K timeline playback, GPU effects, and H.264/HEVC/AV1 exports. Reference baseline paired with fast desktop CPUs.",
+  });
 }
 
 export const BENCHMARK_TITLES = [
   ...GAMES.map((g) => ({ title: g.title, workload_type: g.workload, defaultPreset: g.preset, fpsCap: g.fpsCap })),
   { title: "Blender 4.3 OpenData", workload_type: "creator" as const, defaultPreset: "Monster + Junkshop + Classroom", fpsCap: undefined },
+  { title: "PugetBench Video Editing (Premiere / DaVinci)", workload_type: "creator" as const, defaultPreset: "Standard", fpsCap: undefined },
 ];

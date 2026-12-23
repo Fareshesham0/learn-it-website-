@@ -1,7 +1,24 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Box, Cable, ExternalLink, Gamepad2, Laptop, Layers, Monitor, Sparkles } from "lucide-react";
+import {
+  Box,
+  Cable,
+  CircuitBoard,
+  Cpu,
+  ExternalLink,
+  Gamepad2,
+  HelpCircle,
+  Laptop,
+  Layers,
+  Monitor,
+  Sparkles,
+} from "lucide-react";
+import { CableSimulator } from "@/components/explore/cable-simulator";
+import { HardwareIdGame } from "@/components/explore/hardware-id-game";
+import { LaptopTeardown } from "@/components/explore/laptop-teardown";
+import { MotherboardConnectors } from "@/components/explore/motherboard-connectors";
+import { VirtualPcAssembly } from "@/components/explore/virtual-pc-assembly";
 import { Hardware2DSchematic } from "@/components/hardware-2d-schematic";
 import dynamic from "next/dynamic";
 
@@ -19,6 +36,14 @@ const Hardware3DViewer = dynamic(
   () => import("@/components/hardware-3d-viewer").then((mod) => mod.Hardware3DViewer),
   { ssr: false, loading: () => <div className="viewer-loading" aria-busy="true">Loading 3D view…</div> },
 );
+
+export type ExploreLabMode =
+  | "explorer"
+  | "assembly"
+  | "id-game"
+  | "cables"
+  | "laptop-teardown"
+  | "motherboard";
 
 export type HardwareRow = {
   id: string;
@@ -38,8 +63,26 @@ export type HardwareRow = {
 
 const MODES: LearningMode[] = ["Explorer", "Learner", "Technical"];
 
-export function HardwareExplorer({ components }: { components: HardwareRow[] }) {
+const LAB_TABS: { id: ExploreLabMode; label: string; badge?: string; icon: typeof Box }[] = [
+  { id: "explorer", label: "3D / 2D Explorer", icon: Box },
+  { id: "assembly", label: "Virtual PC Assembly", badge: "+60 XP", icon: Cpu },
+  { id: "id-game", label: "Hardware ID Game", badge: "+30 XP", icon: HelpCircle },
+  { id: "cables", label: "Cable Simulator", badge: "+40 XP", icon: Cable },
+  { id: "laptop-teardown", label: "Laptop Teardown", badge: "+35 XP", icon: Laptop },
+  { id: "motherboard", label: "Motherboard Map", icon: CircuitBoard },
+];
+
+export function HardwareExplorer({
+  components,
+  authenticated = false,
+  initialMode = "explorer",
+}: {
+  components: HardwareRow[];
+  authenticated?: boolean;
+  initialMode?: ExploreLabMode;
+}) {
   const { mode, setMode } = useLearningMode();
+  const [labMode, setLabMode] = useState<ExploreLabMode>(initialMode);
   const [device, setDevice] = useState<"desktop" | "laptop" | "ports">("desktop");
   const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
   const [exploded, setExploded] = useState(false);
@@ -47,6 +90,16 @@ export function HardwareExplorer({ components }: { components: HardwareRow[] }) 
   const [gameActive, setGameActive] = useState(false);
   const [gameIdx, setGameIdx] = useState(0);
   const [gameMsg, setGameMsg] = useState<string | null>(null);
+
+  const switchLabMode = (next: ExploreLabMode) => {
+    setLabMode(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (next === "explorer") url.searchParams.delete("mode");
+      else url.searchParams.set("mode", next);
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
 
   const visibleComponents = useMemo(() => {
     if (device === "ports") {
@@ -93,11 +146,39 @@ export function HardwareExplorer({ components }: { components: HardwareRow[] }) 
 
   return (
     <div className="hardware-explorer">
-      <div className="explorer-controls-row">
-        <div className="studio-mode-bar" role="group" aria-label="Device type">
-          <button type="button" className={`studio-tab${device === "desktop" ? " is-active" : ""}`} onClick={() => switchDevice("desktop")}>
-            <Monitor size={15} aria-hidden="true" /> Desktop PC
-          </button>
+      <nav className="pc-tools-nav explore-lab-nav" role="tablist" aria-label="Explore interactive labs">
+        {LAB_TABS.map((t) => {
+          const Icon = t.icon;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={labMode === t.id}
+              className={`pc-tools-tab${labMode === t.id ? " is-active" : ""}`}
+              onClick={() => switchLabMode(t.id)}
+            >
+              <Icon size={15} aria-hidden="true" />
+              <span>{t.label}</span>
+              {t.badge && <span className="lab-nav-xp">{t.badge}</span>}
+            </button>
+          );
+        })}
+      </nav>
+
+      {labMode === "assembly" && <VirtualPcAssembly authenticated={authenticated} />}
+      {labMode === "id-game" && <HardwareIdGame authenticated={authenticated} />}
+      {labMode === "cables" && <CableSimulator authenticated={authenticated} />}
+      {labMode === "laptop-teardown" && <LaptopTeardown authenticated={authenticated} />}
+      {labMode === "motherboard" && <MotherboardConnectors />}
+
+      {labMode === "explorer" && (
+        <>
+          <div className="explorer-controls-row">
+            <div className="studio-mode-bar" role="group" aria-label="Device type">
+              <button type="button" className={`studio-tab${device === "desktop" ? " is-active" : ""}`} onClick={() => switchDevice("desktop")}>
+                <Monitor size={15} aria-hidden="true" /> Desktop PC
+              </button>
           <button type="button" className={`studio-tab${device === "laptop" ? " is-active" : ""}`} onClick={() => switchDevice("laptop")}>
             <Laptop size={15} aria-hidden="true" /> Laptop
           </button>
@@ -281,6 +362,8 @@ export function HardwareExplorer({ components }: { components: HardwareRow[] }) 
           </aside>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

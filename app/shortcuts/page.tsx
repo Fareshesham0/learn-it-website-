@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import "@/app/pc-tools.css";
 import { PageIntro } from "@/components/site-ui";
 import { ShortcutsStudio, type ShortcutProgressMap, type ShortcutRow } from "@/components/shortcuts-studio";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";

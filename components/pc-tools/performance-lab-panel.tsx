@@ -37,12 +37,13 @@ export function PerformanceLabPanel({
   const [resolution, setResolution] = useState<BenchmarkResolution>("1440p");
   const [preset, setPreset] = useState<string>("Ultra");
   const [upscaling, setUpscaling] = useState<UpscalingMode>("Native");
+  const [nowMs] = useState(() => Date.now());
 
   const cpus = useMemo(() => catalog.filter((p) => p.category === "cpu"), [catalog]);
   const gpus = useMemo(() => catalog.filter((p) => p.category === "gpu"), [catalog]);
   const rams = useMemo(() => catalog.filter((p) => p.category === "ram"), [catalog]);
 
-  const isBlender = title.includes("Blender");
+  const isBlender = title.includes("Blender") || title.includes("PugetBench");
 
   const result = useMemo(
     () =>
@@ -141,7 +142,7 @@ export function PerformanceLabPanel({
               onChange={(e) => setResolution(e.target.value as BenchmarkResolution)}
             >
               {isBlender ? (
-                <option value="Workstation">Workstation (Cycles)</option>
+                <option value="Workstation">{title.includes("PugetBench") ? "Workstation (Video)" : "Workstation (Cycles)"}</option>
               ) : (
                 <>
                   <option value="1080p">1080p (Full HD)</option>
@@ -160,7 +161,7 @@ export function PerformanceLabPanel({
               onChange={(e) => setPreset(e.target.value)}
             >
               {isBlender ? (
-                <option value="Standard">Monster + Junkshop + Classroom</option>
+                <option value="Standard">{title.includes("PugetBench") ? "PugetBench Standard" : "Monster + Junkshop + Classroom"}</option>
               ) : (
                 <>
                   <option value="Medium">Medium</option>
@@ -201,7 +202,9 @@ export function PerformanceLabPanel({
             <div className="pc-tools-card-head">
               <div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <h3 style={{ margin: 0 }}>{result.title} · {result.resolution} ({isBlender ? "Cycles" : `${result.preset} · ${result.upscaling}`})</h3>
+                  <h3 style={{ margin: 0 }}>
+                    {result.title} · {result.resolution} ({isBlender ? (title.includes("PugetBench") ? "Video Suite" : "Cycles") : `${result.preset} · ${result.upscaling}`})
+                  </h3>
                   <span className={`pct-badge ${badgeMeta.cls}`}>{badgeMeta.label}</span>
                 </div>
                 {result.upscalingNote && (
@@ -215,6 +218,30 @@ export function PerformanceLabPanel({
               )}
             </div>
 
+            {result.sourceRecord && (() => {
+              const testedMs = Date.parse(result.sourceRecord.tested_at);
+              const ageMonths = Number.isFinite(testedMs)
+                ? Math.max(0, Math.floor((nowMs - testedMs) / (30.44 * 86_400_000)))
+                : null;
+              const isOlder = ageMonths === null || ageMonths >= 6;
+              return (
+                <div className={`perf-freshness-strip${isOlder ? " is-older" : ""}`} role="note">
+                  <span className={`pct-badge ${isOlder ? "is-warn" : "is-ok"}`}>
+                    {result.sourceRecord.sample_count} published review sample{result.sourceRecord.sample_count === 1 ? "" : "s"} · Small curated baseline
+                  </span>
+                  <span className={`pct-badge ${isOlder ? "is-warn" : "is-info"}`}>
+                    Tested {result.sourceRecord.tested_at}
+                    {ageMonths !== null ? ` (~${ageMonths} mo ago)` : ""}
+                  </span>
+                  <span className="pc-tools-market-meta">
+                    {isOlder
+                      ? "Older reference baseline — newer game patches & GPU drivers may shift FPS. Database covers 12 titles × 18 GPUs (576 entries)."
+                      : "Curated published-review dataset (12 titles × 18 GPUs · 576 entries)."}
+                  </span>
+                </div>
+              );
+            })()}
+
             <div className="pc-tools-grid-4">
               <div className="pc-tools-stat">
                 <span>Estimated Range</span>
@@ -223,8 +250,8 @@ export function PerformanceLabPanel({
               </div>
               <div className="pc-tools-stat">
                 <span>{isBlender ? "Workload Metric" : "1% Low FPS"}</span>
-                <strong>{isBlender ? "OptiX / HIP / oneAPI" : `${result.low1pctFps ?? "—"} FPS`}</strong>
-                <small>{isBlender ? "Higher score = faster render" : "Smoothness floor"}</small>
+                <strong>{isBlender ? (title.includes("PugetBench") ? "Timeline + Encode" : "OptiX / HIP / oneAPI") : `${result.low1pctFps ?? "—"} FPS`}</strong>
+                <small>{isBlender ? "Higher score = faster creator workflow" : "Smoothness floor"}</small>
               </div>
               <div className="pc-tools-stat">
                 <span>Expected VRAM</span>

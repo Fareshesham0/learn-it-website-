@@ -1,5 +1,20 @@
 export type LearningMode = "Explorer" | "Learner" | "Technical";
 
+export type ActivityXpEventType =
+  | "shortcut_mastered"
+  | "daily_shortcut_completed"
+  | "virtual_assembly_completed"
+  | "hardware_id_completed"
+  | "cable_sim_completed"
+  | "laptop_teardown_completed"
+  | "diagnostic_completed";
+
+export type XpEventType =
+  | "lesson_completed"
+  | "final_mission_completed"
+  | "path_completed"
+  | ActivityXpEventType;
+
 export type OfficialSource = {
   title: string;
   publisher: string;
@@ -293,7 +308,7 @@ export type Database = {
         Row: {
           id: string;
           user_id: string;
-          event_type: "lesson_completed" | "final_mission_completed" | "path_completed";
+          event_type: XpEventType;
           source_id: string | null;
           xp_amount: number;
           event_key: string;
@@ -302,14 +317,14 @@ export type Database = {
         Insert: {
           id?: string;
           user_id: string;
-          event_type: "lesson_completed" | "final_mission_completed" | "path_completed";
+          event_type: XpEventType;
           source_id?: string | null;
           xp_amount: number;
           event_key: string;
           created_at?: string;
         };
         Update: {
-          event_type?: "lesson_completed" | "final_mission_completed" | "path_completed";
+          event_type?: XpEventType;
           source_id?: string | null;
           xp_amount?: number;
           event_key?: string;
@@ -978,7 +993,20 @@ export type Database = {
       };
     };
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      award_activity_xp: {
+        Args: {
+          p_event_type: ActivityXpEventType;
+          p_event_key: string;
+          p_badge_slug?: string;
+        };
+        Returns: {
+          awarded: boolean;
+          xp_amount: number;
+          badge_awarded: string | null;
+        }[];
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };

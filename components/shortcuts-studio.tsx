@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Apple,
   ArrowRightLeft,
+  Award,
+  Calendar,
   CheckCircle2,
   ExternalLink,
   Flame,
@@ -11,11 +13,14 @@ import {
   Monitor,
   RotateCcw,
   Search,
+  Shuffle,
   Sparkles,
   Terminal,
   Trophy,
 } from "lucide-react";
+import { awardActivityXpAction } from "@/app/actions/gamification";
 import { recordShortcutAttemptAction } from "@/app/actions/shortcuts";
+import { VisualKeyboard } from "@/components/visual-keyboard";
 import type { DifficultyLabel, ShortcutOs } from "@/lib/supabase/database.types";
 
 export type ShortcutRow = {
@@ -48,6 +53,19 @@ const OS_META: Record<ShortcutOs, { label: string; badge: string; icon: typeof M
 
 const STORAGE_OS_KEY = "learn-it-preferred-os";
 const STORAGE_PROGRESS_KEY = "learn-it-shortcut-progress";
+const STORAGE_DAILY_KEY = "learn-it-daily-shortcut-done";
+
+function getUtcDateKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function getDailySeed(dateStr: string): number {
+  let hash = 0;
+  for (let i = 0; i < dateStr.length; i += 1) {
+    hash = (hash * 31 + dateStr.charCodeAt(i)) >>> 0;
+  }
+  return hash;
+}
 
 function normalizeKey(e: KeyboardEvent): string | null {
   if (e.key === "Control") return "Control";
@@ -74,13 +92,18 @@ export function ShortcutsStudio({
   initialProgress: ShortcutProgressMap;
   authenticated: boolean;
 }) {
-  const [tab, setTab] = useState<"library" | "trainer">("library");
+  const [tab, setTab] = useState<"library" | "trainer" | "daily">("library");
   const [os, setOs] = useState<ShortcutOs>("windows");
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All");
   const [difficulty, setDifficulty] = useState<"All" | DifficultyLabel>("All");
   const [compareGroup, setCompareGroup] = useState<string | null>(null);
+  const [previewShortcutId, setPreviewShortcutId] = useState<string | null>(null);
   const [progress, setProgress] = useState<ShortcutProgressMap>(initialProgress);
+  const [xpToast, setXpToast] = useState<string | null>(null);
+  const [dailyDoneDate, setDailyDoneDate] = useState<string | null>(null);
+
+  const todayKey = getUtcDateKey();
 
   useEffect(() => {
     queueMicrotask(() => {
@@ -89,6 +112,8 @@ export function ShortcutsStudio({
         if (savedOs === "windows" || savedOs === "macos" || savedOs === "linux") {
           setOs(savedOs);
         }
+        const savedDaily = window.localStorage.getItem(STORAGE_DAILY_KEY);
+        if (savedDaily) setDailyDoneDate(savedDaily);
         if (!authenticated) {
           const raw = window.localStorage.getItem(STORAGE_PROGRESS_KEY);
           if (raw) setProgress(JSON.parse(raw));
@@ -102,6 +127,7 @@ export function ShortcutsStudio({
   const handleSelectOs = (nextOs: ShortcutOs) => {
     setOs(nextOs);
     setCategory("All");
+    setPreviewShortcutId(null);
     try {
       window.localStorage.setItem(STORAGE_OS_KEY, nextOs);
     } catch {
@@ -130,6 +156,24 @@ export function ShortcutsStudio({
     });
   }, [osShortcuts, category, difficulty, search]);
 
+  const previewShortcut = useMemo(
+    () =>
+      (previewShortcutId ? osShortcuts.find((s) => s.id === previewShortcutId) : undefined) ??
+      filtered[0] ??
+      osShortcuts[0],
+    [osShortcuts, filtered, previewShortcutId],
+  );
+
+  const dailyDeck = useMemo(() => {
+    const copy = [...osShortcuts];
+    const seed = getDailySeed(`${todayKey}:${os}`);
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = (seed + i * 2654435761) % (i + 1);
+      [copy[i], copy[j]] = [copy[j], copy[i]];
+    }
+    return copy.slice(0, Math.min(5, copy.length));
+  }, [osShortcuts, todayKey, os]);
+
   const equivalentsByGroup = useMemo(() => {
     const map = new Map<string, ShortcutRow[]>();
     for (const s of shortcuts) {
@@ -148,15 +192,18 @@ export function ShortcutsStudio({
 
   const saveAttempt = useCallback(
     async (shortcutId: string, correct: boolean) => {
+      let becameMastered = false;
       setProgress((prev) => {
         const cur = prev[shortcutId] ?? { correct_count: 0, attempts: 0, mastered: false };
         const nextCorrect = cur.correct_count + (correct ? 1 : 0);
+        const nowMastered = nextCorrect >= 2;
+        if (nowMastered && !cur.mastered) becameMastered = true;
         const nextState = {
           ...prev,
           [shortcutId]: {
             correct_count: nextCorrect,
             attempts: cur.attempts + 1,
-            mastered: nextCorrect >= 2,
+            mastered: nowMastered,
           },
         };
         if (!authenticated) {
@@ -169,11 +216,37 @@ export function ShortcutsStudio({
         return nextState;
       });
       if (authenticated) {
-        await recordShortcutAttemptAction({ shortcutId, correct });
+        const res = await recordShortcutAttemptAction({ shortcutId, correct });
+        if (res.xpAwarded && res.xpAwarded > 0) {
+          setXpToast(
+            `Shortcut mastered! +${res.xpAwarded} XP${res.badgeAwarded ? ` · Badge unlocked: ${res.badgeAwarded}` : ""}`,
+          );
+        }
+      } else if (becameMastered) {
+        setXpToast("Shortcut mastered! Sign in to earn +10 XP per mastered shortcut.");
       }
     },
     [authenticated],
   );
+
+  const handleDailyComplete = useCallback(async () => {
+    setDailyDoneDate(todayKey);
+    try {
+      window.localStorage.setItem(STORAGE_DAILY_KEY, todayKey);
+    } catch {
+      // Ignore.
+    }
+    if (authenticated) {
+      const res = await awardActivityXpAction({
+        eventType: "daily_shortcut_completed",
+        eventKey: `daily-shortcut:${todayKey}`,
+        badgeSlug: "shortcut-sprinter",
+      });
+      setXpToast(res.message);
+    } else {
+      setXpToast("Daily Challenge complete! Sign in to claim +25 XP and the Shortcut Sprinter badge.");
+    }
+  }, [authenticated, todayKey]);
 
   const activeOsMeta = OS_META[os];
   const activeSourceUrl = osShortcuts[0]?.source_url ?? "https://support.microsoft.com/";
@@ -199,9 +272,25 @@ export function ShortcutsStudio({
           className={`studio-tab${tab === "trainer" ? " is-active" : ""}`}
           onClick={() => setTab("trainer")}
         >
-          <Keyboard size={16} aria-hidden="true" /> Shortcut Trainer
+          <Keyboard size={16} aria-hidden="true" /> Practice Trainer
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "daily"}
+          className={`studio-tab${tab === "daily" ? " is-active" : ""}`}
+          onClick={() => setTab("daily")}
+        >
+          <Calendar size={16} aria-hidden="true" /> Daily Challenge
+          {dailyDoneDate === todayKey ? " ✓" : " (+25 XP)"}
         </button>
       </div>
+
+      {xpToast && (
+        <div className="lab-xp-banner" role="status" style={{ marginBottom: 14 }}>
+          <Award size={17} aria-hidden="true" /> <strong>{xpToast}</strong>
+        </div>
+      )}
 
       <div className="os-switcher-grid" role="group" aria-label="Operating system">
         {(["windows", "macos", "linux"] as ShortcutOs[]).map((key) => {
@@ -229,9 +318,17 @@ export function ShortcutsStudio({
         })}
       </div>
 
-      {tab === "library" ? (
+      {tab === "library" && (
         <section className="shortcuts-library">
-          <div className="shortcuts-filter-row">
+          {previewShortcut && (
+            <VisualKeyboard
+              os={os}
+              targetKeys={previewShortcut.keys}
+              caption={`Previewing ${activeOsMeta.label}: ${previewShortcut.action} (${previewShortcut.keys.join(" + ")}) — click or hover any card below`}
+            />
+          )}
+
+          <div className="shortcuts-filter-row" style={{ marginTop: 16 }}>
             <label className="search-input">
               <Search size={18} aria-hidden="true" />
               <span className="sr-only">Search shortcuts</span>
@@ -269,7 +366,7 @@ export function ShortcutsStudio({
           </div>
 
           <div className="shortcuts-count-row">
-            <span>Showing <strong>{filtered.length}</strong> of {osShortcuts.length} {activeOsMeta.label} shortcuts · <strong>{masteredCount}</strong> mastered</span>
+            <span>Showing <strong>{filtered.length}</strong> of {osShortcuts.length} {activeOsMeta.label} shortcuts · <strong>{masteredCount}</strong> mastered (+10 XP each)</span>
             <a href={activeSourceUrl} target="_blank" rel="noopener noreferrer" className="source-inline-link">
               {activeSourceTitle} <ExternalLink size={13} aria-hidden="true" />
             </a>
@@ -314,9 +411,15 @@ export function ShortcutsStudio({
           <div className="shortcuts-grid">
             {filtered.map((s) => {
               const mastered = progress[s.id]?.mastered;
+              const isSelected = previewShortcut?.id === s.id;
               const hasCompare = s.equivalent_group && (equivalentsByGroup.get(s.equivalent_group)?.length ?? 0) > 1;
               return (
-                <article className="shortcut-card" key={s.id}>
+                <article
+                  className={`shortcut-card${isSelected ? " is-previewed" : ""}`}
+                  key={s.id}
+                  onMouseEnter={() => setPreviewShortcutId(s.id)}
+                  onClick={() => setPreviewShortcutId(s.id)}
+                >
                   <div className="shortcut-card-top">
                     <span className="status-badge status-neutral">{s.category}</span>
                     <span className={`status-badge status-${s.difficulty === "Beginner" ? "success" : s.difficulty === "Advanced" ? "warning" : "info"}`}>
@@ -337,13 +440,16 @@ export function ShortcutsStudio({
                     {mastered ? (
                       <span className="mastered-pill"><CheckCircle2 size={13} aria-hidden="true" /> Mastered</span>
                     ) : (
-                      <span className="unmastered-label">{s.browser_reserved ? "Practice via tap keys" : "Live key capture"}</span>
+                      <span className="unmastered-label">{s.browser_reserved ? "Tap keys to practice" : "Live key capture"}</span>
                     )}
                     {hasCompare && (
                       <button
                         type="button"
                         className="compare-link-btn"
-                        onClick={() => setCompareGroup(s.equivalent_group)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCompareGroup(s.equivalent_group);
+                        }}
                       >
                         <ArrowRightLeft size={13} aria-hidden="true" /> Compare OS
                       </button>
@@ -357,11 +463,30 @@ export function ShortcutsStudio({
             <p className="inline-note">No shortcuts matched &ldquo;{search}&rdquo;. Try another keyword or reset filters.</p>
           )}
         </section>
-      ) : (
+      )}
+
+      {tab === "trainer" && (
         <ShortcutTrainer
+          key={`trainer-${os}`}
+          os={os}
           osLabel={activeOsMeta.label}
           pool={osShortcuts}
+          modeLabel="Practice Trainer"
           onAttempt={saveAttempt}
+        />
+      )}
+
+      {tab === "daily" && (
+        <ShortcutTrainer
+          key={`daily-${os}-${todayKey}`}
+          os={os}
+          osLabel={activeOsMeta.label}
+          pool={dailyDeck}
+          fixedDeck
+          modeLabel={`Daily Shortcut Challenge · ${todayKey}`}
+          dailyCompleted={dailyDoneDate === todayKey}
+          onAttempt={saveAttempt}
+          onCompleteRound={handleDailyComplete}
         />
       )}
     </div>
@@ -369,15 +494,26 @@ export function ShortcutsStudio({
 }
 
 function ShortcutTrainer({
+  os,
   osLabel,
   pool,
+  fixedDeck = false,
+  modeLabel,
+  dailyCompleted = false,
   onAttempt,
+  onCompleteRound,
 }: {
+  os: ShortcutOs;
   osLabel: string;
   pool: ShortcutRow[];
+  fixedDeck?: boolean;
+  modeLabel: string;
+  dailyCompleted?: boolean;
   onAttempt: (shortcutId: string, correct: boolean) => Promise<void>;
+  onCompleteRound?: () => Promise<void>;
 }) {
-  const [roundSize, setRoundSize] = useState(8);
+  const [roundSize, setRoundSize] = useState(fixedDeck ? pool.length : 8);
+  const [randomized, setRandomized] = useState(true);
   const [sessionId, setSessionId] = useState(0);
   const [index, setIndex] = useState(0);
   const [score, setScore] = useState(0);
@@ -390,13 +526,14 @@ function ShortcutTrainer({
 
   const deck = useMemo(() => {
     const copy = [...pool];
-    // Deterministic-ish rotation based on sessionId so re-renders never reshuffle mid-round.
-    for (let i = copy.length - 1; i > 0; i -= 1) {
-      const j = (i * 7 + sessionId * 13 + 3) % (i + 1);
-      [copy[i], copy[j]] = [copy[j], copy[i]];
+    if (!fixedDeck && randomized) {
+      for (let i = copy.length - 1; i > 0; i -= 1) {
+        const j = (i * 7 + sessionId * 13 + 3) % (i + 1);
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
     }
-    return copy.slice(0, Math.min(roundSize, copy.length));
-  }, [pool, roundSize, sessionId]);
+    return copy.slice(0, Math.min(fixedDeck ? copy.length : roundSize, copy.length));
+  }, [pool, roundSize, sessionId, fixedDeck, randomized]);
 
   const current = deck[index];
   const finished = index >= deck.length;
@@ -417,14 +554,18 @@ function ShortcutTrainer({
         setStreak(0);
       }
       void onAttempt(current.id, ok);
+      const isLast = index + 1 >= deck.length;
       setTimeout(() => {
         setFeedback(null);
         setShowHint(false);
         setPressedLabels([]);
         setIndex((i) => i + 1);
-      }, 950);
+        if (isLast && onCompleteRound) {
+          void onCompleteRound();
+        }
+      }, 900);
     },
-    [current, onAttempt],
+    [current, onAttempt, index, deck.length, onCompleteRound],
   );
 
   useEffect(() => {
@@ -436,7 +577,7 @@ function ShortcutTrainer({
       const pressedSet = new Set<string>();
       const labels: string[] = [];
       if (e.ctrlKey) { pressedSet.add("Control"); labels.push("Ctrl"); }
-      if (e.metaKey) { pressedSet.add("Meta"); labels.push(osLabel === "macOS" ? "Cmd" : "Win/Super"); }
+      if (e.metaKey) { pressedSet.add("Meta"); labels.push(osLabel === "macOS" ? "Cmd" : osLabel === "Windows" ? "Win" : "Super"); }
       if (e.altKey) { pressedSet.add("Alt"); labels.push(osLabel === "macOS" ? "Option" : "Alt"); }
       if (e.shiftKey) { pressedSet.add("Shift"); labels.push("Shift"); }
 
@@ -494,43 +635,63 @@ function ShortcutTrainer({
   };
 
   return (
-    <section className="trainer-card" aria-label="Interactive Shortcut Trainer">
+    <section className="trainer-card" aria-label={modeLabel}>
       <div className="trainer-top">
         <div>
-          <p className="eyebrow">{osLabel} Trainer</p>
-          <h2>Practice until it feels automatic</h2>
+          <p className="eyebrow">{osLabel} · {modeLabel}</p>
+          <h2>{fixedDeck ? "Complete today's 5 shortcuts (+25 XP)" : "Practice until it feels automatic"}</h2>
         </div>
         <div className="trainer-stats">
           <span><Trophy size={15} aria-hidden="true" /> {score}/{deck.length}</span>
           <span><Flame size={15} aria-hidden="true" /> Streak {streak}</span>
-          <select
-            className="filter-select"
-            aria-label="Round length"
-            value={roundSize}
-            onChange={(e) => {
-              setRoundSize(Number(e.target.value));
-              setIndex(0);
-              setScore(0);
-              setAttemptsCount(0);
-            }}
-          >
-            <option value={5}>5 cards</option>
-            <option value={8}>8 cards</option>
-            <option value={12}>12 cards</option>
-          </select>
+          {!fixedDeck && (
+            <>
+              <button
+                type="button"
+                className={`filter-chip${randomized ? " is-active" : ""}`}
+                onClick={() => {
+                  setRandomized((r) => !r);
+                  restart();
+                }}
+              >
+                <Shuffle size={13} aria-hidden="true" /> {randomized ? "Randomized" : "Ordered"}
+              </button>
+              <select
+                className="filter-select"
+                aria-label="Round length"
+                value={roundSize}
+                onChange={(e) => {
+                  setRoundSize(Number(e.target.value));
+                  setIndex(0);
+                  setScore(0);
+                  setAttemptsCount(0);
+                }}
+              >
+                <option value={5}>5 cards</option>
+                <option value={8}>8 cards</option>
+                <option value={12}>12 cards</option>
+              </select>
+            </>
+          )}
         </div>
       </div>
+
+      {fixedDeck && dailyCompleted && !finished && (
+        <div className="pct-finding-card is-compatible" style={{ marginBottom: 12 }}>
+          <strong><CheckCircle2 size={15} style={{ display: "inline", marginRight: 5 }} aria-hidden="true" />You already completed today&apos;s Daily Challenge — replay anytime for practice!</strong>
+        </div>
+      )}
 
       {finished ? (
         <div className="trainer-finish">
           <Sparkles size={28} aria-hidden="true" />
-          <h3>Round Complete!</h3>
+          <h3>{fixedDeck ? "Daily Challenge Complete!" : "Round Complete!"}</h3>
           <p>
             You scored <strong>{score} / {deck.length}</strong> (
             {attemptsCount > 0 ? Math.round((score / attemptsCount) * 100) : 0}% accuracy · best streak {bestStreak}).
           </p>
           <button type="button" className="button button-primary" onClick={restart}>
-            <RotateCcw size={16} aria-hidden="true" /> Start another round
+            <RotateCcw size={16} aria-hidden="true" /> {fixedDeck ? "Replay Today's Set" : "Start another round"}
           </button>
         </div>
       ) : (
@@ -540,6 +701,13 @@ function ShortcutTrainer({
           </div>
           <h3 className="trainer-prompt">{current.action}</h3>
           <p className="trainer-desc">{current.description}</p>
+
+          <VisualKeyboard
+            os={os}
+            targetKeys={showHint ? current.keys : []}
+            pressedKeys={pressedLabels}
+            caption={showHint ? `Hint highlighted: ${current.keys.join(" + ")}` : "Keys light up emerald live as you press or tap them"}
+          />
 
           <div className="trainer-keys-preview" aria-live="polite">
             {pressedLabels.length > 0 ? (
@@ -552,7 +720,7 @@ function ShortcutTrainer({
             ) : (
               <span className="trainer-placeholder">
                 {current.browser_reserved
-                  ? "This shortcut is reserved by browsers — tap the matching keys below!"
+                  ? "Browser-reserved shortcut — tap the matching keys below!"
                   : "Press the shortcut on your keyboard — or tap keys below"}
               </span>
             )}
@@ -584,7 +752,7 @@ function ShortcutTrainer({
 
           <div className="trainer-actions">
             <button type="button" className="button button-secondary" onClick={() => setShowHint(true)}>
-              Show hint
+              Show hint on keyboard
             </button>
             <button type="button" className="button button-secondary" onClick={() => setPressedLabels([])}>
               Clear keys

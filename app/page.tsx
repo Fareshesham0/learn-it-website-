@@ -15,12 +15,13 @@ import {
 } from "lucide-react";
 import "@/app/pc-tools.css";
 import { ContinueLearningSection } from "@/components/continue-learning-section";
+import { HomeInteractiveShowcase } from "@/components/home-interactive-showcase";
 import { FeatureCard, SectionHeader } from "@/components/site-ui";
 
 const actions = [
   { icon: BookOpen, title: "Learn (54 Lessons)", description: "6 official paths across Explorer, Learner & Technical modes.", href: "/learn", tone: "mint" as const },
-  { icon: Compass, title: "Explore in 3D / 2D", description: "Rotate desktop & laptop internals with games & deep specs.", href: "/explore", tone: "blue" as const },
-  { icon: Wrench, title: "Fix With AI", description: "30 repair guides, safe decision trees & live diagnosis.", href: "/fix", tone: "peach" as const },
+  { icon: Compass, title: "Explore in 3D / 2D", description: "Virtual PC Assembly, Cable Sim, Laptop Teardown & 3D internals.", href: "/explore", tone: "blue" as const },
+  { icon: Wrench, title: "Fix With AI", description: "30 repair guides, safe decision trees & diagnostic reports.", href: "/fix", tone: "peach" as const },
 ];
 
 const pcToolCards = [
@@ -28,13 +29,13 @@ const pcToolCards = [
   { icon: Tag, title: "Price Finder", description: "Compare honest regional prices across 8 markets & retailers.", href: "/build?tool=prices" },
   { icon: Wrench, title: "Upgrade Assistant", description: "Check what you can reuse before upgrading your current PC.", href: "/build?tool=upgrade" },
   { icon: Zap, title: "Power Calculator", description: "PSU wattage, ATX 3.x connectors & monthly electricity cost.", href: "/build?tool=power" },
-  { icon: Gauge, title: "Performance Lab", description: "Sourced benchmark FPS ranges, VRAM check & monitor match.", href: "/build?tool=performance" },
+  { icon: Gauge, title: "Performance Lab", description: "576 sourced benchmarks across 12 titles & 18 GPUs.", href: "/build?tool=performance" },
   { icon: Activity, title: "Bottleneck Explainer", description: "Workload-aware CPU/GPU balance without fake universal %.", href: "/build?tool=bottleneck" },
 ];
 
 const popularTopics = [
   { label: "What is a computer?", href: "/learn/computer-basics/what-is-a-computer" },
-  { label: "Inside a desktop PC", href: "/explore" },
+  { label: "Virtual PC Assembly", href: "/explore?mode=assembly" },
   { label: "Passkeys & MFA", href: "/learn/cybersecurity/passwords-passkeys-and-mfa" },
   { label: "Wi-Fi bands & routers", href: "/learn/internet-and-networking/wifi-standards-and-bands" },
   { label: "Windows / Mac / Linux shortcuts", href: "/shortcuts" },
@@ -50,9 +51,10 @@ export default function HomePage() {
           <div className="hero-copy">
             <p className="eyebrow">A friendlier way to learn tech</p>
             <h1>Learn computers.<br /><span>Explore hardware.</span><br />Fix problems.</h1>
-            <p>Learn It helps everyone understand desktops and laptops — with 54 official-source lessons, interactive 3D hardware, a full PC Tools suite, OS shortcuts, and AI troubleshooting.</p>
+            <p>Learn It helps everyone understand desktops and laptops — with 54 official-source lessons, interactive 3D hardware, virtual PC assembly, a full PC Tools suite, OS shortcuts, and AI troubleshooting.</p>
             <div className="hero-actions">
               <Link className="button-primary" href="/learn">Start learning <ArrowRight size={17} aria-hidden="true" /></Link>
+              <Link className="button-secondary" href="/explore?mode=assembly">Try Virtual PC Build</Link>
               <Link className="button-secondary" href="/build">Open PC Tools</Link>
             </div>
           </div>
@@ -74,6 +76,8 @@ export default function HomePage() {
           {actions.map((action) => <FeatureCard key={action.title} {...action} />)}
         </div>
       </section>
+
+      <HomeInteractiveShowcase />
 
       <section className="content-section page-width">
         <SectionHeader eyebrow="Learn-It · PC Tools" title="Smarter PC Tools" action={{ label: "Open Troubleshooting", href: "/build?tool=troubleshoot" }} />

@@ -319,6 +319,18 @@ export function FixStudio({
 
   return (
     <div className="fix-studio">
+      <div className="safety-banner" role="alert" style={{ marginBottom: 18 }}>
+        <AlertTriangle size={20} aria-hidden="true" style={{ flexShrink: 0 }} />
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, flex: 1 }}>
+          <span>
+            <strong>Safety First:</strong> Stop and seek a professional for <strong>swollen batteries, liquid damage, smoke, burning smells, or PSU faults</strong>. Never open a power supply or puncture a lithium battery.
+          </span>
+          <a href="/build?tool=troubleshoot" className="button button-secondary" style={{ whiteSpace: "nowrap" }}>
+            Open Guided Tree &amp; Report
+          </a>
+        </div>
+      </div>
+
       <section className="diag-ai-panel" aria-label="AI Troubleshooting Diagnostic Assistant">
         <div className="diag-ai-head">
           <div className="diag-ai-title">

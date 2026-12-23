@@ -122,8 +122,12 @@ export function getOffersForPart(
     const ret = retailerById.get(o.retailer_id);
     if (!ret) continue;
     const priceLocal = o.price === null || o.price === undefined ? null : Number(o.price);
-    const shippingLocal =
+    const rawShipping =
       o.shipping_cost === null || o.shipping_cost === undefined ? null : Number(o.shipping_cost);
+    const shippingLocal =
+      o.price_status === "estimate" && (rawShipping === null || rawShipping === 0)
+        ? null
+        : rawShipping;
     const deliveredLocal =
       priceLocal === null ? null : priceLocal + (shippingLocal ?? 0);
     const priceUsdEquivalent =
@@ -176,8 +180,9 @@ export function getOffersForPart(
       ? "unavailable"
       : "estimate";
     const priceLocal = priceStatus === "unavailable" ? null : estPrice;
-    const shippingLocal = priceStatus === "unavailable" ? null : 0;
-    const deliveredLocal = priceLocal === null ? null : priceLocal + (shippingLocal ?? 0);
+    // Unknown shipping on MSRP estimates must remain null — NEVER falsely default to $0.
+    const shippingLocal: number | null = null;
+    const deliveredLocal = priceLocal === null ? null : priceLocal;
 
     views.push({
       id: `est-${market.country_code}-${part.slug}-${ret.slug}`,
@@ -280,7 +285,9 @@ export function calculateAuthoritativeBuildTotal(
   const rate = getFxRate(market.currency_code, fx);
 
   let subtotalLocal = 0;
-  let shippingLocal = 0;
+  let knownShippingLocal = 0;
+  let unknownShippingCount = 0;
+  let msrpReferenceTotalLocal = 0;
   let hasEstimates = false;
   let hasCachedOffers = false;
   let hasStaleOffers = false;
@@ -294,6 +301,7 @@ export function calculateAuthoritativeBuildTotal(
     const part = bySlug.get(slug);
     if (!part) continue;
 
+    const msrpRef = estimatePartLocalPrice(part, market, fx);
     const offers = getOffersForPart(part, market, retailers, dbOffers, fx);
     const overrideId = selectedOfferOverrides[meta.key];
     const chosen =
@@ -309,18 +317,25 @@ export function calculateAuthoritativeBuildTotal(
         partSlug: part.slug,
         partName: `${part.brand} ${part.model}`,
         offer: chosen,
+        msrpReferenceLocal: msrpRef,
         priceLocal: null,
-        shippingLocal: 0,
+        shippingLocal: null,
         deliveredLocal: null,
         priceStatus: "unavailable",
         isStale: Boolean(chosen?.isStale),
+        checkedAt: chosen?.checkedAt ?? null,
       });
       continue;
     }
 
-    const ship = chosen.shippingCostLocal ?? 0;
+    const ship = chosen.shippingCostLocal;
     subtotalLocal += chosen.priceLocal;
-    shippingLocal += ship;
+    msrpReferenceTotalLocal += msrpRef;
+    if (ship === null) {
+      unknownShippingCount += 1;
+    } else {
+      knownShippingLocal += ship;
+    }
     if (chosen.priceStatus === "estimate") hasEstimates = true;
     if (chosen.priceStatus === "cached_offer") hasCachedOffers = true;
     if (chosen.priceStatus === "verified_offer") hasVerifiedOffers = true;
@@ -331,17 +346,23 @@ export function calculateAuthoritativeBuildTotal(
       partSlug: part.slug,
       partName: `${part.brand} ${part.model}`,
       offer: chosen,
+      msrpReferenceLocal: msrpRef,
       priceLocal: chosen.priceLocal,
       shippingLocal: ship,
-      deliveredLocal: chosen.priceLocal + ship,
+      deliveredLocal: chosen.priceLocal + (ship ?? 0),
       priceStatus: chosen.priceStatus,
       isStale: chosen.isStale,
+      checkedAt: chosen.checkedAt ?? null,
     });
   }
 
-  const totalLocal = Math.round((subtotalLocal + shippingLocal) * 100) / 100;
+  const totalLocal = Math.round((subtotalLocal + knownShippingLocal) * 100) / 100;
   const totalUsd = Math.round((totalLocal / rate) * 100) / 100;
+  const hasUnknownShipping = unknownShippingCount > 0;
   const excludedCosts: string[] = ["Operating system (Windows/Linux)", "Monitor, keyboard & mouse"];
+  if (hasUnknownShipping) {
+    excludedCosts.unshift(`Retailer shipping (${unknownShippingCount} part${unknownShippingCount === 1 ? "" : "s"} unknown until checkout)`);
+  }
   if (market.tax_display_mode === "tax_excluded") {
     excludedCosts.unshift("Sales tax (calculated at checkout)");
   }
@@ -356,7 +377,11 @@ export function calculateAuthoritativeBuildTotal(
     taxDisplayMode: market.tax_display_mode,
     taxLabel: market.tax_label,
     subtotalLocal,
-    shippingLocal,
+    shippingLocal: knownShippingLocal,
+    knownShippingLocal,
+    unknownShippingCount,
+    hasUnknownShipping,
+    msrpReferenceTotalLocal,
     totalLocal,
     totalUsd,
     hasEstimates,

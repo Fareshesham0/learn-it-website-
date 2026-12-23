@@ -201,7 +201,7 @@ async function main() {
   results.push("Phase 5 Bottleneck Analyzer (5600+5090 shifts cpu_limited -> gpu_limited across workloads, no fake %, no forced upgrade): PASS");
 
   // ---------- Phase 6: Guided Troubleshooting Decision Trees ----------
-  assert(TROUBLESHOOTING_FLOWS.length === 7, `Expected 7 troubleshooting flows, got ${TROUBLESHOOTING_FLOWS.length}`);
+  assert(TROUBLESHOOTING_FLOWS.length >= 8, `Expected >= 8 troubleshooting flows, got ${TROUBLESHOOTING_FLOWS.length}`);
   for (const flow of TROUBLESHOOTING_FLOWS) {
     assert(flow.nodes[flow.startNodeId], `Missing start node in ${flow.slug}`);
     assert(flow.nodes["hazard-check"] && flow.nodes["escalate-hazard"]?.terminalStatus === "escalated_safety", `Missing hazard escalation in ${flow.slug}`);
@@ -250,7 +250,7 @@ async function main() {
     assert(c.retailers === 27, `retailers=${c.retailers}`);
     assert(c.exchange_rates >= 8, `exchange_rates=${c.exchange_rates}`);
     assert(c.product_offers >= 300, `product_offers=${c.product_offers}`);
-    assert(c.benchmark_results === 342, `benchmark_results=${c.benchmark_results}`);
+    assert(c.benchmark_results >= 576, `benchmark_results=${c.benchmark_results}`);
     assert(c.fake_verified === 0, `Unexpected verified_offer rows: ${c.fake_verified}`);
     assert(c.rls_count === 7, `Expected 7 RLS-enabled tables, got ${c.rls_count}`);
     results.push(`Live Supabase DB & RLS: PASS ${JSON.stringify(c)}`);
