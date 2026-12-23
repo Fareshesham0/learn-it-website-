@@ -1640,3 +1640,62 @@
     gap: 10px;
   }
 }
+
+/* --- PR #9: Detailed 3D Viewer Studio Backdrop & Controls --- */
+.three-canvas-shell {
+  position: relative;
+}
+
+.three-canvas-mount {
+  min-height: 400px;
+  background:
+    radial-gradient(circle at 52% 38%, rgba(127, 216, 190, 0.2), rgba(20, 32, 30, 0.08) 54%, transparent 78%),
+    linear-gradient(180deg, rgba(24, 38, 35, 0.06), rgba(16, 28, 25, 0.16));
+  border: 1px solid var(--color-border);
+}
+
+:root[data-theme="dark"] .three-canvas-mount {
+  background:
+    radial-gradient(circle at 52% 38%, rgba(45, 118, 99, 0.28), rgba(13, 21, 20, 0.85) 68%),
+    linear-gradient(180deg, #101918, #0c1413);
+}
+
+.three-viewer-toolbar {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 4;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.three-viewer-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-control-border);
+  background: rgba(255, 255, 255, 0.86);
+  color: #16302b;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.three-viewer-btn:hover {
+  border-color: var(--color-primary);
+}
+
+.three-viewer-btn.is-active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #ffffff;
+}
+
+:root[data-theme="dark"] .three-viewer-btn {
+  background: rgba(22, 34, 31, 0.82);
+  color: #e5f3ee;
+}
