@@ -1,4 +1,10 @@
 import type { PcBuildPartsMap, PcBuildStatus, PcPartCategory, PcPartSpecs } from "@/lib/supabase/database.types";
+import type {
+  CompatibilityStatus4,
+  CustomPartSpec,
+  StructuredCompatFinding,
+  StructuredCompatReport,
+} from "@/lib/pc-tools-types";
 
 export type PcPartRecord = {
   id: string;
@@ -1004,3 +1010,398 @@ export function generateQuickBuild(
     report: evaluatePcBuild(parts, catalog),
   };
 }
+
+// ---------- Phase 2 Extension: 4-State Structured Compatibility Engine ----------
+
+export function evaluateStructuredCompatibility(
+  selectedSlugs: PcBuildPartsMap,
+  catalog: PcPartRecord[],
+  customParts: Partial<Record<PcPartCategory, CustomPartSpec>> = {},
+): StructuredCompatReport {
+  const bySlug = new Map(catalog.map((p) => [p.slug, p]));
+  const baseReport = evaluatePcBuild(selectedSlugs, catalog);
+  const findings: StructuredCompatFinding[] = [];
+
+  // Resolve merged spec view (catalog part or custom/unlisted user-supplied part)
+  const resolved: Partial<
+    Record<PcPartCategory, { label: string; specs: PcPartRecord["specs"]; isCustom: boolean; officialUrl?: string }>
+  > = {};
+  for (const meta of ALL_PART_CATEGORIES) {
+    const cat = meta.key;
+    const custom = customParts[cat];
+    if (custom) {
+      resolved[cat] = { label: custom.label, specs: custom.specs, isCustom: true };
+      continue;
+    }
+    const slug = selectedSlugs[cat];
+    if (slug && bySlug.has(slug)) {
+      const p = bySlug.get(slug)!;
+      resolved[cat] = {
+        label: `${p.brand} ${p.model}`,
+        specs: p.specs,
+        isCustom: false,
+        officialUrl: p.official_url,
+      };
+    }
+  }
+
+  // Convert existing base issues into structured 4-state findings
+  for (const issue of baseReport.issues) {
+    const status: CompatibilityStatus4 = issue.severity === "error" ? "incompatible" : "conditional";
+    findings.push({
+      rule_id: issue.id,
+      status,
+      severity: issue.severity === "error" ? "error" : "warning",
+      title: issue.title,
+      beginnerExplanation: issue.detail,
+      technicalExplanation:
+        issue.id === "socket-mismatch"
+          ? "CPU pin/pad layout and socket mechanical keying (e.g., AM5 LGA1718 vs LGA1700 vs LGA1851) are strictly non-interchangeable."
+          : issue.id === "ram-ddr-mismatch"
+            ? "DDR4 and DDR5 have different notch positions, operating voltages (1.2V vs 1.1V with on-DIMM PMIC), and electrical signaling."
+            : issue.id === "psu-wattage-low"
+              ? "Sustained load plus millisecond GPU transient spikes can trigger Over-Power Protection (OPP) shutdowns on undersized units."
+              : issue.id === "psu-atx3-warning"
+                ? "ATX 3.0/3.1 specifies native 12V-2x6 cables with sense pins and 2× total power excursion tolerance."
+                : "Verified against manufacturer mechanical/electrical specifications in the Learn-It hardware catalog.",
+      evidenceSource: "Learn-It Official Spec Catalog",
+      affectedCategories: issue.affectedCategories,
+      fix: issue.fix,
+    });
+  }
+
+  const cpu = resolved.cpu;
+  const mobo = resolved.motherboard;
+  const gpu = resolved.gpu;
+  const ram = resolved.ram;
+  const cooler = resolved.cooler;
+  const psu = resolved.psu;
+  const pcCase = resolved.case;
+  const storage = resolved.storage;
+
+  // Custom-part hard compatibility checks when user entered an unlisted part
+  if (cpu?.isCustom || mobo?.isCustom) {
+    if (cpu && mobo) {
+      if (cpu.specs.socket && mobo.specs.socket && cpu.specs.socket !== mobo.specs.socket) {
+        findings.push({
+          rule_id: "custom-socket-mismatch",
+          status: "incompatible",
+          severity: "error",
+          title: "CPU & motherboard socket mismatch",
+          beginnerExplanation: `${cpu.label} (${cpu.specs.socket}) cannot physically fit ${mobo.label} (${mobo.specs.socket}).`,
+          technicalExplanation: "Socket platform mismatch requires replacing either the CPU or the motherboard.",
+          evidenceSource: "User-entered specs",
+          affectedCategories: ["cpu", "motherboard"],
+        });
+      } else if (!cpu.specs.socket || !mobo.specs.socket) {
+        findings.push({
+          rule_id: "custom-missing-socket",
+          status: "needs_verification",
+          severity: "verify",
+          title: "Verify CPU & motherboard socket",
+          beginnerExplanation: "One or both parts are missing socket info. Confirm they share the exact same socket (e.g., AM5, AM4, LGA1700, LGA1851) before buying.",
+          technicalExplanation: "Socket compatibility cannot be confirmed without manufacturer specifications.",
+          evidenceSource: "Missing specification",
+          affectedCategories: ["cpu", "motherboard"],
+        });
+      }
+    }
+  }
+
+  if (ram?.isCustom || mobo?.isCustom) {
+    if (ram && mobo) {
+      if (ram.specs.ramType && mobo.specs.ramType && ram.specs.ramType !== mobo.specs.ramType) {
+        findings.push({
+          rule_id: "custom-ram-ddr-mismatch",
+          status: "incompatible",
+          severity: "error",
+          title: "RAM generation incompatible (DDR4 vs DDR5)",
+          beginnerExplanation: `${ram.label} is ${ram.specs.ramType}, but ${mobo.label} requires ${mobo.specs.ramType}.`,
+          technicalExplanation: "DDR4 and DDR5 DIMMs are electrically and mechanically incompatible.",
+          evidenceSource: "User-entered specs",
+          affectedCategories: ["ram", "motherboard"],
+        });
+      } else if (!ram.specs.ramType || !mobo.specs.ramType) {
+        findings.push({
+          rule_id: "custom-missing-ram-type",
+          status: "needs_verification",
+          severity: "verify",
+          title: "Verify DDR generation (DDR4 vs DDR5)",
+          beginnerExplanation: "Confirm whether your motherboard uses DDR4 or DDR5 before purchasing new RAM.",
+          technicalExplanation: "Missing ramType prevented deterministic DIMM compatibility validation.",
+          evidenceSource: "Missing specification",
+          affectedCategories: ["ram", "motherboard"],
+        });
+      }
+    }
+  }
+
+  // Missing physical clearance / PSU connector checks -> NEVER silently compatible!
+  if (gpu && pcCase && (!pcCase.specs.maxGpuLengthMm || !gpu.specs.lengthMm)) {
+    findings.push({
+      rule_id: "custom-missing-gpu-clearance",
+      status: "needs_verification",
+      severity: "verify",
+      title: "Measure case GPU clearance manually",
+      beginnerExplanation: `GPU length or ${pcCase.label}'s max GPU clearance is unknown. Measure from the rear PCIe bracket to the front fans/radiator before ordering.`,
+      technicalExplanation: "Physical length clearance (plus ~15–20 mm for front-mounted fans or radiators) could not be verified from incomplete specs.",
+      evidenceSource: "Missing dimension data",
+      affectedCategories: ["gpu", "case"],
+    });
+  }
+  if (cooler && pcCase && cooler.specs.coolerType === "Air" && (!pcCase.specs.maxCoolerHeightMm || !cooler.specs.heightMm)) {
+    findings.push({
+      rule_id: "custom-missing-cooler-height",
+      status: "needs_verification",
+      severity: "verify",
+      title: "Verify air cooler height vs side panel",
+      beginnerExplanation: `Check ${cooler.label}'s height against ${pcCase.label}'s max CPU cooler height limit so the side panel closes cleanly.`,
+      technicalExplanation: "Missing heightMm or maxCoolerHeightMm.",
+      evidenceSource: "Missing dimension data",
+      affectedCategories: ["cooler", "case"],
+    });
+  }
+  if (psu && (!psu.specs.wattage || (gpu?.specs.powerConnector === "12V-2x6" && psu.specs.atx3 === undefined))) {
+    findings.push({
+      rule_id: "custom-missing-psu-connectors",
+      status: "needs_verification",
+      severity: "verify",
+      title: "Verify PSU wattage & GPU power cables",
+      beginnerExplanation: `Confirm ${psu.label}'s continuous wattage label and exact PCIe power connectors (e.g., 2× 8-pin or native 12V-2x6) before installing ${gpu ? gpu.label : "a new GPU"}.`,
+      technicalExplanation: "Unverified PSU wattage or ATX 3.x / 12V-2x6 connector availability.",
+      evidenceSource: "Missing PSU spec",
+      affectedCategories: gpu ? ["psu", "gpu"] : ["psu"],
+    });
+  }
+  if (storage && mobo && storage.isCustom && !storage.specs.storageFormFactor) {
+    findings.push({
+      rule_id: "custom-missing-storage-interface",
+      status: "needs_verification",
+      severity: "verify",
+      title: "Verify SSD interface (M.2 NVMe vs SATA)",
+      beginnerExplanation: "Confirm whether the drive uses M.2 2280 NVMe or a 2.5\" SATA cable and check if a free motherboard slot is available.",
+      technicalExplanation: "Missing storageFormFactor/interface prevented slot verification.",
+      evidenceSource: "Missing storage spec",
+      affectedCategories: ["storage", "motherboard"],
+    });
+  }
+
+  // CPU ↔ RAM supported memory type cross-check
+  if (cpu && ram && cpu.specs.memorySupport?.length && ram.specs.ramType) {
+    if (!cpu.specs.memorySupport.includes(ram.specs.ramType)) {
+      findings.push({
+        rule_id: "cpu-ram-memory-support",
+        status: "incompatible",
+        severity: "error",
+        title: "CPU memory controller does not support this RAM type",
+        beginnerExplanation: `${cpu.label} supports ${cpu.specs.memorySupport.join(" / ")}, not ${ram.specs.ramType}.`,
+        technicalExplanation: "Integrated memory controller (IMC) limits supported DDR generation independently of socket checks.",
+        evidenceSource: cpu.officialUrl ?? "CPU Manufacturer Specs",
+        affectedCategories: ["cpu", "ram"],
+      });
+    }
+  }
+
+  // Conditional BIOS update rules
+  const cpuSlug = selectedSlugs.cpu ?? "";
+  const moboChipset = (mobo?.specs.chipset ?? "").toUpperCase();
+
+  if (
+    (/ryzen-.*-9\d{3}/i.test(cpuSlug) || /9\d{3}X/i.test(cpu?.label ?? "")) &&
+    /B650/i.test(moboChipset)
+  ) {
+    findings.push({
+      rule_id: "cpu-mobo-bios-ryzen9000-b650",
+      status: "conditional",
+      severity: "warning",
+      title: "May need a BIOS update (Ryzen 9000 on B650)",
+      beginnerExplanation: `${cpu?.label} works great on ${mobo?.label}, though older B650 factory stock may require a quick BIOS update before first boot.`,
+      technicalExplanation: "AMD Zen 5 (Ryzen 9000 series) requires AGESA 1.1.7.0 / 1.2.0.0+ firmware on 600-series AM5 boards. Look for USB BIOS Flashback support.",
+      evidenceSource: "AMD AM5 Platform Support Notes",
+      affectedCategories: ["cpu", "motherboard"],
+    });
+  }
+
+  if (
+    (/5700x3d/i.test(cpuSlug) || /5700X3D/i.test(cpu?.label ?? "")) &&
+    /B550/i.test(moboChipset)
+  ) {
+    findings.push({
+      rule_id: "cpu-mobo-bios-5700x3d-b550",
+      status: "conditional",
+      severity: "warning",
+      title: "Verify BIOS version for Ryzen 7 5700X3D",
+      beginnerExplanation: `${mobo?.label} supports the Ryzen 7 5700X3D, but update to the latest BIOS while your old CPU is still installed.`,
+      technicalExplanation: "AMD 5000X3D processors require AGESA 1.2.0.B or newer on AM4 500-series motherboards for full boost & V-Cache support.",
+      evidenceSource: "AMD AM4 Motherboard QVL",
+      affectedCategories: ["cpu", "motherboard"],
+    });
+  }
+
+  if (
+    (/14\d{3}/i.test(cpuSlug) || /14\d{3}/i.test(cpu?.label ?? "")) &&
+    /(B760|Z790|B660|Z690)/i.test(moboChipset)
+  ) {
+    findings.push({
+      rule_id: "cpu-mobo-bios-intel14-600-700",
+      status: "conditional",
+      severity: "warning",
+      title: "Update BIOS for Intel 14th Gen stability",
+      beginnerExplanation: `Update ${mobo?.label} to the latest BIOS right after building so your Intel 14th Gen CPU runs with safe voltage limits.`,
+      technicalExplanation: "Intel recommends microcode 0x12B+ firmware on 600/700-series LGA1700 motherboards to address elevated Vmin shift risk.",
+      evidenceSource: "Intel 13th/14th Gen Stability Advisory",
+      affectedCategories: ["cpu", "motherboard"],
+    });
+  }
+
+  // Conditional RAM EXPO/XMP & 4-DIMM DDR5 advisories
+  if (ram?.specs.ramType === "DDR5" && (ram.specs.speedMt ?? 0) >= 5600) {
+    findings.push({
+      rule_id: "ram-expo-xmp-advisory",
+      status: "conditional",
+      severity: "info",
+      title: "Enable EXPO / XMP in BIOS for full RAM speed",
+      beginnerExplanation: `${ram.label} defaults to safe lower speeds (e.g., 4800 MT/s) on first boot. Turn on EXPO (AMD) or XMP (Intel) in BIOS to reach ${ram.specs.speedMt} MT/s.`,
+      technicalExplanation: "JEDEC baseline boot profile applies until overclocking profile is enabled; verify stability after enabling.",
+      evidenceSource: "JEDEC / AMD EXPO / Intel XMP Specs",
+      affectedCategories: ["ram", "motherboard"],
+    });
+  } else if (ram?.specs.ramType === "DDR4" && (ram.specs.speedMt ?? 0) >= 3600) {
+    findings.push({
+      rule_id: "ram-expo-xmp-advisory",
+      status: "conditional",
+      severity: "info",
+      title: "Enable XMP / DOCP in BIOS for rated speed",
+      beginnerExplanation: `After first boot, enable XMP/DOCP in BIOS so your kit runs at ${ram.specs.speedMt} MT/s instead of DDR4-2133/2400 defaults.`,
+      technicalExplanation: "DDR4 kits above 3200 MT/s rely on motherboard XMP/DOCP profiles.",
+      evidenceSource: "Memory Vendor XMP Profile",
+      affectedCategories: ["ram", "motherboard"],
+    });
+  }
+
+  if (ram?.specs.ramType === "DDR5" && (ram.specs.modules ?? 0) >= 4) {
+    findings.push({
+      rule_id: "ram-4dimm-ddr5-advisory",
+      status: "conditional",
+      severity: "warning",
+      title: "4-stick DDR5 kits may run slower than rated",
+      beginnerExplanation: "Populating all 4 RAM slots on DDR5 works, but often needs slightly lower clock speeds (e.g., 4800–5200 MT/s) for stability.",
+      technicalExplanation: "Dual-DIMMs-per-channel (2DPC) increases signal loading on consumer AM5/LGA1851 memory controllers.",
+      evidenceSource: "AMD & Intel Memory Controller Guidelines",
+      affectedCategories: ["ram", "cpu", "motherboard"],
+    });
+  }
+
+  // Mini-ITX thick GPU spine/clearance advisory
+  if (pcCase?.specs.formFactor === "Mini-ITX" && (gpu?.specs.slotWidth ?? 0) >= 3) {
+    findings.push({
+      rule_id: "gpu-itx-slot-width",
+      status: "conditional",
+      severity: "warning",
+      title: "Check 3-slot GPU thickness in Mini-ITX case",
+      beginnerExplanation: `${gpu?.label} is ${gpu?.specs.slotWidth} slots thick. In compact cases like ${pcCase.label}, confirm the movable spine leaves room for the CPU cooler too.`,
+      technicalExplanation: "Sandwich-style Mini-ITX layouts trade GPU thickness against CPU cooler height clearance.",
+      evidenceSource: pcCase.officialUrl ?? "Case Manufacturer Manual",
+      affectedCategories: ["gpu", "case", "cooler"],
+    });
+  }
+
+  // Ensure positive compatible confirmation when a pair passes without issues
+  if (cpu && mobo && !findings.some((f) => f.affectedCategories.includes("cpu") && f.affectedCategories.includes("motherboard") && f.status !== "compatible")) {
+    findings.push({
+      rule_id: "cpu-mobo-socket-ok",
+      status: "compatible",
+      severity: "info",
+      title: `CPU & motherboard socket match (${cpu.specs.socket})`,
+      beginnerExplanation: `${cpu.label} fits cleanly into ${mobo.label}.`,
+      technicalExplanation: `Matched socket ${cpu.specs.socket} verified.`,
+      evidenceSource: "Learn-It Official Spec Catalog",
+      affectedCategories: ["cpu", "motherboard"],
+    });
+  }
+
+  if (ram && mobo && !findings.some((f) => f.rule_id.includes("ram") && (f.status === "incompatible" || f.status === "needs_verification"))) {
+    findings.push({
+      rule_id: "ram-mobo-ok",
+      status: "compatible",
+      severity: "info",
+      title: `${ram.specs.ramType} RAM fits motherboard slots`,
+      beginnerExplanation: `${ram.label} uses ${ram.specs.ramType} and fits within ${mobo.label}'s ${mobo.specs.ramSlots ?? 4} DIMM slots.`,
+      technicalExplanation: `Generation (${ram.specs.ramType}), module count, and max capacity verified.`,
+      evidenceSource: "Learn-It Official Spec Catalog",
+      affectedCategories: ["ram", "motherboard"],
+    });
+  }
+
+  if (gpu && pcCase && !findings.some((f) => (f.rule_id === "gpu-case-length" || f.rule_id === "custom-missing-gpu-clearance"))) {
+    findings.push({
+      rule_id: "gpu-case-fit-ok",
+      status: "compatible",
+      severity: "info",
+      title: "GPU length fits case clearance",
+      beginnerExplanation: `${gpu.label} (${gpu.specs.lengthMm} mm) clears ${pcCase.label}'s ${pcCase.specs.maxGpuLengthMm} mm maximum.`,
+      technicalExplanation: `Headroom: ${(pcCase.specs.maxGpuLengthMm ?? 0) - (gpu.specs.lengthMm ?? 0)} mm spare clearance.`,
+      evidenceSource: "Learn-It Official Spec Catalog",
+      affectedCategories: ["gpu", "case"],
+    });
+  }
+
+  if (storage && mobo && !findings.some((f) => f.rule_id === "no-m2-slot" || f.rule_id === "custom-missing-storage-interface")) {
+    findings.push({
+      rule_id: "storage-mobo-ok",
+      status: "compatible",
+      severity: "info",
+      title: "SSD interface supported by motherboard",
+      beginnerExplanation: `${storage.label} connects cleanly to ${mobo.label}.`,
+      technicalExplanation: `${storage.specs.storageFormFactor ?? "Storage"} slot availability confirmed.`,
+      evidenceSource: "Learn-It Official Spec Catalog",
+      affectedCategories: ["storage", "motherboard"],
+    });
+  }
+
+  // Group findings into the 4 statuses
+  const byStatus: StructuredCompatReport["byStatus"] = {
+    compatible: [],
+    conditional: [],
+    incompatible: [],
+    needs_verification: [],
+  };
+  for (const f of findings) {
+    byStatus[f.status].push(f);
+  }
+
+  // Per-slot worst status
+  const rank: Record<CompatibilityStatus4 | "empty", number> = {
+    empty: 0,
+    compatible: 1,
+    conditional: 2,
+    needs_verification: 3,
+    incompatible: 4,
+  };
+  const slotStatus4: StructuredCompatReport["slotStatus4"] = {
+    cpu: resolved.cpu ? "compatible" : "empty",
+    motherboard: resolved.motherboard ? "compatible" : "empty",
+    gpu: resolved.gpu ? "compatible" : "empty",
+    ram: resolved.ram ? "compatible" : "empty",
+    storage: resolved.storage ? "compatible" : "empty",
+    psu: resolved.psu ? "compatible" : "empty",
+    cooler: resolved.cooler ? "compatible" : "empty",
+    case: resolved.case ? "compatible" : "empty",
+  };
+  for (const f of findings) {
+    for (const c of f.affectedCategories) {
+      if (slotStatus4[c] === "empty") continue;
+      if (rank[f.status] > rank[slotStatus4[c]]) {
+        slotStatus4[c] = f.status;
+      }
+    }
+  }
+
+  let overallStatus: CompatibilityStatus4 = "compatible";
+  if (byStatus.incompatible.length > 0) overallStatus = "incompatible";
+  else if (byStatus.needs_verification.length > 0) overallStatus = "needs_verification";
+  else if (byStatus.conditional.length > 0) overallStatus = "conditional";
+
+  return { overallStatus, findings, byStatus, slotStatus4 };
+}
+

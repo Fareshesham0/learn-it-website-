@@ -554,6 +554,9 @@ export type Database = {
           brand: string;
           model: string;
           price_usd: number;
+          msrp_usd: number | null;
+          sku: string | null;
+          specs_verified_at: string;
           specs: Json;
           official_url: string;
           summary: string;
@@ -567,6 +570,9 @@ export type Database = {
           brand: string;
           model: string;
           price_usd: number;
+          msrp_usd?: number | null;
+          sku?: string | null;
+          specs_verified_at?: string;
           specs?: Json;
           official_url: string;
           summary: string;
@@ -579,6 +585,9 @@ export type Database = {
           brand?: string;
           model?: string;
           price_usd?: number;
+          msrp_usd?: number | null;
+          sku?: string | null;
+          specs_verified_at?: string;
           specs?: Json;
           official_url?: string;
           summary?: string;
@@ -596,6 +605,10 @@ export type Database = {
           compatibility_status: PcBuildStatus;
           estimated_wattage: number;
           total_price_usd: number;
+          market_code: string;
+          currency_code: string;
+          target_budget: number | null;
+          selected_offers: Json;
           created_at: string;
           updated_at: string;
         };
@@ -608,6 +621,10 @@ export type Database = {
           compatibility_status?: PcBuildStatus;
           estimated_wattage?: number;
           total_price_usd?: number;
+          market_code?: string;
+          currency_code?: string;
+          target_budget?: number | null;
+          selected_offers?: Json;
           created_at?: string;
           updated_at?: string;
         };
@@ -618,6 +635,10 @@ export type Database = {
           compatibility_status?: PcBuildStatus;
           estimated_wattage?: number;
           total_price_usd?: number;
+          market_code?: string;
+          currency_code?: string;
+          target_budget?: number | null;
+          selected_offers?: Json;
           updated_at?: string;
         };
         Relationships: [];
@@ -677,6 +698,281 @@ export type Database = {
           diagnostic_tags?: string[];
           sources?: Json;
           sort_order?: number;
+        };
+        Relationships: [];
+      };
+      markets: {
+        Row: {
+          country_code: string;
+          name: string;
+          currency_code: string;
+          currency_symbol: string;
+          tax_display_mode: "tax_excluded" | "tax_included";
+          tax_label: string;
+          regional_price_factor: number;
+          default_kwh_rate: number;
+          enabled: boolean;
+          sort_order: number;
+        };
+        Insert: {
+          country_code: string;
+          name: string;
+          currency_code: string;
+          currency_symbol: string;
+          tax_display_mode: "tax_excluded" | "tax_included";
+          tax_label: string;
+          regional_price_factor?: number;
+          default_kwh_rate: number;
+          enabled?: boolean;
+          sort_order?: number;
+        };
+        Update: {
+          name?: string;
+          currency_code?: string;
+          currency_symbol?: string;
+          tax_display_mode?: "tax_excluded" | "tax_included";
+          tax_label?: string;
+          regional_price_factor?: number;
+          default_kwh_rate?: number;
+          enabled?: boolean;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+      retailers: {
+        Row: {
+          id: string;
+          slug: string;
+          name: string;
+          market_code: string;
+          base_url: string;
+          search_url_template: string;
+          integration_type: "reference_directory" | "partner_feed" | "api";
+          shipping_note: string;
+          enabled: boolean;
+          sort_order: number;
+        };
+        Insert: {
+          id?: string;
+          slug: string;
+          name: string;
+          market_code: string;
+          base_url: string;
+          search_url_template: string;
+          integration_type: "reference_directory" | "partner_feed" | "api";
+          shipping_note: string;
+          enabled?: boolean;
+          sort_order?: number;
+        };
+        Update: {
+          slug?: string;
+          name?: string;
+          market_code?: string;
+          base_url?: string;
+          search_url_template?: string;
+          integration_type?: "reference_directory" | "partner_feed" | "api";
+          shipping_note?: string;
+          enabled?: boolean;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
+      exchange_rates: {
+        Row: {
+          base_currency: string;
+          quote_currency: string;
+          rate: number;
+          source: string;
+          observed_at: string;
+        };
+        Insert: {
+          base_currency: string;
+          quote_currency: string;
+          rate: number;
+          source: string;
+          observed_at?: string;
+        };
+        Update: {
+          rate?: number;
+          source?: string;
+          observed_at?: string;
+        };
+        Relationships: [];
+      };
+      product_offers: {
+        Row: {
+          id: string;
+          part_id: string;
+          retailer_id: string;
+          market_code: string;
+          variant_label: string;
+          is_exact_match: boolean;
+          condition: "new" | "used" | "refurbished";
+          price: number | null;
+          currency_code: string;
+          shipping_cost: number | null;
+          stock_status: "in_stock" | "limited" | "out_of_stock" | "unknown";
+          price_status: "verified_offer" | "cached_offer" | "estimate" | "unavailable";
+          source_url: string;
+          source_note: string;
+          checked_at: string;
+        };
+        Insert: {
+          id?: string;
+          part_id: string;
+          retailer_id: string;
+          market_code: string;
+          variant_label: string;
+          is_exact_match?: boolean;
+          condition?: "new" | "used" | "refurbished";
+          price?: number | null;
+          currency_code: string;
+          shipping_cost?: number | null;
+          stock_status?: "in_stock" | "limited" | "out_of_stock" | "unknown";
+          price_status: "verified_offer" | "cached_offer" | "estimate" | "unavailable";
+          source_url: string;
+          source_note: string;
+          checked_at?: string;
+        };
+        Update: {
+          variant_label?: string;
+          is_exact_match?: boolean;
+          condition?: "new" | "used" | "refurbished";
+          price?: number | null;
+          currency_code?: string;
+          shipping_cost?: number | null;
+          stock_status?: "in_stock" | "limited" | "out_of_stock" | "unknown";
+          price_status?: "verified_offer" | "cached_offer" | "estimate" | "unavailable";
+          source_url?: string;
+          source_note?: string;
+          checked_at?: string;
+        };
+        Relationships: [];
+      };
+      benchmark_results: {
+        Row: {
+          id: string;
+          slug: string;
+          title: string;
+          workload_type: "game" | "creator" | "productivity";
+          app_version: string;
+          gpu_slug: string;
+          test_cpu: string;
+          test_ram: string;
+          resolution: "1080p" | "1440p" | "4K" | "Workstation";
+          preset: string;
+          upscaling: string;
+          avg_fps: number | null;
+          low_1pct_fps: number | null;
+          metric_unit: string;
+          vram_usage_gb: number | null;
+          driver_version: string;
+          source_publisher: string;
+          source_url: string;
+          tested_at: string;
+          sample_count: number;
+          notes: string | null;
+        };
+        Insert: {
+          id?: string;
+          slug: string;
+          title: string;
+          workload_type: "game" | "creator" | "productivity";
+          app_version: string;
+          gpu_slug: string;
+          test_cpu: string;
+          test_ram: string;
+          resolution: "1080p" | "1440p" | "4K" | "Workstation";
+          preset: string;
+          upscaling?: string;
+          avg_fps?: number | null;
+          low_1pct_fps?: number | null;
+          metric_unit?: string;
+          vram_usage_gb?: number | null;
+          driver_version: string;
+          source_publisher: string;
+          source_url: string;
+          tested_at: string;
+          sample_count?: number;
+          notes?: string | null;
+        };
+        Update: {
+          title?: string;
+          app_version?: string;
+          test_cpu?: string;
+          test_ram?: string;
+          avg_fps?: number | null;
+          low_1pct_fps?: number | null;
+          vram_usage_gb?: number | null;
+          driver_version?: string;
+          source_publisher?: string;
+          source_url?: string;
+          tested_at?: string;
+          sample_count?: number;
+          notes?: string | null;
+        };
+        Relationships: [];
+      };
+      existing_pc_profiles: {
+        Row: {
+          id: string;
+          user_id: string;
+          name: string;
+          parts: Json;
+          notes: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          name: string;
+          parts?: Json;
+          notes?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          name?: string;
+          parts?: Json;
+          notes?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      troubleshooting_sessions: {
+        Row: {
+          id: string;
+          user_id: string;
+          flow_slug: string;
+          category: string;
+          device_notes: string | null;
+          status: "in_progress" | "resolved" | "escalated_safety" | "technician_handoff";
+          answers: Json;
+          summary: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          flow_slug: string;
+          category: string;
+          device_notes?: string | null;
+          status?: "in_progress" | "resolved" | "escalated_safety" | "technician_handoff";
+          answers?: Json;
+          summary?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          flow_slug?: string;
+          category?: string;
+          device_notes?: string | null;
+          status?: "in_progress" | "resolved" | "escalated_safety" | "technician_handoff";
+          answers?: Json;
+          summary?: string | null;
+          updated_at?: string;
         };
         Relationships: [];
       };

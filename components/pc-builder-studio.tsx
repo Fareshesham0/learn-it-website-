@@ -2,33 +2,71 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
+  Activity,
   AlertTriangle,
   Box,
   Boxes,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Gauge,
+  Globe2,
   Hammer,
   Layers,
+  LayoutGrid,
   Save,
   Sparkles,
+  Stethoscope,
+  Tag,
   Trash2,
   Wand2,
+  Wrench,
   XCircle,
   Zap,
 } from "lucide-react";
 import { deletePcBuildAction, savePcBuildAction, type SavedPcBuildRow } from "@/app/actions/builds";
-import dynamic from "next/dynamic";
-
+import { BottleneckAnalyzerPanel } from "@/components/pc-tools/bottleneck-analyzer-panel";
+import { ExplainPopover } from "@/components/pc-tools/explain-popover";
+import { ExplodedCaseDiagram } from "@/components/pc-tools/exploded-case-diagram";
+import { GuidedTroubleshooterPanel } from "@/components/pc-tools/guided-troubleshooter-panel";
+import { PerformanceLabPanel } from "@/components/pc-tools/performance-lab-panel";
+import { PowerCalculatorPanel } from "@/components/pc-tools/power-calculator-panel";
+import { PriceFinderPanel } from "@/components/pc-tools/price-finder-panel";
+import { UpgradeAssistantPanel } from "@/components/pc-tools/upgrade-assistant-panel";
+import { CURATED_BENCHMARKS } from "@/lib/data/benchmarks";
+import {
+  DEFAULT_MARKETS,
+  DEFAULT_RETAILERS,
+  FALLBACK_EXCHANGE_RATES,
+  FALLBACK_FX_OBSERVED_AT,
+  FALLBACK_FX_SOURCE,
+} from "@/lib/data/markets";
 import {
   ALL_PART_CATEGORIES,
   evaluatePcBuild,
-  generateQuickBuild,
   getPartTier,
   type PcPartRecord,
   type QuickBuildGoal,
 } from "@/lib/pc-compatibility";
+import {
+  calculateAuthoritativeBuildTotal,
+  formatMoney,
+  generateRegionalQuickBuild,
+  getFxRate,
+  roundLocalPrice,
+} from "@/lib/pc-pricing";
+import type {
+  BenchmarkRecord,
+  ExchangeRateInfo,
+  ExistingPcProfileData,
+  MarketConfig,
+  PcToolsTab,
+  ProductOfferRecord,
+  RetailerConfig,
+  TroubleshootingSessionRecord,
+} from "@/lib/pc-tools-types";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 
 // three.js is large — load the 3D canvas only in the browser, after the page is interactive.
@@ -61,7 +99,7 @@ const BROKEN_DEMO_PARTS: PcBuildPartsMap = {
   case: "fractal-design-terra-itx",
 };
 
-const BUDGET_PRESETS = [650, 1000, 1500, 2200, 3500];
+const USD_BUDGET_PRESETS = [650, 1000, 1500, 2200, 3500];
 
 const GOAL_OPTIONS: { value: QuickBuildGoal; label: string }[] = [
   { value: "gaming", label: "Gaming" },
@@ -69,6 +107,29 @@ const GOAL_OPTIONS: { value: QuickBuildGoal; label: string }[] = [
   { value: "creator", label: "Creator" },
   { value: "compact", label: "Mini-ITX" },
 ];
+
+const ISSUE_EXPLAINERS: Record<string, { beginner: string; technical: string }> = {
+  "socket-mismatch": {
+    beginner: "CPU pins/pads only fit one specific motherboard socket family. Choose a matching board or CPU.",
+    technical: "AM5 (LGA1718), AM4 (PGA1331), LGA1700, and LGA1851 have incompatible mechanical keying and electrical pinouts.",
+  },
+  "ram-ddr-mismatch": {
+    beginner: "DDR4 and DDR5 sticks have notches in different spots and cannot go into each other's slots.",
+    technical: "DDR5 moves power management onto the DIMM (PMIC at 1.1V) and uses a dual 32-bit sub-channel architecture.",
+  },
+  "psu-wattage-low": {
+    beginner: "An undersized PSU can shut off suddenly during heavy games and runs louder and hotter.",
+    technical: "Total peak DC draw plus transient GPU spikes should stay below PSU continuous rated capacity.",
+  },
+  "psu-atx3-warning": {
+    beginner: "Newer high-power GPUs use a compact 12V-2x6 cable. An ATX 3.0/3.1 PSU avoids bulky adapters.",
+    technical: "ATX 3.x specifies native 12V-2x6 sense pins and up to 2× total power excursion tolerance.",
+  },
+  "no-video-output": {
+    beginner: "CPUs without built-in graphics ('F' or 'KF' chips) cannot drive a monitor without a dedicated GPU.",
+    technical: "No integrated GPU block exists on die, so motherboard HDMI/DisplayPort outputs remain inactive.",
+  },
+};
 
 function formatSpecsLine(part: PcPartRecord): string {
   const s = part.specs;
@@ -88,28 +149,99 @@ export function PcBuilderStudio({
   initialBuilds,
   authenticated,
   loadBuildId,
+  initialTab = "builder",
+  initialMarketCode,
+  markets = DEFAULT_MARKETS,
+  retailers = DEFAULT_RETAILERS,
+  dbOffers = [],
+  benchmarks = CURATED_BENCHMARKS,
+  initialFx,
+  initialExistingProfiles = [],
+  initialSessions = [],
 }: {
   catalog: PcPartRecord[];
   initialBuilds: SavedPcBuildRow[];
   authenticated: boolean;
   loadBuildId?: string;
+  initialTab?: PcToolsTab;
+  initialMarketCode?: string;
+  markets?: MarketConfig[];
+  retailers?: RetailerConfig[];
+  dbOffers?: ProductOfferRecord[];
+  benchmarks?: BenchmarkRecord[];
+  initialFx?: ExchangeRateInfo;
+  initialExistingProfiles?: ExistingPcProfileData[];
+  initialSessions?: TroubleshootingSessionRecord[];
 }) {
-  const [tab, setTab] = useState<"builder" | "my-builds">("builder");
-  const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
+  const [tab, setTab] = useState<PcToolsTab>(initialTab);
+  const [viewMode, setViewMode] = useState<"3d" | "2d" | "exploded">("3d");
   const [showGlass, setShowGlass] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<PcPartCategory>("cpu");
   const [compatibleOnly, setCompatibleOnly] = useState(false);
   const [brandFilter, setBrandFilter] = useState("All");
   const [partsMap, setPartsMap] = useState<PcBuildPartsMap>(DEFAULT_PARTS);
+  const [marketCode, setMarketCode] = useState<string>(
+    initialMarketCode && markets.some((m) => m.country_code === initialMarketCode)
+      ? initialMarketCode
+      : "US",
+  );
+  const [fx, setFx] = useState<ExchangeRateInfo>(
+    initialFx ?? {
+      base: "USD",
+      rates: { ...FALLBACK_EXCHANGE_RATES },
+      source: FALLBACK_FX_SOURCE,
+      observedAt: FALLBACK_FX_OBSERVED_AT,
+      live: false,
+    },
+  );
+  const [selectedOffers, setSelectedOffers] = useState<Partial<Record<PcPartCategory, string>>>({});
   const [budgetInput, setBudgetInput] = useState("1500");
   const [quickGoal, setQuickGoal] = useState<QuickBuildGoal>("gaming");
-  const [quickResultNote, setQuickResultNote] = useState<string | null>(null);
+  const [quickResultMeta, setQuickResultMeta] = useState<{
+    note: string;
+    withinBudget: boolean;
+    targetBudgetLocal: number;
+    actualTotalLocal: number;
+    overBudgetByLocal: number;
+  } | null>(null);
   const [savedBuilds, setSavedBuilds] = useState<SavedPcBuildRow[]>(initialBuilds);
   const [buildName, setBuildName] = useState("Sweet-Spot 1440p Gaming");
   const [buildNotes, setBuildNotes] = useState("");
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [editingBuildId, setEditingBuildId] = useState<string | undefined>(undefined);
+
+  const market = useMemo(
+    () => markets.find((m) => m.country_code === marketCode) ?? markets[0],
+    [markets, marketCode],
+  );
+
+  // Sync tab changes to URL query string for clean shareable links
+  const switchTab = (next: PcToolsTab) => {
+    setTab(next);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      if (next === "builder") url.searchParams.delete("tool");
+      else url.searchParams.set("tool", next);
+      window.history.replaceState({}, "", url.toString());
+    }
+  };
+
+  // Refresh official ECB exchange rates in the background
+  useEffect(() => {
+    let active = true;
+    fetch("/api/pc-tools/exchange-rates")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: ExchangeRateInfo | null) => {
+        if (active && data && data.rates) setFx(data);
+      })
+      .catch(() => {
+        // Keep cached DB/snapshot rates silently.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!authenticated) {
@@ -149,6 +281,17 @@ export function PcBuilderStudio({
 
   const bySlug = useMemo(() => new Map(catalog.map((p) => [p.slug, p])), [catalog]);
   const report = useMemo(() => evaluatePcBuild(partsMap, catalog), [partsMap, catalog]);
+  const buildSummary = useMemo(
+    () => calculateAuthoritativeBuildTotal(partsMap, catalog, market, retailers, dbOffers, fx, selectedOffers),
+    [partsMap, catalog, market, retailers, dbOffers, fx, selectedOffers],
+  );
+
+  const localPresets = useMemo(() => {
+    const rate = getFxRate(market.currency_code, fx);
+    return USD_BUDGET_PRESETS.map((usd) =>
+      market.currency_code === "USD" ? usd : roundLocalPrice(usd * rate, market.currency_code),
+    );
+  }, [market.currency_code, fx]);
 
   const categoryParts = useMemo(
     () => catalog.filter((p) => p.category === selectedCategory),
@@ -172,6 +315,20 @@ export function PcBuilderStudio({
       return true;
     });
   }, [categoryParts, brandFilter, compatibleOnly, partsMap, selectedCategory, catalog]);
+
+  const handleMarketChange = (nextCode: string) => {
+    const prevRate = getFxRate(market.currency_code, fx);
+    const nextMarket = markets.find((m) => m.country_code === nextCode) ?? markets[0];
+    const nextRate = getFxRate(nextMarket.currency_code, fx);
+    const curBudget = Number(budgetInput);
+    if (Number.isFinite(curBudget) && curBudget > 0 && prevRate > 0) {
+      const converted = roundLocalPrice((curBudget / prevRate) * nextRate, nextMarket.currency_code);
+      setBudgetInput(String(converted));
+    }
+    setMarketCode(nextCode);
+    setSelectedOffers({});
+    setQuickResultMeta(null);
+  };
 
   const applyFix = (category: PcPartCategory, replacementSlug: string) => {
     setPartsMap((prev) => ({ ...prev, [category]: replacementSlug }));
@@ -197,26 +354,28 @@ export function PcBuilderStudio({
     setSaving(true);
     setSaveMessage(null);
 
+    const parsedBudget = Number(budgetInput);
+
     if (authenticated) {
       const res = await savePcBuildAction({
         id: editingBuildId,
         name: cleanName,
         notes: buildNotes,
         parts: partsMap,
+        marketCode: market.country_code,
+        currencyCode: market.currency_code,
+        targetBudget: Number.isFinite(parsedBudget) ? parsedBudget : null,
+        selectedOffers,
       });
       setSaving(false);
       setSaveMessage({ ok: res.ok, text: res.message });
       if (res.ok && res.build) {
-        setSavedBuilds((prev) => {
-          const filtered = prev.filter((b) => b.id !== res.build!.id);
-          return [res.build!, ...filtered];
-        });
+        setSavedBuilds((prev) => [res.build!, ...prev.filter((b) => b.id !== res.build!.id)]);
         setEditingBuildId(res.build.id);
       }
       return;
     }
 
-    // Guest localStorage persistence
     const now = new Date().toISOString();
     const localBuild: SavedPcBuildRow = {
       id: editingBuildId ?? `local-${Date.now()}`,
@@ -271,7 +430,7 @@ export function PcBuilderStudio({
     setBuildNotes(b.notes ?? "");
     setEditingBuildId(asCopy ? undefined : b.id);
     setSaveMessage(null);
-    setTab("builder");
+    switchTab("builder");
   };
 
   const activeCategoryMeta = ALL_PART_CATEGORIES.find((c) => c.key === selectedCategory)!;
@@ -281,66 +440,135 @@ export function PcBuilderStudio({
 
   const handleQuickBuild = () => {
     const parsed = Number(budgetInput);
-    const result = generateQuickBuild(parsed, quickGoal, catalog);
+    const result = generateRegionalQuickBuild(parsed, quickGoal, catalog, market, retailers, dbOffers, fx);
     setPartsMap(result.parts);
     setBuildName(result.name);
     setBuildNotes(result.summary);
-    setBudgetInput(String(result.targetBudgetUsd));
+    setBudgetInput(String(result.targetBudgetLocal));
     setEditingBuildId(undefined);
     setSaveMessage(null);
+    setSelectedOffers({});
     const cpu = result.parts.cpu ? bySlug.get(result.parts.cpu) : undefined;
     const gpu = result.parts.gpu ? bySlug.get(result.parts.gpu) : undefined;
     const combo = [
       cpu ? `${cpu.brand} ${cpu.model}` : null,
       gpu ? `${gpu.brand} ${gpu.model}` : "Integrated Graphics",
-    ]
-      .filter(Boolean)
-      .join(" + ");
-    setQuickResultNote(`${result.tierLabel}: ${combo} — ${result.summary}`);
+    ].filter(Boolean).join(" + ");
+    setQuickResultMeta({
+      note: `${result.tierLabel}: ${combo} — ${result.summary}`,
+      withinBudget: result.withinBudget,
+      targetBudgetLocal: result.targetBudgetLocal,
+      actualTotalLocal: result.actualTotalLocal,
+      overBudgetByLocal: result.overBudgetByLocal,
+    });
   };
+
+  const toolsNav: { id: PcToolsTab; label: string; icon: typeof Hammer }[] = [
+    { id: "builder", label: "PC Builder", icon: Hammer },
+    { id: "prices", label: "Price Finder", icon: Tag },
+    { id: "upgrade", label: "Upgrade Assistant", icon: Wrench },
+    { id: "power", label: "Power Calc", icon: Zap },
+    { id: "performance", label: "Performance Lab", icon: Gauge },
+    { id: "bottleneck", label: "Bottleneck", icon: Activity },
+    { id: "troubleshoot", label: "Troubleshooting", icon: Stethoscope },
+    { id: "my-builds", label: `My Builds (${savedBuilds.length})`, icon: Boxes },
+  ];
 
   return (
     <div className="pc-builder-studio">
-      <div className="builder-top-row">
-        <div className="studio-mode-bar" role="tablist" aria-label="PC Builder view">
-          <button type="button" role="tab" aria-selected={tab === "builder"} className={`studio-tab${tab === "builder" ? " is-active" : ""}`} onClick={() => setTab("builder")}>
-            <Hammer size={16} aria-hidden="true" /> PC Builder
-          </button>
-          <button type="button" role="tab" aria-selected={tab === "my-builds"} className={`studio-tab${tab === "my-builds" ? " is-active" : ""}`} onClick={() => setTab("my-builds")}>
-            <Boxes size={16} aria-hidden="true" /> My Builds ({savedBuilds.length})
-          </button>
-        </div>
-
-        {tab === "builder" && (
-          <div className="preset-bar">
+      <nav className="pc-tools-nav" role="tablist" aria-label="Learn-It PC Tools">
+        {toolsNav.map((item) => {
+          const Icon = item.icon;
+          return (
             <button
+              key={item.id}
               type="button"
-              className="filter-chip is-demo-chip"
-              onClick={() => {
-                setPartsMap(BROKEN_DEMO_PARTS);
-                setBuildName("Broken Build Demo (Try Auto-Fix!)");
-                setEditingBuildId(undefined);
-                setSaveMessage(null);
-                setQuickResultNote(null);
-              }}
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`pc-tools-tab${tab === item.id ? " is-active" : ""}`}
+              onClick={() => switchTab(item.id)}
             >
-              Try Broken Build (Demo Auto-Fix)
+              <Icon size={15} aria-hidden="true" /> {item.label}
             </button>
-          </div>
-        )}
+          );
+        })}
+      </nav>
+
+      <div className="pc-tools-market-bar">
+        <div className="pc-tools-market-left">
+          <Globe2 size={16} aria-hidden="true" style={{ color: "var(--color-primary)" }} />
+          <label htmlFor="global-market-select" style={{ fontWeight: 600, fontSize: "0.86rem" }}>Market:</label>
+          <select
+            id="global-market-select"
+            className="filter-select"
+            value={market.country_code}
+            onChange={(e) => handleMarketChange(e.target.value)}
+            aria-label="Global country and currency market"
+          >
+            {markets.map((m) => (
+              <option key={m.country_code} value={m.country_code}>
+                {m.name} ({m.currency_code})
+              </option>
+            ))}
+          </select>
+          {buildSummary.unavailableCategories.length > 0 ? (
+            <span className="pct-badge is-err">Unavailable part(s)</span>
+          ) : buildSummary.hasStaleOffers ? (
+            <span className="pct-badge is-warn">Includes Stale</span>
+          ) : (
+            <span className="pct-badge is-warn">Est. MSRP Reference</span>
+          )}
+          <span className="pc-tools-market-meta">
+            Total Est: <strong>{formatMoney(buildSummary.totalLocal, market.currency_code, market.currency_symbol)}</strong> ({market.tax_display_mode === "tax_included" ? "incl. tax est." : "excl. tax"})
+          </span>
+        </div>
+        <div className="pc-tools-market-meta">
+          FX: {fx.source} · {fx.observedAt.slice(0, 10)}
+        </div>
       </div>
 
-      {tab === "builder" ? (
+      {tab === "builder" && (
         <>
+          <div className="builder-top-row" style={{ marginBottom: 12 }}>
+            <div className="pc-tools-handoff-row">
+              <button type="button" className="pc-tools-handoff-btn" onClick={() => switchTab("prices")}>
+                <Tag size={13} aria-hidden="true" /> Compare Prices
+              </button>
+              <button type="button" className="pc-tools-handoff-btn" onClick={() => switchTab("power")}>
+                <Zap size={13} aria-hidden="true" /> Power Calc
+              </button>
+              <button type="button" className="pc-tools-handoff-btn" onClick={() => switchTab("performance")}>
+                <Gauge size={13} aria-hidden="true" /> Estimate FPS
+              </button>
+              <button type="button" className="pc-tools-handoff-btn" onClick={() => switchTab("bottleneck")}>
+                <Activity size={13} aria-hidden="true" /> Check Bottleneck
+              </button>
+            </div>
+            <div className="preset-bar">
+              <button
+                type="button"
+                className="filter-chip is-demo-chip"
+                onClick={() => {
+                  setPartsMap(BROKEN_DEMO_PARTS);
+                  setBuildName("Broken Build Demo (Try Auto-Fix!)");
+                  setEditingBuildId(undefined);
+                  setSaveMessage(null);
+                  setQuickResultMeta(null);
+                }}
+              >
+                Try Broken Build (Demo Auto-Fix)
+              </button>
+            </div>
+          </div>
+
           <section className="quick-build-panel" aria-label="Quick Build by Budget">
             <div className="quick-build-head">
               <div className="quick-build-title">
                 <Sparkles size={20} aria-hidden="true" />
                 <div>
-                  <h2>Quick Build by Budget</h2>
+                  <h2>Quick Build by Budget ({market.name})</h2>
                   <p>
-                    Enter your target budget &amp; goal to auto-pick a compatible build from real branded parts.
-                    Prices vary by store &amp; region — check local retailers for live pricing.
+                    Enter your budget in <strong>{market.currency_code}</strong> to auto-pick a compatible build checked against regional estimated totals. We never mark an over-budget build as within budget.
                   </p>
                 </div>
               </div>
@@ -353,30 +581,30 @@ export function PcBuilderStudio({
               }}
             >
               <div className="quick-build-field">
-                <label htmlFor="quick-budget-input" className="quick-build-label">Target Budget (USD)</label>
+                <label htmlFor="quick-budget-input" className="quick-build-label">Target Budget ({market.currency_code})</label>
                 <div className="quick-budget-row">
                   <div className="quick-budget-input-wrap">
-                    <span aria-hidden="true">$</span>
+                    <span aria-hidden="true">{market.currency_symbol.trim()}</span>
                     <input
                       id="quick-budget-input"
                       type="number"
-                      min={450}
-                      max={6000}
-                      step={50}
+                      min={100}
+                      max={2000000}
+                      step={market.currency_code === "JPY" ? 5000 : 50}
                       value={budgetInput}
                       onChange={(e) => setBudgetInput(e.target.value)}
-                      aria-label="Target budget in USD"
+                      aria-label={`Target budget in ${market.currency_code}`}
                     />
                   </div>
                   <div className="quick-budget-presets" role="group" aria-label="Budget presets">
-                    {BUDGET_PRESETS.map((amount) => (
+                    {localPresets.map((amount) => (
                       <button
                         key={amount}
                         type="button"
                         className={`filter-chip${Number(budgetInput) === amount ? " is-active" : ""}`}
                         onClick={() => setBudgetInput(String(amount))}
                       >
-                        ${amount.toLocaleString()}
+                        {formatMoney(amount, market.currency_code, market.currency_symbol)}
                       </button>
                     ))}
                   </div>
@@ -401,10 +629,14 @@ export function PcBuilderStudio({
                 <Sparkles size={15} aria-hidden="true" /> Generate Quick Build
               </button>
             </form>
-            {quickResultNote && (
-              <div className="quick-build-feedback" role="status">
-                <strong>Quick Build ready:</strong>
-                <span>{quickResultNote}</span>
+            {quickResultMeta && (
+              <div className={`qb-budget-summary${quickResultMeta.withinBudget ? "" : " is-over"}`} role="status">
+                <span className={`pct-badge ${quickResultMeta.withinBudget ? "is-ok" : "is-err"}`}>
+                  {quickResultMeta.withinBudget
+                    ? `Within Budget (${formatMoney(quickResultMeta.actualTotalLocal, market.currency_code, market.currency_symbol)} / ${formatMoney(quickResultMeta.targetBudgetLocal, market.currency_code, market.currency_symbol)})`
+                    : `Over Budget by ${formatMoney(quickResultMeta.overBudgetByLocal, market.currency_code, market.currency_symbol)}`}
+                </span>
+                <span>{quickResultMeta.note}</span>
               </div>
             )}
           </section>
@@ -440,26 +672,34 @@ export function PcBuilderStudio({
 
           {report.issues.length > 0 && (
             <div className="compat-issues-list" aria-label="Compatibility issues and fixes">
-              {report.issues.map((issue) => (
-                <div className={`compat-issue-card is-${issue.severity}`} key={issue.id}>
-                  <div className="compat-issue-copy">
-                    <span className={`status-badge status-${issue.severity === "error" ? "error" : "warning"}`}>
-                      {issue.severity === "error" ? "Fix needed" : "Warning"}
-                    </span>
-                    <strong>{issue.title}</strong>
-                    <p>{issue.detail}</p>
+              {report.issues.map((issue) => {
+                const exp = ISSUE_EXPLAINERS[issue.id];
+                return (
+                  <div className={`compat-issue-card is-${issue.severity}`} key={issue.id}>
+                    <div className="compat-issue-copy">
+                      <span className={`status-badge status-${issue.severity === "error" ? "error" : "warning"}`}>
+                        {issue.severity === "error" ? "Fix needed" : "Warning"}
+                      </span>
+                      <strong>{issue.title}</strong>
+                      <p>{issue.detail}</p>
+                      {exp && (
+                        <div style={{ marginTop: 6 }}>
+                          <ExplainPopover label="Explain this" beginner={exp.beginner} technical={exp.technical} />
+                        </div>
+                      )}
+                    </div>
+                    {issue.fix && (
+                      <button
+                        type="button"
+                        className="button button-secondary fix-one-btn"
+                        onClick={() => applyFix(issue.fix!.category, issue.fix!.replacementSlug)}
+                      >
+                        <Wand2 size={14} aria-hidden="true" /> {issue.fix.actionLabel}
+                      </button>
+                    )}
                   </div>
-                  {issue.fix && (
-                    <button
-                      type="button"
-                      className="button button-secondary fix-one-btn"
-                      onClick={() => applyFix(issue.fix!.category, issue.fix!.replacementSlug)}
-                    >
-                      <Wand2 size={14} aria-hidden="true" /> {issue.fix.actionLabel}
-                    </button>
-                  )}
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -472,6 +712,9 @@ export function PcBuilderStudio({
                 <button type="button" className={`filter-chip${viewMode === "2d" ? " is-active" : ""}`} onClick={() => setViewMode("2d")}>
                   <Layers size={14} aria-hidden="true" /> 2D Blueprint
                 </button>
+                <button type="button" className={`filter-chip${viewMode === "exploded" ? " is-active" : ""}`} onClick={() => setViewMode("exploded")}>
+                  <LayoutGrid size={14} aria-hidden="true" /> Exploded Callout
+                </button>
                 {viewMode === "3d" && (
                   <button type="button" className={`filter-chip${showGlass ? " is-active" : ""}`} onClick={() => setShowGlass((g) => !g)}>
                     Glass Side Panel
@@ -479,18 +722,31 @@ export function PcBuilderStudio({
                 )}
               </div>
 
-              <PcBuilderCanvas
-                viewMode={viewMode}
-                showGlass={showGlass}
-                selectedCategory={selectedCategory}
-                partsMap={partsMap}
-                catalog={catalog}
-                report={report}
-                onSelectCategory={(cat) => {
-                  setSelectedCategory(cat);
-                  setBrandFilter("All");
-                }}
-              />
+              {viewMode === "exploded" ? (
+                <ExplodedCaseDiagram
+                  partsMap={partsMap}
+                  catalog={catalog}
+                  slotStatus={report.slotStatus}
+                  selectedCategory={selectedCategory}
+                  onSelectCategory={(cat) => {
+                    setSelectedCategory(cat);
+                    setBrandFilter("All");
+                  }}
+                />
+              ) : (
+                <PcBuilderCanvas
+                  viewMode={viewMode}
+                  showGlass={showGlass}
+                  selectedCategory={selectedCategory}
+                  partsMap={partsMap}
+                  catalog={catalog}
+                  report={report}
+                  onSelectCategory={(cat) => {
+                    setSelectedCategory(cat);
+                    setBrandFilter("All");
+                  }}
+                />
+              )}
 
               <div className="save-build-panel">
                 <h3><Save size={16} aria-hidden="true" /> Save to My Builds</h3>
@@ -523,7 +779,7 @@ export function PcBuilderStudio({
                       setBuildName("New Custom Build");
                       setPartsMap({});
                       setSaveMessage(null);
-                      setQuickResultNote(null);
+                      setQuickResultMeta(null);
                     }}
                   >
                     Clear All
@@ -640,13 +896,85 @@ export function PcBuilderStudio({
             </div>
           </div>
         </>
-      ) : (
+      )}
+
+      {tab === "prices" && (
+        <PriceFinderPanel
+          key={market.country_code}
+          catalog={catalog}
+          partsMap={partsMap}
+          market={market}
+          retailers={retailers}
+          dbOffers={dbOffers}
+          fx={fx}
+          selectedOffers={selectedOffers}
+          onSelectOffer={(cat, offerId) => setSelectedOffers((prev) => ({ ...prev, [cat]: offerId }))}
+        />
+      )}
+
+      {tab === "upgrade" && (
+        <UpgradeAssistantPanel
+          catalog={catalog}
+          initialProfiles={initialExistingProfiles}
+          authenticated={authenticated}
+          market={market}
+          retailers={retailers}
+          dbOffers={dbOffers}
+          fx={fx}
+          builderParts={partsMap}
+        />
+      )}
+
+      {tab === "power" && (
+        <PowerCalculatorPanel
+          key={market.country_code}
+          catalog={catalog}
+          partsMap={partsMap}
+          market={market}
+          onApplyPsu={(cat, slug) => {
+            setPartsMap((prev) => ({ ...prev, [cat]: slug }));
+          }}
+        />
+      )}
+
+      {tab === "performance" && (
+        <PerformanceLabPanel
+          catalog={catalog}
+          partsMap={partsMap}
+          benchmarks={benchmarks}
+        />
+      )}
+
+      {tab === "bottleneck" && (
+        <BottleneckAnalyzerPanel
+          catalog={catalog}
+          partsMap={partsMap}
+          benchmarks={benchmarks}
+          market={market}
+          retailers={retailers}
+          dbOffers={dbOffers}
+          fx={fx}
+          onApplyPart={(cat, slug) => {
+            setPartsMap((prev) => ({ ...prev, [cat]: slug }));
+            switchTab("builder");
+          }}
+        />
+      )}
+
+      {tab === "troubleshoot" && (
+        <GuidedTroubleshooterPanel
+          initialSessions={initialSessions}
+          authenticated={authenticated}
+        />
+      )}
+
+      {tab === "my-builds" && (
         <section className="my-builds-section" aria-label="My Saved PC Builds">
           {savedBuilds.length === 0 ? (
             <div className="profile-learning-empty">
               <h3>No saved builds yet</h3>
               <p>Pick your parts in the PC Builder tab, give your build a name, and save it here anytime.</p>
-              <button type="button" className="button button-primary" onClick={() => setTab("builder")} style={{ marginTop: 12 }}>
+              <button type="button" className="button button-primary" onClick={() => switchTab("builder")} style={{ marginTop: 12 }}>
                 Open PC Builder
               </button>
             </div>
