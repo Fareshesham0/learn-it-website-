@@ -2,15 +2,57 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { Pause, Play, RotateCcw } from "lucide-react";
 import type { CompatibilityReport, PcPartRecord } from "@/lib/pc-compatibility";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
+import {
+  applyPartStatusTint,
+  buildDetailedCase,
+  buildDetailedCooler,
+  buildDetailedCpu,
+  buildDetailedGpu,
+  buildDetailedMotherboard,
+  buildDetailedPsu,
+  buildDetailedRam,
+  buildDetailedSsd,
+  buildPowerCables,
+  ResourceTracker,
+  setupStudioScene,
+  tagPickables,
+  type BuiltPart,
+} from "@/lib/three/detailed-pc-models";
 
-const STATUS_COLORS: Record<"empty" | "ok" | "warning" | "error", number> = {
-  empty: 0x6f827c,
-  ok: 0x26896d,
-  warning: 0xc28f22,
-  error: 0xc0463d,
+const ACCENT_BY_STATUS: Record<"empty" | "ok" | "warning" | "error", number> = {
+  empty: 0x64748b,
+  ok: 0x22c58b,
+  warning: 0xf59e0b,
+  error: 0xef4444,
 };
+
+function getPartTint(
+  status: "empty" | "ok" | "warning" | "error",
+  isSelected: boolean,
+): { emissiveHex: number; emissiveIntensity: number; accentHex: number; ghostOpacity?: number } {
+  if (status === "error") {
+    return { emissiveHex: 0xb91c1c, emissiveIntensity: 0.2, accentHex: ACCENT_BY_STATUS.error };
+  }
+  if (status === "warning") {
+    return { emissiveHex: 0xb45309, emissiveIntensity: 0.14, accentHex: ACCENT_BY_STATUS.warning };
+  }
+  if (status === "empty") {
+    return {
+      emissiveHex: isSelected ? 0x0f766e : 0x000000,
+      emissiveIntensity: isSelected ? 0.2 : 0,
+      accentHex: ACCENT_BY_STATUS.empty,
+      ghostOpacity: 0.24,
+    };
+  }
+  return {
+    emissiveHex: isSelected ? 0x0f766e : 0x000000,
+    emissiveIntensity: isSelected ? 0.18 : 0,
+    accentHex: ACCENT_BY_STATUS.ok,
+  };
+}
 
 export function PcBuilderCanvas({
   viewMode,
@@ -31,11 +73,27 @@ export function PcBuilderCanvas({
 }) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [webglError, setWebglError] = useState(false);
+  const [autoSpin, setAutoSpin] = useState(false);
+  const autoSpinRef = useRef(false);
+  const thetaRef = useRef(1.04);
+  const phiRef = useRef(1.24);
+  const radiusRef = useRef(8.0);
+
+  useEffect(() => {
+    autoSpinRef.current = autoSpin;
+  }, [autoSpin]);
 
   const bySlug = new Map(catalog.map((p) => [p.slug, p]));
   const gpuPart = partsMap.gpu ? bySlug.get(partsMap.gpu) : undefined;
   const casePart = partsMap.case ? bySlug.get(partsMap.case) : undefined;
   const coolerPart = partsMap.cooler ? bySlug.get(partsMap.cooler) : undefined;
+  const psuPart = partsMap.psu ? bySlug.get(partsMap.psu) : undefined;
+
+  const resetView = () => {
+    thetaRef.current = 1.04;
+    phiRef.current = 1.24;
+    radiusRef.current = 8.0;
+  };
 
   useEffect(() => {
     if (viewMode !== "3d") return;
@@ -51,124 +109,137 @@ export function PcBuilderCanvas({
     }
 
     const w = Math.max(container.clientWidth, 300);
-    const h = Math.max(container.clientHeight, 320);
+    const h = Math.max(container.clientHeight, 340);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h);
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
+    const tracker = new ResourceTracker();
     const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 60);
+    const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 60);
+    setupStudioScene(renderer, scene, tracker);
 
-    scene.add(new THREE.AmbientLight(0xf3f7f4, 0.98));
-    const key = new THREE.DirectionalLight(0xffffff, 1.15);
-    key.position.set(5, 7, 7);
-    scene.add(key);
-    const rim = new THREE.DirectionalLight(0x8bd5b5, 0.5);
-    rim.position.set(-5, 3, -5);
-    scene.add(rim);
+    const root = new THREE.Group();
+    scene.add(root);
 
-    const group = new THREE.Group();
-    scene.add(group);
-    const geos: THREE.BufferGeometry[] = [];
-    const mats: THREE.Material[] = [];
     const pickables: THREE.Mesh[] = [];
+    const fanRotors: THREE.Object3D[] = [];
 
-    const addSlot = (
+    const registerPart = (
       cat: PcPartCategory,
-      sw: number,
-      sh: number,
-      sd: number,
+      built: BuiltPart,
       pos: [number, number, number],
-      opts?: { opacity?: number; customColor?: number },
     ) => {
-      const status = report.slotStatus[cat];
-      const baseColor = opts?.customColor ?? STATUS_COLORS[status];
-      const geo = new THREE.BoxGeometry(sw, sh, sd);
-      const mat = new THREE.MeshStandardMaterial({
-        color: baseColor,
-        metalness: 0.32,
-        roughness: 0.48,
-        transparent: status === "empty" || (opts?.opacity !== undefined && opts.opacity < 1),
-        opacity: opts?.opacity ?? (status === "empty" ? 0.3 : 1),
-        emissive: selectedCategory === cat ? 0x165e4d : status === "error" ? 0x5c1410 : 0x000000,
-        emissiveIntensity: selectedCategory === cat || status === "error" ? 0.45 : 0,
-      });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(pos[0], pos[1], pos[2]);
-      mesh.userData = { cat };
-      group.add(mesh);
-      geos.push(geo);
-      mats.push(mat);
-      pickables.push(mesh);
-      return mesh;
+      built.group.position.set(...pos);
+      applyPartStatusTint(built, getPartTint(report.slotStatus[cat], selectedCategory === cat));
+      tagPickables(built.group, "cat", cat, pickables);
+      root.add(built.group);
+      fanRotors.push(...built.fanRotors);
     };
 
     const isItx = casePart?.specs.formFactor === "Mini-ITX";
-    const caseDepth = isItx ? 2.65 : 3.45;
-    const caseHeight = isItx ? 2.45 : 3.7;
-    const caseColor = report.slotStatus.case === "error" ? 0x8f332d : 0x263832;
+    const caseW = isItx ? 1.88 : 2.12;
+    const caseH = isItx ? 2.58 : 3.72;
+    const caseD = isItx ? 2.68 : 3.56;
+    const overallAccent =
+      report.status === "incompatible" ? ACCENT_BY_STATUS.error
+        : report.status === "warnings" ? ACCENT_BY_STATUS.warning
+          : ACCENT_BY_STATUS.ok;
 
-    // Case frame
-    addSlot("case", 2.0, caseHeight, 0.14, [0, 0, -caseDepth / 2], { customColor: caseColor });
-    addSlot("case", 2.0, 0.16, caseDepth, [0, -caseHeight / 2, 0], { customColor: caseColor });
-    addSlot("case", 2.0, 0.15, caseDepth, [0, caseHeight / 2, 0], { customColor: caseColor });
-    addSlot("case", 0.12, caseHeight, caseDepth, [-0.96, 0, 0], { customColor: caseColor });
-    addSlot("case", 1.94, caseHeight - 0.1, 0.12, [0, 0, caseDepth / 2], { customColor: 0x355046, opacity: 0.16 });
+    // 1. Detailed case chassis with perforated mesh, feet, thumbscrews & spinning case fans
+    const pcCase = buildDetailedCase(tracker, {
+      width: caseW,
+      height: caseH,
+      depth: caseD,
+      showGlass,
+      isItx,
+      accentHex: overallAccent,
+      caseColor: report.slotStatus.case === "error" ? 0x452d2f : 0x35434c,
+    });
+    registerPart("case", pcCase, [0, 0, 0]);
 
-    // Optional tinted glass side panel
-    if (showGlass) {
-      const glassGeo = new THREE.BoxGeometry(0.05, caseHeight - 0.16, caseDepth - 0.16);
-      const glassMat = new THREE.MeshStandardMaterial({
-        color: 0xd9efe4,
-        transparent: true,
-        opacity: 0.08,
-        roughness: 0.15,
-      });
-      const glass = new THREE.Mesh(glassGeo, glassMat);
-      glass.position.set(1.0, 0, 0);
-      group.add(glass);
-      geos.push(glassGeo);
-      mats.push(glassMat);
-    }
+    // 2. Detailed ATX / ITX motherboard with VRM armor, chokes, DIMM clips, CMOS & PCIe armor
+    const moboH = isItx ? 1.6 : 2.38;
+    const moboD = isItx ? 1.6 : 2.12;
+    const moboX = -caseW / 2 + 0.19;
+    const moboY = isItx ? 0.1 : 0.34;
+    const moboZ = -0.26;
+    const mobo = buildDetailedMotherboard(tracker, { height: moboH, depth: moboD, isItx });
+    registerPart("motherboard", mobo, [moboX, moboY, moboZ]);
 
-    // Motherboard
-    const moboH = isItx ? 1.5 : 2.3;
-    const moboD = isItx ? 1.5 : 2.05;
-    addSlot("motherboard", 0.12, moboH, moboD, [-0.72, isItx ? 0.1 : 0.3, -0.25]);
+    // 3. CPU socket chip
+    const sockY = moboY + moboH / 2 - moboH * 0.28;
+    const sockZ = moboZ - moboD / 2 + moboD * 0.42;
+    const cpu = buildDetailedCpu(tracker);
+    registerPart("cpu", cpu, [moboX + 0.08, sockY, sockZ]);
 
-    // CPU
-    addSlot("cpu", 0.16, 0.52, 0.52, [-0.56, isItx ? 0.35 : 0.85, -0.25]);
-
-    // Cooler (scaled by real height / AIO)
+    // 4. Air tower cooler or AIO liquid cooler with braided tubes & top radiator fans
     const isAio = coolerPart?.specs.coolerType === "AIO";
-    const coolerLen = isAio ? 0.45 : Math.min(1.4, ((coolerPart?.specs.heightMm ?? 150) / 170) * 1.15);
-    addSlot("cooler", coolerLen, 0.65, 0.62, [-0.52 + coolerLen / 2, isItx ? 0.35 : 0.85, -0.25]);
-    if (isAio) {
-      const radD = Math.min(caseDepth - 0.4, ((coolerPart?.specs.radiatorMm ?? 240) / 360) * 2.3);
-      addSlot("cooler", 0.6, 0.25, radD, [0, caseHeight / 2 - 0.26, 0.05]);
-    }
+    const radDepth = Math.min(caseD - 0.56, ((coolerPart?.specs.radiatorMm ?? 240) / 360) * 2.38);
+    const cooler = buildDetailedCooler(tracker, {
+      isAio,
+      heightScale: Math.min(1.45, ((coolerPart?.specs.heightMm ?? 155) / 165) * 1.15),
+      radDepth,
+      radLocalOffset: [-moboX - 0.12, caseH / 2 - 0.2 - sockY, 0.1 - sockZ],
+      accentHex: ACCENT_BY_STATUS[report.slotStatus.cooler],
+    });
+    registerPart("cooler", cooler, [moboX + 0.12, sockY, sockZ]);
 
-    // RAM sticks
-    addSlot("ram", 0.1, 0.72, 0.1, [-0.46, isItx ? 0.35 : 0.85, 0.3]);
-    addSlot("ram", 0.1, 0.72, 0.1, [-0.46, isItx ? 0.35 : 0.85, 0.48]);
+    // 5. RAM modules in dual-channel slots
+    const ram = buildDetailedRam(tracker, {
+      stickCount: isItx ? 2 : 2,
+      accentHex: ACCENT_BY_STATUS[report.slotStatus.ram],
+    });
+    registerPart("ram", ram, [moboX + 0.12, sockY, sockZ + (isItx ? 0.48 : 0.54)]);
 
-    // SSD
-    addSlot("storage", 0.08, 0.18, 0.62, [-0.54, isItx ? -0.15 : 0.28, -0.15]);
+    // 6. M.2 NVMe SSD
+    const ssd = buildDetailedSsd(tracker);
+    registerPart("storage", ssd, [moboX + 0.06, isItx ? -0.14 : 0.22, moboZ - 0.14]);
 
-    // GPU (visually extends if too long for case!)
+    // 7. Detailed multi-fan GPU (protrudes visibly through front if too long for case!)
     const maxGpuMm = casePart?.specs.maxGpuLengthMm ?? 360;
     const gpuMm = gpuPart?.specs.lengthMm ?? 240;
-    const visualGpuDepth = Math.min(caseDepth + 0.55, (gpuMm / Math.max(maxGpuMm, 260)) * (caseDepth - 0.65));
-    const gpuZStart = -caseDepth / 2 + 0.18;
-    addSlot("gpu", 0.78, 0.38, visualGpuDepth, [-0.22, isItx ? -0.45 : -0.22, gpuZStart + visualGpuDepth / 2]);
+    const visualGpuDepth = Math.min(caseD + 0.65, Math.max(1.5, (gpuMm / Math.max(maxGpuMm, 260)) * (caseD - 0.72)));
+    const gpuZStart = -caseD / 2 + 0.22;
+    const gpuX = moboX + 0.54;
+    const gpuY = isItx ? -0.35 : -0.18;
+    const gpuZ = gpuZStart + visualGpuDepth / 2;
+    const gpuLabel = gpuPart ? gpuPart.model : "GPU Slot";
+    const gpu = buildDetailedGpu(tracker, {
+      lengthVisual: visualGpuDepth,
+      label: gpuLabel,
+      accentHex: ACCENT_BY_STATUS[report.slotStatus.gpu],
+    });
+    registerPart("gpu", gpu, [gpuX, gpuY, gpuZ]);
 
-    // PSU bottom chamber
-    addSlot("psu", 1.4, 0.68, isItx ? 0.9 : 1.3, [-0.12, -caseHeight / 2 + 0.46, -caseDepth / 2 + 0.82]);
+    // 8. Detailed PSU with wattage label & braided power cables
+    const psuDepth = isItx ? 0.92 : 1.38;
+    const psuTopY = -caseH / 2 + 0.78;
+    const psu = buildDetailedPsu(tracker, {
+      width: isItx ? 1.2 : 1.48,
+      height: 0.66,
+      depth: psuDepth,
+      wattageLabel: psuPart?.specs.wattage ? `${psuPart.specs.wattage}W` : "PSU",
+    });
+    registerPart("psu", psu, [isItx ? -0.14 : 0.06, -caseH / 2 + 0.45, -caseD / 2 + psuDepth / 2 + 0.14]);
 
-    let theta = 1.12;
-    let phi = 1.24;
-    let radius = 7.1;
+    // Sleek braided power cables tying PSU, motherboard, and GPU together
+    const cables = buildPowerCables(tracker, {
+      caseHalfDepth: caseD / 2,
+      moboX,
+      gpuX,
+      gpuY,
+      gpuZ,
+      gpuSocketZ: gpuZ + visualGpuDepth * 0.12,
+      psuTopY,
+      shroudTopY: isItx ? undefined : -caseH / 2 + 0.86,
+      isItx,
+      accentHex: overallAccent,
+    });
+    root.add(cables);
+
+    // Interaction state
     let dragging = false;
     let moved = false;
     let lx = 0;
@@ -176,14 +247,19 @@ export function PcBuilderCanvas({
     const raycaster = new THREE.Raycaster();
     const ptr = new THREE.Vector2();
 
-    const onDown = (e: PointerEvent) => { dragging = true; moved = false; lx = e.clientX; ly = e.clientY; };
+    const onDown = (e: PointerEvent) => {
+      dragging = true;
+      moved = false;
+      lx = e.clientX;
+      ly = e.clientY;
+    };
     const onMove = (e: PointerEvent) => {
       if (!dragging) return;
       const dx = e.clientX - lx;
       const dy = e.clientY - ly;
       if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-      theta -= dx * 0.008;
-      phi = Math.max(0.45, Math.min(2.1, phi - dy * 0.008));
+      thetaRef.current -= dx * 0.008;
+      phiRef.current = Math.max(0.42, Math.min(2.1, phiRef.current - dy * 0.008));
       lx = e.clientX;
       ly = e.clientY;
     };
@@ -201,7 +277,7 @@ export function PcBuilderCanvas({
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      radius = Math.max(4.6, Math.min(11, radius + e.deltaY * 0.004));
+      radiusRef.current = Math.max(4.4, Math.min(11, radiusRef.current + e.deltaY * 0.004));
     };
 
     renderer.domElement.addEventListener("pointerdown", onDown);
@@ -221,14 +297,29 @@ export function PcBuilderCanvas({
     ro.observe(container);
 
     let raf = 0;
+    const clock = new THREE.Clock();
     const render = () => {
       raf = requestAnimationFrame(render);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (autoSpinRef.current && !dragging) {
+        thetaRef.current += dt * 0.35;
+      }
+
+      // Spin all cooling fans smoothly (case intake/exhaust, cooler, AIO rad, GPU axial fans)
+      for (const rotor of fanRotors) {
+        rotor.rotation.z -= dt * 3.8;
+      }
+
+      const r = radiusRef.current * (camera.aspect < 1.1 ? Math.min(1.35, 1.12 / Math.max(camera.aspect, 0.72)) : 1);
+      const phi = phiRef.current;
+      const theta = thetaRef.current;
       camera.position.set(
-        radius * Math.sin(phi) * Math.sin(theta),
-        radius * Math.cos(phi),
-        radius * Math.sin(phi) * Math.cos(theta),
+        r * Math.sin(phi) * Math.sin(theta),
+        r * Math.cos(phi),
+        r * Math.sin(phi) * Math.cos(theta),
       );
-      camera.lookAt(0, -0.08, 0);
+      camera.lookAt(0, 0.02, 0);
       renderer.render(scene, camera);
     };
     render();
@@ -240,11 +331,10 @@ export function PcBuilderCanvas({
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       renderer.domElement.removeEventListener("wheel", onWheel);
-      geos.forEach((g) => g.dispose());
-      mats.forEach((m) => m.dispose());
+      tracker.dispose();
       renderer.dispose();
     };
-  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, onSelectCategory, gpuPart, casePart, coolerPart]);
+  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, onSelectCategory, gpuPart, casePart, coolerPart, psuPart]);
 
   if (viewMode === "2d" || webglError) {
     const cls = (cat: PcPartCategory) =>
@@ -294,8 +384,22 @@ export function PcBuilderCanvas({
 
   return (
     <div className="three-canvas-shell">
+      <div className="three-viewer-toolbar">
+        <button
+          type="button"
+          className={`three-viewer-btn${autoSpin ? " is-active" : ""}`}
+          onClick={() => setAutoSpin((s) => !s)}
+          aria-pressed={autoSpin}
+        >
+          {autoSpin ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
+          {autoSpin ? "Pause" : "Spin"}
+        </button>
+        <button type="button" className="three-viewer-btn" onClick={resetView}>
+          <RotateCcw size={13} aria-hidden="true" /> Reset
+        </button>
+      </div>
       <div ref={mountRef} className="three-canvas-mount" aria-label="Interactive 3D PC Builder case preview" />
-      <p className="viewer-hint">Green = OK · Amber = warning · Red = conflict (oversized GPUs visually protrude!) · Click any part to swap</p>
+      <p className="viewer-hint">Drag to rotate · Scroll to zoom · Click any part to swap · Red glow = conflict, Amber = warning</p>
     </div>
   );
 }
