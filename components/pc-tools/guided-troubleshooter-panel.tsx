@@ -5,20 +5,26 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowLeft,
+  Award,
   CheckCircle2,
   ClipboardCopy,
+  Download,
+  FileText,
   RotateCcw,
   Save,
   ShieldAlert,
   Stethoscope,
   Trash2,
 } from "lucide-react";
+import { awardActivityXpAction } from "@/app/actions/gamification";
 import {
   deleteTroubleshootingSessionAction,
   saveTroubleshootingSessionAction,
 } from "@/app/actions/pc-tools";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
+import { TroubleshootingStepDiagram } from "@/components/pc-tools/troubleshooting-step-diagram";
 import {
+  buildDiagnosticReportHtml,
   buildTechnicianHandoffSummary,
   getTroubleshootingFlow,
   TROUBLESHOOTING_FLOWS,
@@ -30,6 +36,18 @@ import type {
 } from "@/lib/pc-tools-types";
 
 const LOCAL_SESSIONS_KEY = "learn-it-ts-sessions";
+
+function triggerDownload(content: string, filename: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export function GuidedTroubleshooterPanel({
   initialSessions = [],
@@ -45,6 +63,7 @@ export function GuidedTroubleshooterPanel({
   const [deviceNotes, setDeviceNotes] = useState("");
   const [copied, setCopied] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [xpNotice, setXpNotice] = useState<string | null>(null);
   const [sessions, setSessions] = useState<TroubleshootingSessionRecord[]>(initialSessions);
   const [editingSessionId, setEditingSessionId] = useState<string | undefined>(undefined);
 
@@ -67,10 +86,24 @@ export function GuidedTroubleshooterPanel({
     setGateAck(false);
     setCopied(false);
     setSaveMsg(null);
+    setXpNotice(null);
     setEditingSessionId(undefined);
   };
 
   const currentNode = flow ? flow.nodes[currentNodeId] : undefined;
+
+  const maybeAwardDiagnosticXp = async (activeFlow: TroubleshootingFlow) => {
+    if (authenticated) {
+      const res = await awardActivityXpAction({
+        eventType: "diagnostic_completed",
+        eventKey: `diagnostic:${activeFlow.slug}`,
+        badgeSlug: "safe-diagnostician",
+      });
+      setXpNotice(res.message);
+    } else {
+      setXpNotice("Diagnostic report ready! Sign in to earn +20 XP and the Safe Diagnostician badge.");
+    }
+  };
 
   const chooseOption = (label: string, nextNodeId: string) => {
     if (!flow || !currentNode) return;
@@ -88,6 +121,10 @@ export function GuidedTroubleshooterPanel({
     setGateAck(false);
     setCopied(false);
     setSaveMsg(null);
+
+    if (flow.nodes[nextNodeId]?.isTerminal) {
+      void maybeAwardDiagnosticXp(flow);
+    }
   };
 
   const goBack = () => {
@@ -108,7 +145,7 @@ export function GuidedTroubleshooterPanel({
 
   const handoffSummary =
     flow && currentNode
-      ? buildTechnicianHandoffSummary(flow, answers, currentNode.title, deviceNotes)
+      ? buildTechnicianHandoffSummary(flow, answers, currentNode.title, deviceNotes, currentNode.resolutionAdvice)
       : "";
 
   const handleCopy = async () => {
@@ -118,6 +155,25 @@ export function GuidedTroubleshooterPanel({
     } catch {
       setCopied(false);
     }
+  };
+
+  const handleDownloadTxt = () => {
+    if (!flow || !currentNode) return;
+    triggerDownload(
+      handoffSummary,
+      `learn-it-diagnostic-${flow.slug}.txt`,
+      "text/plain;charset=utf-8",
+    );
+  };
+
+  const handleDownloadHtml = () => {
+    if (!flow || !currentNode) return;
+    const html = buildDiagnosticReportHtml(flow, answers, currentNode.title, deviceNotes, currentNode.resolutionAdvice);
+    triggerDownload(
+      html,
+      `learn-it-diagnostic-${flow.slug}.html`,
+      "text/html;charset=utf-8",
+    );
   };
 
   const handleSaveSession = async () => {
@@ -192,7 +248,7 @@ export function GuidedTroubleshooterPanel({
         <div className="ts-hazard-banner" role="alert">
           <ShieldAlert size={22} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
-            <strong>Safety First:</strong> If you notice <strong>smoke, burning smell, sparks, liquid damage, electric shock, or tripped breakers</strong>, unplug safely (dry hands) and stop immediately. Never open a power supply unit (PSU).
+            <strong>Safety First — Stop &amp; Seek a Professional:</strong> If you notice a <strong>swollen/bulging battery, liquid spill, smoke, burning smell, sparks, electric shock, or tripped breakers</strong>, unplug safely (dry hands) and stop immediately. Never open a power supply unit (PSU) and never puncture or pry damaged lithium batteries.
           </div>
         </div>
 
@@ -200,14 +256,21 @@ export function GuidedTroubleshooterPanel({
           <div className="pc-tools-card-head">
             <div>
               <h2><Stethoscope size={18} style={{ display: "inline", marginRight: 6 }} aria-hidden="true" />Guided Troubleshooting Decision Tree</h2>
-              <p>Pick a symptom below for a reviewed, one-question-at-a-time safety-first walkthrough. Every step explains why you are checking it.</p>
+              <p>Pick a symptom for a one-question-at-a-time safety-first walkthrough with visual diagrams, progress tracking, and a downloadable PC Diagnostic Report (+20 XP).</p>
             </div>
           </div>
 
           <div className="ts-cat-grid">
             {TROUBLESHOOTING_FLOWS.map((f) => (
-              <button key={f.slug} type="button" className="ts-cat-card" onClick={() => startFlow(f)}>
-                <span className="pct-badge is-info" style={{ width: "fit-content" }}>{f.category}</span>
+              <button
+                key={f.slug}
+                type="button"
+                className={`ts-cat-card${f.slug === "swollen-battery-liquid-hazard" ? " is-hazard-card" : ""}`}
+                onClick={() => startFlow(f)}
+              >
+                <span className={`pct-badge ${f.slug === "swollen-battery-liquid-hazard" ? "is-err" : "is-info"}`} style={{ width: "fit-content" }}>
+                  {f.category}
+                </span>
                 <strong>{f.title}</strong>
                 <span style={{ fontSize: "0.86rem", color: "var(--color-text-muted)" }}>{f.subtitle}</span>
                 <small style={{ color: "var(--color-text-muted)" }}>~{f.estimatedMinutes} min safe check</small>
@@ -259,6 +322,13 @@ export function GuidedTroubleshooterPanel({
   }
 
   const blockedByGate = Boolean(currentNode.requiresSafetyGate && !gateAck);
+  const estimatedTotalSteps = Math.max(
+    answers.length + (currentNode.isTerminal ? 0 : 1),
+    flow.slug === "swollen-battery-liquid-hazard" ? 2 : 4,
+  );
+  const progressPct = currentNode.isTerminal
+    ? 100
+    : Math.min(92, Math.max(15, Math.round(((answers.length + 1) / estimatedTotalSteps) * 100)));
 
   return (
     <div className="pc-tools-panel">
@@ -269,7 +339,11 @@ export function GuidedTroubleshooterPanel({
               <ArrowLeft size={14} aria-hidden="true" /> All categories
             </button>
             <h2 style={{ marginTop: 10 }}>{flow.title}</h2>
-            <p>Step {answers.length + 1} · {flow.category}</p>
+            <p>
+              {currentNode.isTerminal
+                ? `Completed in ${answers.length} step(s) · ${flow.category}`
+                : `Step ${answers.length + 1} of ~${estimatedTotalSteps} · ${flow.category}`}
+            </p>
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {answers.length > 0 && (
@@ -286,6 +360,14 @@ export function GuidedTroubleshooterPanel({
           </div>
         </div>
 
+        <div className="lab-progress-row" aria-label="Troubleshooting session progress">
+          <span>Session Progress: <strong>{progressPct}%</strong></span>
+          <div className="pct-meter-track" style={{ flex: 1, minWidth: 140 }}>
+            <div className="pct-meter-fill" style={{ width: `${progressPct}%` }} />
+          </div>
+          <span className="pct-badge is-info">{currentNode.isTerminal ? "Report Ready" : `Step ${answers.length + 1}`}</span>
+        </div>
+
         {answers.length > 0 && (
           <div>
             <small style={{ color: "var(--color-text-muted)", fontWeight: 600 }}>Completed steps (click any step to change your answer):</small>
@@ -300,12 +382,17 @@ export function GuidedTroubleshooterPanel({
         )}
 
         {saveMsg && <p className="pc-tools-market-meta" style={{ margin: 0, color: "var(--color-success)" }}>{saveMsg}</p>}
+        {xpNotice && (
+          <div className="lab-xp-banner" role="status">
+            <Award size={17} aria-hidden="true" /> <strong>{xpNotice}</strong>
+          </div>
+        )}
 
         <div className={`pct-finding-card is-${currentNode.safetyLevel === "stop_hazard" ? "incompatible" : currentNode.safetyLevel === "caution_internal" ? "conditional" : "compatible"}`}>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <span className={`pct-badge ${currentNode.safetyLevel === "stop_hazard" ? "is-err" : currentNode.safetyLevel === "caution_internal" ? "is-warn" : "is-ok"}`}>
               {currentNode.safetyLevel === "stop_hazard"
-                ? "Safety Hazard Check"
+                ? "Safety Hazard Boundary"
                 : currentNode.safetyLevel === "caution_internal"
                   ? "Internal Step — Unplug First"
                   : "Safe External Check"}
@@ -324,6 +411,8 @@ export function GuidedTroubleshooterPanel({
               <strong>Expected result:</strong> {currentNode.expectedOutcome}
             </p>
           )}
+
+          <TroubleshootingStepDiagram diagramId={currentNode.diagramId} />
 
           <ExplainPopover
             label="Why does this check matter?"
@@ -377,21 +466,29 @@ export function GuidedTroubleshooterPanel({
               )}
 
               <div className="pct-field">
-                <label htmlFor="ts-device-notes">Optional device / model / error code notes</label>
+                <label htmlFor="ts-device-notes">Optional device / model / error code notes (included in downloaded report)</label>
                 <input
                   id="ts-device-notes"
                   value={deviceNotes}
                   onChange={(e) => setDeviceNotes(e.target.value)}
-                  placeholder="e.g. Custom desktop, Ryzen 5 7600, DRAM LED glowing, bought 2024"
+                  placeholder="e.g. Dell XPS 15 / Custom desktop, Ryzen 5 7600, DRAM LED glowing"
                 />
               </div>
 
               <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6, flexWrap: "wrap", gap: 8 }}>
-                  <strong>Technician Handoff Summary</strong>
-                  <button type="button" className="button button-secondary" onClick={() => void handleCopy()}>
-                    {copied ? <><CheckCircle2 size={14} aria-hidden="true" /> Copied!</> : <><ClipboardCopy size={14} aria-hidden="true" /> Copy summary</>}
-                  </button>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+                  <strong>PC Diagnostic Report (Technician Handoff)</strong>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="button button-primary" onClick={handleDownloadHtml}>
+                      <FileText size={14} aria-hidden="true" /> Download Printable .html
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={handleDownloadTxt}>
+                      <Download size={14} aria-hidden="true" /> Download .txt
+                    </button>
+                    <button type="button" className="button button-secondary" onClick={() => void handleCopy()}>
+                      {copied ? <><CheckCircle2 size={14} aria-hidden="true" /> Copied!</> : <><ClipboardCopy size={14} aria-hidden="true" /> Copy</>}
+                    </button>
+                  </div>
                 </div>
                 <pre className="ts-handoff-pre">{handoffSummary}</pre>
               </div>

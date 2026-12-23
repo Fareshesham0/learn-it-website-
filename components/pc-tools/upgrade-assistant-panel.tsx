@@ -404,6 +404,72 @@ export function UpgradeAssistantPanel({
         </div>
       </div>
 
+      <div className="pc-tools-card" aria-label="Visual upgrade path">
+        <h3>Visual Upgrade Path</h3>
+        <div className="upgrade-path-flow">
+          <div className="upgrade-path-step">
+            <span className="upgrade-path-num">1</span>
+            <small>Current PC</small>
+            <strong>
+              {(() => {
+                const cur = existingParts[targetCategory]
+                  ? catalog.find((p) => p.slug === existingParts[targetCategory])
+                  : undefined;
+                return cur ? `${cur.brand} ${cur.model}` : effectiveCustomParts[targetCategory]?.label ?? `No ${targetCategory.toUpperCase()} set`;
+              })()}
+            </strong>
+            <span className="pc-tools-market-meta">
+              {(() => {
+                const mb = existingParts.motherboard ? catalog.find((p) => p.slug === existingParts.motherboard) : undefined;
+                const psu = existingParts.psu ? catalog.find((p) => p.slug === existingParts.psu) : undefined;
+                return [mb?.specs.socket, mb?.specs.ramType, psu?.specs.wattage ? `${psu.specs.wattage}W PSU` : null].filter(Boolean).join(" · ") || "Custom setup";
+              })()}
+            </span>
+          </div>
+          <span className="upgrade-path-arrow" aria-hidden="true">→</span>
+          <div className="upgrade-path-step is-target">
+            <span className="upgrade-path-num">2</span>
+            <small>Proposed Upgrade</small>
+            <strong>
+              {(() => {
+                const tgt = catalog.find((p) => p.slug === safeTargetSlug);
+                return tgt ? `${tgt.brand} ${tgt.model}` : "Select part";
+              })()}
+            </strong>
+            <span className="pc-tools-market-meta">
+              Est. {formatMoney(analysis.targetPriceLocal, market.currency_code, market.currency_symbol)}
+            </span>
+          </div>
+          <span className="upgrade-path-arrow" aria-hidden="true">→</span>
+          <div className={`upgrade-path-step${analysis.dependentUpgrades.length > 0 ? " is-warn" : " is-ok"}`}>
+            <span className="upgrade-path-num">3</span>
+            <small>Companion Changes</small>
+            {analysis.dependentUpgrades.length === 0 ? (
+              <>
+                <strong>None required</strong>
+                <span className="pc-tools-market-meta">Drop-in swap — keep existing platform</span>
+              </>
+            ) : (
+              <>
+                <strong>{analysis.dependentUpgrades.map((d) => d.category.toUpperCase()).join(" + ")}</strong>
+                <span className="pc-tools-market-meta">
+                  +{formatMoney(analysis.dependentTotalLocal, market.currency_code, market.currency_symbol)} extra parts est.
+                </span>
+              </>
+            )}
+          </div>
+          <span className="upgrade-path-arrow" aria-hidden="true">→</span>
+          <div className={`upgrade-path-step is-${analysis.overallStatus === "compatible" ? "ok" : analysis.overallStatus === "incompatible" ? "err" : "warn"}`}>
+            <span className="upgrade-path-num">4</span>
+            <small>Final Compatible PC</small>
+            <strong>{overall.label}</strong>
+            <span className="pc-tools-market-meta">
+              {analysis.reusableParts.length} part(s) reused · Total est. {formatMoney(analysis.combinedTotalLocal, market.currency_code, market.currency_symbol)}
+            </span>
+          </div>
+        </div>
+      </div>
+
       <div className="pc-tools-card">
         <h3>Compatibility Breakdown (4-State Check)</h3>
         <div className="pc-tools-grid-2">

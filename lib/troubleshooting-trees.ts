@@ -11,11 +11,12 @@ const HAZARD_GATE_NODE = {
   id: "hazard-check",
   title: "Quick Safety Check First",
   safetyLevel: "stop_hazard" as const,
-  question: "Before touching anything, do you notice a burning smell, smoke, sparks, liquid spill, electric shock, or repeated circuit-breaker trips?",
-  whyItMatters: "Electrical and liquid hazards can injure you or permanently damage hardware if powered on again.",
+  question: "Before touching anything, do you notice a swollen/bulging battery (lifting trackpad or puffed case), burning smell, smoke, sparks, liquid spill, electric shock, or repeated circuit-breaker trips?",
+  whyItMatters: "Electrical, liquid, and damaged lithium battery hazards can ignite or injure you if powered on, charged, or punctured.",
   expectedOutcome: "Confirm none of these hazards are present before continuing.",
+  diagramId: "battery-hazard" as const,
   options: [
-    { label: "Yes — I see/smell a hazard or spill", nextNodeId: "escalate-hazard" },
+    { label: "Yes — I see/smell a hazard, swollen battery, or spill", nextNodeId: "escalate-hazard" },
     { label: "No hazards — safe to continue", nextNodeId: "step-1" },
   ],
 };
@@ -24,15 +25,17 @@ const ESCALATE_HAZARD_NODE = {
   id: "escalate-hazard",
   title: "Stop Immediately — Professional Repair Needed",
   safetyLevel: "stop_hazard" as const,
-  question: "Unplug from the wall (only if safe to touch the plug dry) and stop using the device.",
-  whyItMatters: "Continuing to power a damaged PSU, liquid-soaked laptop, or shorted board risks fire or electric shock.",
+  question: "Unplug from the wall (only if safe to touch the plug dry) and stop using the device immediately.",
+  whyItMatters: "Continuing to power or charge a damaged PSU, liquid-soaked laptop, or swollen lithium battery risks fire, chemical leak, or electric shock.",
+  diagramId: "battery-hazard" as const,
   isTerminal: true,
   terminalStatus: "escalated_safety" as const,
   resolutionAdvice: [
     "Unplug the power cord from the wall outlet (do NOT touch wet or charred cables).",
-    "For laptops, remove any attached accessories and keep it powered OFF — do not use a hairdryer or rice.",
+    "For swollen batteries: NEVER puncture, squeeze, pry a glued battery, or place it on a charger. Move it away from flammable materials.",
+    "For liquid spills: keep it powered OFF — do not use a hairdryer or rice.",
     "Never open a power supply unit (PSU) — internal capacitors store dangerous high voltage even when unplugged.",
-    "Contact a certified repair technician and share the exact moment/symptom that occurred.",
+    "Contact a certified repair technician and hand them your downloadable Diagnostic Report below.",
   ],
   relatedGuideSlugs: ["laptop-liquid-spill-emergency"],
   options: [],
@@ -67,6 +70,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
         id: "step-2",
         title: "Check Rear PSU Switch (I/O) & Laptop Charger LED",
         safetyLevel: "safe_external",
+        diagramId: "psu-switch",
         question: "Desktop: is the rear PSU switch flipped to 'I' (ON)? Laptop: try holding power for 30 seconds unplugged, then reconnect charger.",
         checkAction: "On desktops, confirm the rocker switch beside the power cord shows 'I' pressed down. On laptops, perform a 30-second static drain.",
         whyItMatters: "It's very easy to bump the rear switch to 'O' while plugging in USB cables or cleaning.",
@@ -139,6 +143,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
         id: "step-1",
         title: "Confirm Monitor Power, Input & Cable",
         safetyLevel: "safe_external",
+        diagramId: "gpu-vs-mobo-hdmi",
         question: "Check the monitor's power LED and input menu (HDMI 1 / HDMI 2 / DisplayPort). Also verify the cable is plugged into the GPU, NOT the upper motherboard port (if you have a GPU).",
         checkAction: "Reseat both ends of the HDMI/DisplayPort cable and manually select the matching input source on the monitor.",
         whyItMatters: "Plugging into the motherboard HDMI port on a PC with a dedicated GPU (or an F-series CPU) guarantees a black screen.",
@@ -179,6 +184,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
         id: "step-ram",
         title: "Reseat RAM Sticks Safely",
         safetyLevel: "caution_internal",
+        diagramId: "ram-reseat",
         requiresSafetyGate: true,
         safetyGateText: "Shut down, unplug the wall power cable, flip PSU switch to 'O', hold power for 15 seconds, and discharge static electricity before touching RAM.",
         question: "After powering off and unplugging, unclip and firmly re-seat each RAM stick until the side latch clicks. Test with just ONE stick in slot A2 if needed.",
@@ -335,6 +341,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
         id: "step-1",
         title: "Clear Airflow & Check Surface",
         safetyLevel: "safe_external",
+        diagramId: "airflow-dust",
         question: "Is the device sitting on a hard flat desk with all intake/exhaust vents completely unblocked (no bed, carpet, or wall blocking exhaust)?",
         checkAction: "Move laptops onto a hard flat surface and pull desktops at least 10 cm from walls.",
         whyItMatters: "Soft fabrics suffocate bottom intakes within seconds and cause rapid thermal throttling.",
@@ -673,6 +680,66 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
       },
     },
   },
+  {
+    slug: "swollen-battery-liquid-hazard",
+    category: "Safety & Hazard Triage",
+    title: "Swollen Battery, Liquid Spill or Burning Smell",
+    subtitle: "Immediate stop-and-isolate guide for lithium battery swelling, water/coffee spills, smoke, or PSU hazards.",
+    icon: "shield",
+    estimatedMinutes: 2,
+    startNodeId: "hazard-check",
+    nodes: {
+      "hazard-check": {
+        id: "hazard-check",
+        title: "Choose the Hazard You Notice",
+        safetyLevel: "stop_hazard",
+        diagramId: "battery-hazard",
+        question: "Which dangerous condition is happening right now?",
+        whyItMatters: "Lithium-ion thermal runaway, electrical arcing, and liquid short circuits cannot be fixed with DIY software or hairdryers.",
+        options: [
+          { label: "Swollen / bulging battery or lifted trackpad", nextNodeId: "swollen-battery-stop" },
+          { label: "Liquid spill (water, coffee, soda)", nextNodeId: "liquid-spill-stop" },
+          { label: "Smoke, sparks, burning smell or PSU pop", nextNodeId: "escalate-hazard" },
+        ],
+      },
+      "swollen-battery-stop": {
+        id: "swollen-battery-stop",
+        title: "Swollen Battery — Stop & Do NOT Puncture or Charge",
+        safetyLevel: "stop_hazard",
+        diagramId: "battery-hazard",
+        question: "Unplug immediately (if cool & safe) and leave the device powered OFF on a flat, non-flammable surface.",
+        whyItMatters: "Swollen lithium pouch cells contain pressurized flammable gases. Puncturing, squeezing, or prying glued adhesive can cause immediate fire.",
+        isTerminal: true,
+        terminalStatus: "escalated_safety",
+        resolutionAdvice: [
+          "Unplug the charger right away and DO NOT try to recharge or discharge the laptop.",
+          "Do NOT close the lid tightly if the trackpad/chassis is warped — pressure can crack the screen or puncture the cell.",
+          "Do NOT pry out a glued battery yourself or throw it in regular household trash.",
+          "Take the device to an authorized service center or certified e-waste / battery recycler.",
+        ],
+        relatedGuideSlugs: ["laptop-liquid-spill-emergency"],
+        options: [],
+      },
+      "liquid-spill-stop": {
+        id: "liquid-spill-stop",
+        title: "Liquid Spill — Power Off Immediately",
+        safetyLevel: "stop_hazard",
+        question: "Hold the power button to force OFF, unplug the charger, disconnect USBs, and keep it inverted in a tent shape if safe.",
+        whyItMatters: "Electricity + liquid corrodes motherboard traces in seconds. Turning it back on early — or putting it in rice/hairdryer heat — worsens damage.",
+        isTerminal: true,
+        terminalStatus: "escalated_safety",
+        resolutionAdvice: [
+          "Unplug the AC adapter dry-handed and remove external drives/accessories.",
+          "Blot visible moisture with a lint-free towel; never use a hairdryer (melts keycaps / pushes liquid deeper) or uncooked rice (dust).",
+          "Wait at least 48+ hours and ideally have a repair shop perform an ultrasonic/isopropyl board cleaning before powering on again.",
+          "Download the Diagnostic Report below to note what liquid spilled and how fast power was removed.",
+        ],
+        relatedGuideSlugs: ["laptop-liquid-spill-emergency"],
+        options: [],
+      },
+      "escalate-hazard": ESCALATE_HAZARD_NODE,
+    },
+  },
 ];
 
 export function getTroubleshootingFlow(slug: string): TroubleshootingFlow | undefined {
@@ -684,9 +751,12 @@ export function buildTechnicianHandoffSummary(
   answers: TroubleshootingAnswerEntry[],
   finalNodeTitle: string,
   deviceNotes?: string | null,
+  resolutionAdvice?: string[],
 ): string {
+  const generatedAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
   const lines = [
-    `Learn-It Diagnostic Summary`,
+    `Learn-It PC Diagnostic Report`,
+    `Generated: ${generatedAt}`,
     `Issue Category: ${flow.category} (${flow.title})`,
     `Outcome: ${finalNodeTitle}`,
   ];
@@ -694,11 +764,85 @@ export function buildTechnicianHandoffSummary(
     lines.push(`Device / Specs Notes: ${deviceNotes.trim()}`);
   }
   lines.push("");
-  lines.push("Steps Completed:");
-  answers.forEach((a, idx) => {
-    lines.push(`${idx + 1}. ${a.nodeTitle}: ${a.selectedLabel}`);
-  });
+  lines.push("Completed Diagnostic Checks:");
+  if (answers.length === 0) {
+    lines.push("1. Session ended at initial step.");
+  } else {
+    answers.forEach((a, idx) => {
+      lines.push(`${idx + 1}. ${a.nodeTitle}: ${a.selectedLabel} [${a.timestamp.slice(11, 19)}]`);
+    });
+  }
+  if (resolutionAdvice && resolutionAdvice.length > 0) {
+    lines.push("");
+    lines.push("Possible Causes / Recommended Next Steps & Safety:");
+    resolutionAdvice.forEach((tip) => lines.push(`- ${tip}`));
+  }
   lines.push("");
+  lines.push("Safety Boundary: Never open a PSU enclosure, puncture/pry a swollen lithium battery, or power on liquid-damaged electronics.");
   lines.push("Prepared safely with Learn-It Guided Troubleshooting.");
   return lines.join("\n");
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
+
+export function buildDiagnosticReportHtml(
+  flow: TroubleshootingFlow,
+  answers: TroubleshootingAnswerEntry[],
+  finalNodeTitle: string,
+  deviceNotes?: string | null,
+  resolutionAdvice?: string[],
+): string {
+  const generatedAt = new Date().toISOString().replace("T", " ").slice(0, 19) + " UTC";
+  const rows = answers.length > 0
+    ? answers
+        .map(
+          (a, i) =>
+            `<tr><td>${i + 1}</td><td><strong>${escapeHtml(a.nodeTitle)}</strong><br><small>${escapeHtml(a.question)}</small></td><td>${escapeHtml(a.selectedLabel)}</td><td>${escapeHtml(a.timestamp.slice(0, 19).replace("T", " "))}</td></tr>`,
+        )
+        .join("")
+    : `<tr><td colspan="4">Ended at initial triage step.</td></tr>`;
+
+  const adviceList = (resolutionAdvice ?? [])
+    .map((t) => `<li>${escapeHtml(t)}</li>`)
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Learn-It PC Diagnostic Report — ${escapeHtml(flow.title)}</title>
+<style>
+  body { font-family: system-ui, -apple-system, sans-serif; color: #17202a; max-width: 820px; margin: 32px auto; padding: 0 20px; line-height: 1.5; }
+  h1 { margin: 0 0 4px; color: #1b8a6b; }
+  .meta { background: #f3f6f8; border: 1px solid #d5dde5; border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.92rem; }
+  th, td { border: 1px solid #d5dde5; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th { background: #f3f6f8; }
+  .safety { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 10px; margin-top: 20px; font-size: 0.9rem; }
+  @media print { body { margin: 12px auto; } }
+</style>
+</head>
+<body>
+  <h1>Learn-It PC Diagnostic Report</h1>
+  <p>Generated: ${escapeHtml(generatedAt)}</p>
+  <div class="meta">
+    <div><strong>Category:</strong> ${escapeHtml(flow.category)} (${escapeHtml(flow.title)})</div>
+    <div><strong>Outcome:</strong> ${escapeHtml(finalNodeTitle)}</div>
+    <div><strong>Device / Specs Notes:</strong> ${escapeHtml(deviceNotes?.trim() || "Not specified")}</div>
+  </div>
+  <h2>Completed Diagnostic Checks</h2>
+  <table>
+    <thead><tr><th>#</th><th>Check Performed</th><th>Result</th><th>Time (UTC)</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+  ${adviceList ? `<h2>Recommended Next Steps</h2><ul>${adviceList}</ul>` : ""}
+  <div class="safety"><strong>Safety Reminder:</strong> Never open a power supply unit (PSU), puncture or pry a swollen lithium battery, or apply power to liquid-damaged devices. Hand this report to a certified repair technician if internal hardware fault is suspected.</div>
+</body>
+</html>`;
 }

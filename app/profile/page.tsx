@@ -6,7 +6,15 @@ import { signOutAction } from "@/app/actions/auth";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import { getLearningProgressOverview } from "@/lib/learning-progress";
 import { getAuthenticatedUserBadges, type AwardedBadge } from "@/lib/badges";
-import { getAuthenticatedUserRecentXpEvents, getAuthenticatedUserXpSummary, type RecentXpEvent } from "@/lib/xp";
+import {
+  getAuthenticatedUserEventTypes,
+  getAuthenticatedUserRecentXpEvents,
+  getAuthenticatedUserXpSummary,
+  XP_REWARD_GUIDE,
+  type RecentXpEvent,
+} from "@/lib/xp";
+import type { XpEventType } from "@/lib/supabase/database.types";
+import "@/app/pc-tools.css";
 import Link from "next/link";
 
 export const metadata: Metadata = { title: "Profile" };
@@ -37,14 +45,16 @@ export default async function ProfilePage() {
   let learningOverview = null;
   let xpSummary = null;
   let recentXpEvents: RecentXpEvent[] = [];
+  let completedEventTypes = new Set<XpEventType>();
   let awardedBadges: AwardedBadge[] = [];
   let savedBuilds: { id: string; name: string; parts: Record<string, string | undefined>; compatibility_status: string; estimated_wattage: number; updated_at: string }[] = [];
   try {
     // These are independent reads — fetch them in parallel instead of one after another.
-    const [overview, xp, recent, badges, { data: buildsData }] = await Promise.all([
+    const [overview, xp, recent, doneTypes, badges, { data: buildsData }] = await Promise.all([
       getLearningProgressOverview(supabase, user.id),
       getAuthenticatedUserXpSummary(supabase),
-      getAuthenticatedUserRecentXpEvents(supabase),
+      getAuthenticatedUserRecentXpEvents(supabase, 10),
+      getAuthenticatedUserEventTypes(supabase),
       getAuthenticatedUserBadges(supabase),
       supabase
         .from("pc_builds")
@@ -55,12 +65,14 @@ export default async function ProfilePage() {
     learningOverview = overview;
     xpSummary = xp;
     recentXpEvents = recent;
+    completedEventTypes = doneTypes;
     awardedBadges = badges;
     savedBuilds = (buildsData ?? []) as typeof savedBuilds;
   } catch {
     learningOverview = null;
     xpSummary = null;
     recentXpEvents = [];
+    completedEventTypes = new Set();
     awardedBadges = [];
     savedBuilds = [];
   }
@@ -112,6 +124,23 @@ export default async function ProfilePage() {
           </div>
         </section>
       )}
+      <section className="profile-section">
+        <SectionHeader eyebrow="Unified progression" title="Platform Quests &amp; Hands-On Challenges" />
+        <div className="home-xp-grid">
+          {XP_REWARD_GUIDE.map((q) => {
+            const done = completedEventTypes.has(q.eventType);
+            return (
+              <Link key={q.eventType} href={q.href} className={`home-xp-item${done ? " is-quest-done" : ""}`}>
+                <div>
+                  <strong>{done ? "✓ " : ""}{q.label}</strong>
+                  <small>{q.where}</small>
+                </div>
+                <span className={`pct-badge ${done ? "is-ok" : "is-info"}`}>{done ? "Completed" : `+${q.xp} XP`}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
       <section className="profile-section profile-learning-section">
         <SectionHeader eyebrow="Your learning" title="Learning Progress" />
         {learningOverview ? (
@@ -172,7 +201,7 @@ export default async function ProfilePage() {
           </div>
         ) : (
           <div className="profile-learning-empty">
-            <EmptyState title="No badges yet" description="Complete lessons and milestones to unlock badges here." />
+            <EmptyState title="No badges yet" description="Complete lessons, virtual PC assembly, cable labs, or shortcuts to unlock badges here." />
           </div>
         )}
       </section>
@@ -181,7 +210,7 @@ export default async function ProfilePage() {
         {recentXpEvents.length > 0 ? (
           <ol className="xp-activity-list">
             {recentXpEvents.map((event) => (
-              <li key={`${event.createdAt}-${event.eventType}-${event.xpAmount}`}>
+              <li key={`${event.createdAt}-${event.eventType}-${event.eventKey}`}>
                 <strong>+{event.xpAmount} XP</strong>
                 <span>{event.label}</span>
                 <time dateTime={event.createdAt}>{new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(event.createdAt))}</time>
@@ -190,7 +219,7 @@ export default async function ProfilePage() {
           </ol>
         ) : (
           <div className="profile-learning-empty">
-            <EmptyState title="No XP activity yet" description="Complete a lesson and your XP activity will appear here." />
+            <EmptyState title="No XP activity yet" description="Complete a lesson or interactive lab and your XP activity will appear here." />
           </div>
         )}
       </section>

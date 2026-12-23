@@ -78,6 +78,34 @@ export function BottleneckAnalyzerPanel({
     [cpuSlug, gpuSlug, ramSlug, storageSlug, workload, resolution, catalog, benchmarks, market, retailers, dbOffers, fx],
   );
 
+  const workloadShifts = useMemo(() => {
+    const presets: { key: string; label: string; wl: BottleneckWorkload; res: "1080p" | "1440p" | "4K" }[] = [
+      { key: "esports-1080", label: "Esports · 1080p", wl: "esports", res: "1080p" },
+      { key: "aaa-1440", label: "AAA · 1440p", wl: "aaa_gaming", res: "1440p" },
+      { key: "rt-4k", label: "Heavy RT · 4K", wl: "ray_tracing_4k", res: "4K" },
+      { key: "local-ai", label: "Local AI", wl: "local_ai", res: "1440p" },
+    ];
+    return presets.map((p) => ({
+      ...p,
+      analysis: analyzeBottleneck(
+        {
+          cpuSlug: cpuSlug || undefined,
+          gpuSlug: gpuSlug || undefined,
+          ramSlug: ramSlug || undefined,
+          storageSlug: storageSlug || undefined,
+          workload: p.wl,
+          resolution: p.res,
+        },
+        catalog,
+        benchmarks,
+        market,
+        retailers,
+        dbOffers,
+        fx,
+      ),
+    }));
+  }, [cpuSlug, gpuSlug, ramSlug, storageSlug, catalog, benchmarks, market, retailers, dbOffers, fx]);
+
   const badge = LIMITER_BADGE[result.limiter];
 
   return (
@@ -150,6 +178,59 @@ export function BottleneckAnalyzerPanel({
               <option value="4K">4K (UHD)</option>
             </select>
           </div>
+        </div>
+      </div>
+
+      <div className="pc-tools-card" aria-label="Visual workload shift comparison">
+        <div className="pc-tools-card-head">
+          <div>
+            <h3 style={{ margin: 0 }}>How Limitations Shift Across Workloads</h3>
+            <p style={{ marginTop: 4 }}>Click any workload card to switch and compare CPU vs GPU vs VRAM/RAM demand for your exact parts.</p>
+          </div>
+          <div className="bn-legend">
+            <span><i className="bn-dot is-cpu" /> CPU</span>
+            <span><i className="bn-dot is-gpu" /> GPU</span>
+            <span><i className="bn-dot is-mem" /> RAM / VRAM</span>
+          </div>
+        </div>
+        <div className="bn-shift-grid">
+          {workloadShifts.map((ws) => {
+            const isActive = workload === ws.wl && (ws.wl === "local_ai" || resolution === ws.res);
+            const wsBadge = LIMITER_BADGE[ws.analysis.limiter];
+            return (
+              <button
+                key={ws.key}
+                type="button"
+                className={`bn-shift-card${isActive ? " is-active" : ""}`}
+                onClick={() => {
+                  setWorkload(ws.wl);
+                  setResolution(ws.res);
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, flexWrap: "wrap", width: "100%" }}>
+                  <strong>{ws.label}</strong>
+                  <span className={`pct-badge ${wsBadge.cls}`}>{wsBadge.label}</span>
+                </div>
+                <div className="bn-shift-bars">
+                  <div className="bn-mini-row">
+                    <span>CPU</span>
+                    <div className="pct-meter-track"><div className="bn-fill is-cpu" style={{ width: `${ws.analysis.cpuDemandScore}%` }} /></div>
+                    <small>{ws.analysis.cpuDemandScore}</small>
+                  </div>
+                  <div className="bn-mini-row">
+                    <span>GPU</span>
+                    <div className="pct-meter-track"><div className="bn-fill is-gpu" style={{ width: `${ws.analysis.gpuDemandScore}%` }} /></div>
+                    <small>{ws.analysis.gpuDemandScore}</small>
+                  </div>
+                  <div className="bn-mini-row">
+                    <span>MEM</span>
+                    <div className="pct-meter-track"><div className="bn-fill is-mem" style={{ width: `${ws.analysis.memoryDemandScore}%` }} /></div>
+                    <small>{ws.analysis.memoryDemandScore}</small>
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </div>
 

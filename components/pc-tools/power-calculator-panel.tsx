@@ -1,12 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, CheckCircle2, PlugZap, Zap } from "lucide-react";
+import { AlertTriangle, ArrowRightLeft, CheckCircle2, PlugZap, Zap } from "lucide-react";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { estimateSystemPower } from "@/lib/pc-power";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
-import type { HeadroomPolicy, MarketConfig } from "@/lib/pc-tools-types";
+import type { HeadroomPolicy, MarketConfig, PowerEstimateResult } from "@/lib/pc-tools-types";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
+
+type ChangeSnapshot = {
+  changedLabel: string;
+  prevResult: PowerEstimateResult;
+};
 
 export function PowerCalculatorPanel({
   catalog,
@@ -19,6 +24,9 @@ export function PowerCalculatorPanel({
   market: MarketConfig;
   onApplyPsu: (cat: PcPartCategory, slug: string) => void;
 }) {
+  const [cpuOverride, setCpuOverride] = useState<string>(partsMap.cpu ?? "");
+  const [gpuOverride, setGpuOverride] = useState<string>(partsMap.gpu ?? "");
+  const [psuOverride, setPsuOverride] = useState<string>(partsMap.psu ?? "");
   const [headroomPolicy, setHeadroomPolicy] = useState<HeadroomPolicy>("standard_25");
   const [extraDrives, setExtraDrives] = useState(0);
   const [extraFans, setExtraFans] = useState(0);
@@ -26,11 +34,26 @@ export function PowerCalculatorPanel({
   const [idleHours, setIdleHours] = useState(4);
   const [daysPerMonth, setDaysPerMonth] = useState(30);
   const [tariff, setTariff] = useState<number>(market.default_kwh_rate);
+  const [changeSnapshot, setChangeSnapshot] = useState<ChangeSnapshot | null>(null);
+
+  const cpus = useMemo(() => catalog.filter((p) => p.category === "cpu"), [catalog]);
+  const gpus = useMemo(() => catalog.filter((p) => p.category === "gpu"), [catalog]);
+  const psus = useMemo(() => catalog.filter((p) => p.category === "psu"), [catalog]);
+
+  const effectiveParts: PcBuildPartsMap = useMemo(
+    () => ({
+      ...partsMap,
+      cpu: cpuOverride || undefined,
+      gpu: gpuOverride || undefined,
+      psu: psuOverride || undefined,
+    }),
+    [partsMap, cpuOverride, gpuOverride, psuOverride],
+  );
 
   const result = useMemo(
     () =>
       estimateSystemPower({
-        partsMap,
+        partsMap: effectiveParts,
         catalog,
         extraDrives,
         extraFans,
@@ -41,8 +64,34 @@ export function PowerCalculatorPanel({
         idleHoursPerDay: idleHours,
         daysPerMonth,
       }),
-    [partsMap, catalog, extraDrives, extraFans, headroomPolicy, tariff, market.currency_symbol, activeHours, idleHours, daysPerMonth],
+    [effectiveParts, catalog, extraDrives, extraFans, headroomPolicy, tariff, market.currency_symbol, activeHours, idleHours, daysPerMonth],
   );
+
+  const captureChange = (label: string) => {
+    setChangeSnapshot({ changedLabel: label, prevResult: result });
+  };
+
+  const hasOverrides =
+    (cpuOverride || undefined) !== partsMap.cpu ||
+    (gpuOverride || undefined) !== partsMap.gpu ||
+    (psuOverride || undefined) !== partsMap.psu;
+
+  const delta = useMemo(() => {
+    if (!changeSnapshot) return null;
+    const prev = changeSnapshot.prevResult;
+    const peakDiff = result.peakDcW - prev.peakDcW;
+    const recDiff = result.recommendedPsuW - prev.recommendedPsuW;
+    const loadDiff =
+      result.psuLoadPctPeak !== null && prev.psuLoadPctPeak !== null
+        ? result.psuLoadPctPeak - prev.psuLoadPctPeak
+        : null;
+    const costDiff = Math.round((result.electricity.monthlyCost - prev.electricity.monthlyCost) * 100) / 100;
+    const prevConn = new Set(prev.connectorRequirements.map((c) => c.connector));
+    const addedConn = result.connectorRequirements
+      .filter((c) => !prevConn.has(c.connector))
+      .map((c) => `${c.quantity} ${c.connector}`);
+    return { peakDiff, recDiff, loadDiff, costDiff, addedConn, label: changeSnapshot.changedLabel };
+  }, [changeSnapshot, result]);
 
   const loadPct = result.psuLoadPctPeak ?? 0;
   const meterClass = result.psuCheck === "underpowered" || result.psuCheck === "form_factor_error"
@@ -57,14 +106,17 @@ export function PowerCalculatorPanel({
         <div className="pc-tools-card-head">
           <div>
             <h2><Zap size={18} style={{ display: "inline", marginRight: 6 }} aria-hidden="true" />PSU &amp; Power Calculator</h2>
-            <p>Calculates idle, typical active, and peak DC draw, PSU efficiency at the wall, cable connectors, and estimated monthly electricity cost.</p>
+            <p>Swap GPUs, CPUs, or PSUs right here to see exactly how peak draw, recommended wattage, connectors, and electricity cost change.</p>
           </div>
           <div className="pct-field">
             <label htmlFor="headroom-policy">Headroom policy</label>
             <select
               id="headroom-policy"
               value={headroomPolicy}
-              onChange={(e) => setHeadroomPolicy(e.target.value as HeadroomPolicy)}
+              onChange={(e) => {
+                captureChange("Headroom policy");
+                setHeadroomPolicy(e.target.value as HeadroomPolicy);
+              }}
             >
               <option value="standard_25">Standard (+25% headroom)</option>
               <option value="quiet_40">Quiet / Best Efficiency (+40%)</option>
@@ -72,6 +124,121 @@ export function PowerCalculatorPanel({
             </select>
           </div>
         </div>
+
+        <div className="pc-tools-grid-3">
+          <div className="pct-field">
+            <label htmlFor="pwr-cpu">Quick-swap CPU</label>
+            <select
+              id="pwr-cpu"
+              value={cpuOverride}
+              onChange={(e) => {
+                const picked = cpus.find((c) => c.slug === e.target.value);
+                captureChange(`CPU → ${picked ? `${picked.brand} ${picked.model}` : "None"}`);
+                setCpuOverride(e.target.value);
+              }}
+            >
+              <option value="">None</option>
+              {cpus.map((c) => (
+                <option key={c.slug} value={c.slug}>{c.brand} {c.model} ({c.specs.tdpW}W TDP)</option>
+              ))}
+            </select>
+          </div>
+          <div className="pct-field">
+            <label htmlFor="pwr-gpu">Quick-swap GPU</label>
+            <select
+              id="pwr-gpu"
+              value={gpuOverride}
+              onChange={(e) => {
+                const picked = gpus.find((g) => g.slug === e.target.value);
+                captureChange(`GPU → ${picked ? `${picked.brand} ${picked.model}` : "Integrated Graphics"}`);
+                setGpuOverride(e.target.value);
+              }}
+            >
+              <option value="">Integrated graphics only</option>
+              {gpus.map((g) => (
+                <option key={g.slug} value={g.slug}>{g.brand} {g.model} ({g.specs.tdpW}W)</option>
+              ))}
+            </select>
+          </div>
+          <div className="pct-field">
+            <label htmlFor="pwr-psu">Quick-swap PSU</label>
+            <select
+              id="pwr-psu"
+              value={psuOverride}
+              onChange={(e) => {
+                const picked = psus.find((p) => p.slug === e.target.value);
+                captureChange(`PSU → ${picked ? `${picked.brand} ${picked.model}` : "None"}`);
+                setPsuOverride(e.target.value);
+              }}
+            >
+              <option value="">No PSU selected</option>
+              {psus.map((p) => (
+                <option key={p.slug} value={p.slug}>{p.brand} {p.model} ({p.specs.wattage}W)</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {hasOverrides && (
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+            <button
+              type="button"
+              className="pc-tools-handoff-btn"
+              onClick={() => {
+                if (cpuOverride) onApplyPsu("cpu", cpuOverride);
+                if (gpuOverride) onApplyPsu("gpu", gpuOverride);
+                if (psuOverride) onApplyPsu("psu", psuOverride);
+              }}
+            >
+              Apply Swapped Parts to PC Builder
+            </button>
+            <button
+              type="button"
+              className="pc-tools-handoff-btn"
+              onClick={() => {
+                captureChange("Reset to PC Builder parts");
+                setCpuOverride(partsMap.cpu ?? "");
+                setGpuOverride(partsMap.gpu ?? "");
+                setPsuOverride(partsMap.psu ?? "");
+              }}
+            >
+              Reset to Builder
+            </button>
+          </div>
+        )}
+
+        {delta && (
+          <div className="power-delta-banner" role="status" aria-live="polite">
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+              <ArrowRightLeft size={16} aria-hidden="true" />
+              <strong>What Changed ({delta.label}):</strong>
+              <span className={`pct-badge ${delta.peakDiff > 0 ? "is-warn" : delta.peakDiff < 0 ? "is-ok" : "is-muted"}`}>
+                Peak {delta.peakDiff >= 0 ? "+" : ""}{delta.peakDiff}W
+              </span>
+              <span className={`pct-badge ${delta.recDiff > 0 ? "is-warn" : delta.recDiff < 0 ? "is-ok" : "is-muted"}`}>
+                Rec. PSU {delta.recDiff >= 0 ? "+" : ""}{delta.recDiff}W
+              </span>
+              {delta.loadDiff !== null && (
+                <span className={`pct-badge ${delta.loadDiff > 0 ? "is-warn" : delta.loadDiff < 0 ? "is-ok" : "is-muted"}`}>
+                  PSU Load {delta.loadDiff >= 0 ? "+" : ""}{delta.loadDiff}%
+                </span>
+              )}
+              <span className="pct-badge is-info">
+                Bill {delta.costDiff >= 0 ? "+" : ""}{market.currency_symbol}{delta.costDiff.toFixed(2)}/mo
+              </span>
+            </div>
+            <small style={{ color: "var(--color-text-muted)" }}>
+              {delta.recDiff > 0
+                ? `Higher power draw or stricter headroom raised the recommended PSU to ${result.recommendedPsuW}W+.`
+                : delta.recDiff < 0
+                  ? `Lower peak draw or lighter headroom reduced the recommended PSU to ${result.recommendedPsuW}W+.`
+                  : delta.loadDiff !== null && delta.loadDiff !== 0
+                    ? `Peak system draw stayed similar, while changing PSU capacity shifted peak load to ${result.psuLoadPctPeak}%.`
+                    : "Total wattage tier stayed unchanged with this swap."}
+              {delta.addedConn.length > 0 ? ` New cable requirement: ${delta.addedConn.join(", ")}.` : ""}
+            </small>
+          </div>
+        )}
 
         <div className="pc-tools-grid-4">
           <div className="pc-tools-stat">
@@ -228,7 +395,15 @@ export function PowerCalculatorPanel({
                     <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{s.label}</div>
                     <small style={{ color: "var(--color-text-muted)" }}>{s.reason}</small>
                   </div>
-                  <button type="button" className="pc-tools-handoff-btn" onClick={() => onApplyPsu("psu", s.slug)}>
+                  <button
+                    type="button"
+                    className="pc-tools-handoff-btn"
+                    onClick={() => {
+                      captureChange(`PSU → ${s.label}`);
+                      setPsuOverride(s.slug);
+                      onApplyPsu("psu", s.slug);
+                    }}
+                  >
                     Use PSU
                   </button>
                 </div>

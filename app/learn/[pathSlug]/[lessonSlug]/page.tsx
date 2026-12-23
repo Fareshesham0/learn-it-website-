@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Clock3 } from "lucide-react";
+import "@/app/pc-tools.css";
 import { LessonPresentation } from "@/components/lesson-presentation";
 import { LessonProgressControls } from "@/components/lesson-progress-controls";
 import { PageHeader, StatusBadge } from "@/components/site-ui";
@@ -119,7 +120,13 @@ export default async function LessonPage({ params }: PageProps) {
       </div>
 
       {hasRichContent ? (
-        <LessonPresentation content={lesson.content_json as unknown as LessonContent} sources={sources} />
+        <LessonPresentation
+          content={lesson.content_json as unknown as LessonContent}
+          sources={sources}
+          lessonSlug={lesson.slug}
+          pathSlug={path.slug}
+          isFinalMission={lesson.slug.startsWith("final-mission-")}
+        />
       ) : (
         <section className="lesson-coming-soon" aria-labelledby="coming-soon-title">
           <p className="eyebrow">Content pending</p>
@@ -134,6 +141,8 @@ export default async function LessonPage({ params }: PageProps) {
         status={progressStatus}
         authenticated={Boolean(user)}
         nextLessonHref={nextLesson ? `/learn/${path.slug}/${nextLesson.slug}` : undefined}
+        isFinalMission={lesson.slug.startsWith("final-mission-")}
+        isLastInPath={!nextLesson}
       />
 
       <nav className="lesson-navigation" aria-label="Lesson navigation">

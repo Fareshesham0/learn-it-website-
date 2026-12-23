@@ -1,8 +1,11 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Database, XpEventType } from "@/lib/supabase/database.types";
 import { getUserForClient } from "@/lib/supabase/session";
+import { XP_REWARD_GUIDE, getXpEventLabel } from "@/lib/xp-shared";
+
+export { XP_REWARD_GUIDE, getXpEventLabel };
 
 export type LevelProgress = {
   totalXp: number;
@@ -16,7 +19,8 @@ export type LevelProgress = {
 };
 
 export type RecentXpEvent = {
-  eventType: "lesson_completed" | "final_mission_completed" | "path_completed";
+  eventType: XpEventType;
+  eventKey: string;
   xpAmount: number;
   createdAt: string;
   label: string;
@@ -55,18 +59,6 @@ export function getLevelProgress(totalXp: number): LevelProgress {
   };
 }
 
-export function getXpEventLabel(eventType: RecentXpEvent["eventType"]) {
-  switch (eventType) {
-    case "final_mission_completed":
-      return "Final mission completed";
-    case "path_completed":
-      return "Learning path completed";
-    case "lesson_completed":
-    default:
-      return "Lesson completed";
-  }
-}
-
 async function getAuthenticatedUserId(supabase: SupabaseClient<Database>) {
   const user = await getUserForClient(supabase);
   return user?.id ?? null;
@@ -93,14 +85,14 @@ export async function getAuthenticatedUserXpSummary(supabase: SupabaseClient<Dat
 
 export async function getAuthenticatedUserRecentXpEvents(
   supabase: SupabaseClient<Database>,
-  limit = 5,
+  limit = 10,
 ): Promise<RecentXpEvent[]> {
   const userId = await getAuthenticatedUserId(supabase);
   if (!userId) return [];
 
   const { data, error } = await supabase
     .from("xp_events")
-    .select("event_type, xp_amount, created_at")
+    .select("event_type, event_key, xp_amount, created_at")
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -109,8 +101,24 @@ export async function getAuthenticatedUserRecentXpEvents(
 
   return (data ?? []).map((event) => ({
     eventType: event.event_type,
+    eventKey: event.event_key,
     xpAmount: event.xp_amount,
     createdAt: event.created_at,
     label: getXpEventLabel(event.event_type),
   }));
+}
+
+export async function getAuthenticatedUserEventTypes(
+  supabase: SupabaseClient<Database>,
+): Promise<Set<XpEventType>> {
+  const userId = await getAuthenticatedUserId(supabase);
+  if (!userId) return new Set();
+
+  const { data, error } = await supabase
+    .from("xp_events")
+    .select("event_type")
+    .eq("user_id", userId);
+
+  if (error) return new Set();
+  return new Set((data ?? []).map((e) => e.event_type));
 }
