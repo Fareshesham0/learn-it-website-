@@ -618,6 +618,7 @@ export function PcBuilderStudio({
             </div>
             <form
               className="quick-build-controls"
+              noValidate
               onSubmit={(e) => {
                 e.preventDefault();
                 handleQuickBuild();
@@ -631,9 +632,9 @@ export function PcBuilderStudio({
                     <input
                       id="quick-budget-input"
                       type="number"
-                      min={100}
-                      max={2000000}
-                      step={market.currency_code === "JPY" ? 5000 : 50}
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
                       value={budgetInput}
                       onChange={(e) => setBudgetInput(e.target.value)}
                       aria-label={`Target budget in ${market.currency_code}`}
