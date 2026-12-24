@@ -1079,7 +1079,7 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
 .chat-md-list { margin: 0; padding-left: 18px; list-style: disc; display: grid; gap: 5px; }
 .chat-md-list.is-ordered { list-style: decimal; }
 .chat-md-list li { padding-left: 2px; }
-.chat-md-code { padding: 1px 5px; border-radius: 5px; background: var(--color-surface-soft); border: 1px solid var(--line); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.chat-md-code, .inline-code { padding: 1px 5px; border-radius: 5px; background: var(--color-surface-soft); border: 1px solid var(--line); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .chat-md a { color: var(--green); text-decoration: underline; font-weight: 600; }
 .dark .chat-md a { color: var(--color-primary); }
 .ai-rec-list { display: grid; gap: 5px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); min-width: 0; }
@@ -1178,3 +1178,5 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
 }
 
 h1, h2, h3 { overflow-wrap: break-word; }
+
+.inline-code { overflow-wrap: anywhere; }
