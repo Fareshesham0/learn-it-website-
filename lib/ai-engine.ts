@@ -475,6 +475,7 @@ const FIX_HINTS: [string, string, number][] = [
   ["stuck (?:at|on) 80%?|not charging|plugged in", "laptop-plugged-in-not-charging", 20],
   ["overnight|bag|sleep", "battery-drains-fast-overnight", 20],
   ["dns|169\\.254|no internet", "wifi-connected-no-internet", 20],
+  ["disconnect|dropping|drops", "wifi-keeps-disconnecting", 18],
   ["bluetooth|headphone|earbud|muffled", "bluetooth-not-pairing-or-stuttering", 24],
   ["bitlocker|48.?digit|recovery key", "bitlocker-recovery-key-screen", 26],
   ["clock|date|year|cmos|cr2032", "cmos-clock-reset-settings-lost", 26],
@@ -537,6 +538,21 @@ function countOf(count: number, noun: string): string {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
+/** Greetings and thanks, which would otherwise be searched for like a problem. */
+function smallTalkReply(text: string): string | null {
+  const t = text.toLowerCase().replace(/[^a-z' ]/g, "").trim();
+  if (/^(?:hi+|hey+|hello+|yo|hiya|good (?:morning|afternoon|evening)|salam|hi there|hello there)$/.test(t)) {
+    return "Hi! What can I help you with? Tell me about a problem with your computer, ask if it can run a game, or ask how something works.";
+  }
+  if (/^(?:thanks?|thank you|thx|ty|cheers|great|perfect|awesome|nice|cool)(?: (?:so much|a lot|very much|you|man|it works|it worked))*$|^(?:that|it) (?:worked|works|fixed it|helped)(?: thanks?| thank you)?$/.test(t)) {
+    return "You're welcome! Come back any time something else comes up.";
+  }
+  if (/^(?:help|help me|can you help me|can you help|i need help|what can you do|who are you|what are you|what is this)$/.test(t)) {
+    return "I'm the Learn It helper. I can:\n\n- **Fix problems:** describe what's wrong, like \"my laptop shut off\"\n- **Check games and apps:** \"can my laptop run Valorant?\"\n- **Find shortcuts:** \"how do I take a screenshot on Mac?\"\n- **Explain things:** \"what is RAM?\"";
+  }
+  return null;
+}
+
 async function handleFixDiagnostic(
   req: AiChatRequest,
   kb: CachedKnowledge,
@@ -570,6 +586,35 @@ async function handleFixDiagnostic(
   }
 
   ranked = ranked.filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
+
+  // "That didn't fix it" carries no new symptom, so work through the causes already found, in order
+  if (askingNextCause && (prev?.candidateSlugs?.length || excluded.size > 0)) {
+    const left = (prev?.candidateSlugs ?? []).filter((slug) => !excluded.has(slug));
+    ranked = left.flatMap((slug, i) => {
+      const fix = kb.fixes.find((f) => f.slug === slug);
+      return fix && (!device || fix.device_type === "both" || fix.device_type === device) ? [{ fix, score: 100 - i }] : [];
+    });
+    if (ranked.length === 0) {
+      return {
+        reply:
+          "Those are all the likely causes I know for this problem. The next step is to **write down what you tried** and have a technician look at it: the guided check below makes a report you can hand over.\n\nIf you've noticed something else, like a sound, a light or an error message, tell me and I'll look again.",
+        recommendations: [
+          {
+            type: "fix",
+            title: "Guided check with a report for a technician",
+            subtitle: "Step by step, with safety checks",
+            href: "/build?tool=troubleshoot",
+            badge: "Guided check",
+          },
+        ],
+        sources: [],
+        followUpChips: ["Start a new problem"],
+        diagnosticState: { deviceType: device, symptomCluster: cluster, candidateSlugs: [], excludedSlugs: Array.from(excluded), turnCount },
+        highlightFixSlugs: [],
+        resolved: false,
+      };
+    }
+  }
 
   const topScore = ranked[0]?.score ?? 0;
   const threshold = Math.max(6, Math.floor(topScore * 0.45));
@@ -1197,6 +1242,22 @@ export async function runLearnItAi(
     if (agentResult) {
       return agentResult;
     }
+  }
+
+  const smallTalk = smallTalkReply(text);
+  if (smallTalk) {
+    return {
+      reply: smallTalk,
+      recommendations: [],
+      sources: [],
+      followUpChips: mode === "fix"
+        ? ["My laptop shut off", "Wi-Fi says Connected, no internet", "Computer feels very slow or keeps freezing"]
+        : ["My laptop shut off", "Can my laptop run Valorant?", "Screenshot shortcut on Mac"],
+      diagnosticState: prev ?? { candidateSlugs: [], turnCount: 0 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
   }
 
   if (mode === "fix") {

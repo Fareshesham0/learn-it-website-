@@ -135,7 +135,7 @@ export function AiChatWidget() {
         type="button"
         className="ai-fab"
         onClick={() => setOpen((o) => !o)}
-        aria-label={open ? "Close Learn It AI chat" : "Open Learn It AI chat"}
+        aria-label={open ? "Close AI chat" : "Ask AI: open the chat"}
         aria-expanded={open}
       >
         {open ? <X size={20} aria-hidden="true" /> : <Sparkles size={19} aria-hidden="true" />}

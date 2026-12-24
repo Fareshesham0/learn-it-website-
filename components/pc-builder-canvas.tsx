@@ -447,7 +447,7 @@ export function PcBuilderCanvas({
   return (
     <div className="three-canvas-shell">
       <ViewerToolbar machine={machine} autoSpin={autoSpin} onToggleSpin={() => setAutoSpin((s) => !s)} onReset={resetView} />
-      <div ref={mountRef} className="three-canvas-mount" aria-label="Interactive 3D PC Builder case preview" />
+      <div ref={mountRef} className="three-canvas-mount" role="img" aria-label="Interactive 3D PC Builder case preview" />
       {machine.message && <p className={`viewer-status is-${machine.message.tone}`} role="status">{machine.message.text}</p>}
       <p className="viewer-hint">Drag a part out, then fit it back yourself · Drag the case to rotate · Tap a part to swap · Red = conflict, amber = warning</p>
     </div>

@@ -481,7 +481,7 @@ export function Hardware3DViewer({
           </button>
         )}
       </ViewerToolbar>
-      <div ref={containerRef} className="three-canvas-mount" aria-label={`Interactive 3D ${device} viewer`} />
+      <div ref={containerRef} className="three-canvas-mount" role="img" aria-label={`Interactive 3D ${device} viewer`} />
       {machine.message && <p className={`viewer-status is-${machine.message.tone}`} role="status">{machine.message.text}</p>}
       <p className="viewer-hint">
         {device === "laptop" && !insideView && !exploded

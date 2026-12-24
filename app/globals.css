@@ -1121,7 +1121,7 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
   min-height: 320px;
   border-radius: 16px;
   background: color-mix(in srgb, currentColor 5%, transparent);
-  color: color-mix(in srgb, currentColor 60%, transparent);
+  color: color-mix(in srgb, currentColor 78%, transparent);
   font-size: 0.9rem;
 }
 
@@ -1180,3 +1180,5 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
 h1, h2, h3 { overflow-wrap: break-word; }
 
 .inline-code { overflow-wrap: anywhere; }
+
+.diag-input-row:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px var(--color-search-focus); }
