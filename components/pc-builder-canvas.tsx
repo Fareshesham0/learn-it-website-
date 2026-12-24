@@ -284,7 +284,7 @@ export function PcBuilderCanvas({
       element: renderer.domElement,
       camera,
       offsets: offsetsRef.current,
-      exit: new THREE.Vector3(1.5, 0, 0),
+      exit: new THREE.Vector3(2.1, 0, 0),
       pick: (ray) => {
         const hit = ray.intersectObjects(pickables, false)[0];
         const key: string | undefined = hit?.object.userData.part ?? hit?.object.userData.cat;

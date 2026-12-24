@@ -2074,7 +2074,7 @@ export function buildDetailedLaptopParts(tracker: ResourceTracker): {
   const screenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: screenTex, emissiveIntensity: 0.95, roughness: 0.45, envMapIntensity: 0.35 });
   addMesh(tracker, lid, plate(W, 2.5, 0.05, 0.18), lidMat, [0, 0, 0]);
   addMesh(tracker, lid, plate(W - 0.05, 2.45, 0.012, 0.16), blackMat, [0, 0, 0.025], undefined, { castShadow: false });
-  addMesh(tracker, lid, new THREE.PlaneGeometry(3.76, 2.27), screenMat, [0, 0.01, 0.033], undefined, { castShadow: false });
+  addMesh(tracker, lid, new THREE.PlaneGeometry(3.76, 2.27), screenMat, [0, 0.01, 0.033], undefined, { castShadow: false, receiveShadow: false });
   addMesh(tracker, lid, new THREE.CircleGeometry(0.018, 16), new THREE.MeshStandardMaterial({ color: 0x3b5bdb, roughness: 0.2 }), [0, 1.185, 0.034], undefined, { castShadow: false });
   const logoMat = new THREE.MeshStandardMaterial({ color: 0x9da2ab, emissive: 0xffffff, emissiveIntensity: 0.8 });
   addMesh(tracker, lid, new THREE.CircleGeometry(0.2, 40), logoMat, [0, 0.1, -0.028], [0, Math.PI, 0], { castShadow: false });

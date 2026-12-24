@@ -302,7 +302,7 @@ export function Hardware3DViewer({
       element: renderer.domElement,
       camera,
       offsets: offsetsRef.current,
-      exit: device === "desktop" ? new THREE.Vector3(1.5, 0, 0) : new THREE.Vector3(0, 0.7, 0),
+      exit: device === "desktop" ? new THREE.Vector3(2.1, 0, 0) : new THREE.Vector3(0, 0.7, 0),
       pick: (ray) => {
         const hit = visibleHit(ray);
         const key: string | undefined = hit?.object.userData.part ?? hit?.object.userData.zone;

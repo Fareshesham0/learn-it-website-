@@ -2,15 +2,19 @@ import * as THREE from "three";
 
 /** How far (scene units) a dragged part must end up from its slot to stay out. */
 const SNAP_DISTANCE = 0.45;
-const MAX_DISTANCE = 2.6;
+const MAX_DISTANCE = 2.8;
 
 export type PartOffsets = Map<string, THREE.Vector3>;
 
-/** Drags parts out of a model along the screen, and snaps them back near their slot. */
+/**
+ * Drags parts out of a model and snaps them back near their slot. A held part first moves
+ * out through the machine's open side, then slides across that plane under the pointer,
+ * so it never cuts through the case.
+ */
 export function createPartDragger(options: {
   element: HTMLElement;
   camera: THREE.Camera;
-  /** Drag distance per part; owned by the caller so it survives a scene rebuild. */
+  /** Displacement per part; owned by the caller so it survives a scene rebuild. */
   offsets: PartOffsets;
   /** Direction parts lift out of the machine, e.g. through the glass side. */
   exit: THREE.Vector3;
@@ -20,10 +24,12 @@ export function createPartDragger(options: {
 }) {
   const { element, camera, offsets, exit } = options;
   const raycaster = new THREE.Raycaster();
+  const exitDirection = exit.clone().normalize();
   const plane = new THREE.Plane();
-  const grabPoint = new THREE.Vector3();
-  const startOffset = new THREE.Vector3();
+  /** The grabbed point as it would be with the part back in its slot. */
+  const slotPoint = new THREE.Vector3();
   const hit = new THREE.Vector3();
+  const view = new THREE.Vector3();
   let held: string | null = null;
 
   const aim = (x: number, y: number) => {
@@ -40,27 +46,29 @@ export function createPartDragger(options: {
       const target = options.pick(raycaster);
       if (!target) return false;
       held = target.key;
-      grabPoint.copy(target.point);
-      startOffset.copy(offsets.get(held) ?? hit.set(0, 0, 0));
-      plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), grabPoint);
+      slotPoint.copy(target.point).sub(offsets.get(held) ?? hit.set(0, 0, 0));
+      // Seen edge-on, the exit plane can't be aimed at, so slide across the screen instead
+      const facesExit = Math.abs(camera.getWorldDirection(view).dot(exitDirection)) > 0.3;
+      plane.setFromNormalAndCoplanarPoint(facesExit ? exitDirection : view, hit.copy(slotPoint).add(exit));
       return true;
     },
     move: (x: number, y: number) => {
       if (!held) return;
       aim(x, y);
       if (!raycaster.ray.intersectPlane(plane, hit)) return;
-      offsets.set(held, hit.clone().sub(grabPoint).add(startOffset).clampLength(0, MAX_DISTANCE));
+      const slide = hit.sub(slotPoint).sub(exit).clampLength(0, MAX_DISTANCE);
+      offsets.set(held, slide.clone().add(exit));
     },
     release: () => {
       if (!held) return;
-      if ((offsets.get(held)?.length() ?? 0) < SNAP_DISTANCE) offsets.delete(held);
+      const offset = offsets.get(held);
+      if (offset && offset.distanceTo(exit) < SNAP_DISTANCE) offsets.delete(held);
       held = null;
       options.onChange([...offsets.keys()]);
     },
-    /** Adds a part's displacement to `target`, lifting it clear of the machine first. */
     applyOffset: (key: string, target: THREE.Vector3) => {
       const offset = offsets.get(key);
-      if (offset) target.add(offset).addScaledVector(exit, Math.min(1, offset.length() / 0.7));
+      if (offset) target.add(offset);
     },
     isHolding: () => held !== null,
   };
