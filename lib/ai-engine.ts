@@ -475,7 +475,7 @@ const FIX_HINTS: [string, string, number][] = [
   ["stuck (?:at|on) 80%?|not charging|plugged in", "laptop-plugged-in-not-charging", 20],
   ["overnight|bag|sleep", "battery-drains-fast-overnight", 20],
   ["dns|169\\.254|no internet", "wifi-connected-no-internet", 20],
-  ["disconnect|dropping|drops", "wifi-keeps-disconnecting", 18],
+  ["disconnect|dropping|drops", "wifi-keeps-disconnecting", 32],
   ["bluetooth|headphone|earbud|muffled", "bluetooth-not-pairing-or-stuttering", 24],
   ["bitlocker|48.?digit|recovery key", "bitlocker-recovery-key-screen", 26],
   ["clock|date|year|cmos|cr2032", "cmos-clock-reset-settings-lost", 26],
