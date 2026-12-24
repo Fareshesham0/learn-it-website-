@@ -7,6 +7,7 @@ import { LessonPresentation } from "@/components/lesson-presentation";
 import { LessonProgressControls } from "@/components/lesson-progress-controls";
 import { PageHeader, StatusBadge } from "@/components/site-ui";
 import { LESSON_ART } from "@/lib/part-art";
+import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import type { LessonContent, OfficialSource } from "@/lib/supabase/database.types";
 
@@ -32,11 +33,7 @@ function parseSources(val: unknown): OfficialSource[] {
 function LearningUnavailable() {
   return (
     <div className="page-main page-width">
-      <PageHeader
-        eyebrow="Learn"
-        title="Lesson content is not ready"
-        description="Apply the learning-data and seed migrations in Supabase, then reload this page."
-      />
+      <LoadProblem what="This lesson" />
     </div>
   );
 }
@@ -131,11 +128,7 @@ export default async function LessonPage({ params }: PageProps) {
           isFinalMission={lesson.slug.startsWith("final-mission-")}
         />
       ) : (
-        <section className="lesson-coming-soon" aria-labelledby="coming-soon-title">
-          <p className="eyebrow">Content pending</p>
-          <h2 id="coming-soon-title">Lesson seed not yet applied</h2>
-          <p>Run the latest seed migration to load all three adaptive depths for this lesson.</p>
-        </section>
+        <LoadProblem what="This lesson" />
       )}
 
       <LessonProgressControls

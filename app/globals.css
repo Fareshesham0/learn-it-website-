@@ -1160,3 +1160,5 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
 @media (prefers-reduced-motion: reduce) {
   .route-loading .skeleton { animation: none; }
 }
+
+.load-problem .button-secondary { margin-top: 12px; }

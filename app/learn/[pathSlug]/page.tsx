@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, BookOpen, Check, Circle, Clock3, Play } from "lucide-react";
 import { PageHeader, StatusBadge } from "@/components/site-ui";
+import { SignInLink } from "@/components/sign-in-link";
+import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = { title: "Learning Path" };
@@ -20,7 +22,7 @@ function formatDuration(minutes: number) {
 function LearningUnavailable() {
   return (
     <div className="page-main page-width">
-      <PageHeader eyebrow="Learn" title="Learning content is not ready" description="Apply the learning-data and seed migrations in Supabase, then reload this page." />
+      <LoadProblem what="This learning path" />
     </div>
   );
 }
@@ -84,7 +86,7 @@ export default async function LearningPathPage({ params }: PageProps) {
         {user ? (
           <div className="path-completion"><strong>{completedCount} of {lessons.length} lessons completed</strong><span>{completionPercent}% complete</span></div>
         ) : (
-          <div className="path-completion"><Link href="/login">Sign in to track your progress</Link></div>
+          <div className="path-completion"><SignInLink>Sign in to track your progress</SignInLink></div>
         )}
       </div>
 

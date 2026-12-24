@@ -261,7 +261,7 @@ export function VirtualPcAssembly({ authenticated }: { authenticated: boolean })
         </div>
 
         <div className="lab-case-wrap">
-          <svg viewBox="0 0 420 340" className="lab-svg" role="img" aria-label="Interactive virtual PC assembly chassis">
+          <svg viewBox="0 0 420 340" className="lab-svg" role="group" aria-label="Interactive virtual PC assembly chassis">
             <rect x="14" y="14" width="392" height="312" rx="18" fill="var(--color-surface-soft)" stroke={isDone ? "#1b8a6b" : "var(--color-control-border)"} strokeWidth="3" />
             <text x="30" y="34" fontSize="11" fontWeight="700" fill="var(--color-text-muted)">OPEN ATX CHASSIS — {isDone ? "POST OK · BIOS READY" : "CLICK OR DROP INTO TARGET BAY"}</text>
 

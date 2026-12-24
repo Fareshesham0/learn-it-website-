@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
   Activity,
@@ -27,6 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import { LocalTime } from "@/components/local-time";
+import { SignInLink } from "@/components/sign-in-link";
 import { PartArt } from "@/components/site-ui";
 import { useGuestImport } from "@/components/use-guest-import";
 import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
@@ -849,7 +849,7 @@ export function PcBuilderStudio({
                 {saveMessage && (
                   <p className={`auth-message auth-message-${saveMessage.ok ? "success" : "error"}`} role="status">
                     {saveMessage.text}{" "}
-                    {!authenticated && <Link href="/login" style={{ textDecoration: "underline" }}>Sign in</Link>}
+                    {!authenticated && <SignInLink returnTo="/build?tool=my-builds" style={{ textDecoration: "underline" }}>Sign in</SignInLink>}
                   </p>
                 )}
               </div>

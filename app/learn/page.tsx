@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Clock3, Cpu, Globe2, HardDrive, Keyboard, ShieldCheck, Wrench } from "lucide-react";
 import { LearningModeSelector } from "@/components/learning-mode-selector";
 import { PageHeader, ProgressBar, StatusBadge } from "@/components/site-ui";
+import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
@@ -139,9 +140,7 @@ export default async function LearnPage() {
       </div>
 
       {pathCards.length === 0 && (
-        <p className="inline-note">
-          Learning paths are currently unavailable. Check Supabase connection settings and refresh.
-        </p>
+        <LoadProblem what="The learning paths" />
       )}
     </div>
   );

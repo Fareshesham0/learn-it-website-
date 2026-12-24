@@ -24,6 +24,7 @@ import type {
   RetailerConfig,
   TroubleshootingSessionRecord,
 } from "@/lib/pc-tools-types";
+import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import type { SavedPcBuildRow } from "@/app/actions/builds";
 
@@ -173,7 +174,7 @@ export default async function BuildPage({
           initialSessions={sessions}
         />
       ) : (
-        <p className="inline-note">PC parts catalog is unavailable right now. Check Supabase connection and refresh.</p>
+        <LoadProblem what="The PC parts" />
       )}
     </div>
   );

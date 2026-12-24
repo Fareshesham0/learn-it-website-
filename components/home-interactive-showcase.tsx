@@ -189,7 +189,7 @@ export function HomeInteractiveShowcase() {
           </div>
 
           <div className="home-demo-svg-wrap">
-            <svg viewBox="0 0 380 320" className="home-demo-svg" role="img" aria-label="Interactive desktop computer case schematic">
+            <svg viewBox="0 0 380 320" className="home-demo-svg" role="group" aria-label="Interactive desktop computer case schematic">
               {/* Outer chassis */}
               <rect x="16" y="14" width="348" height="292" rx="18" fill="var(--color-surface-soft)" stroke="var(--color-control-border)" strokeWidth="3" />
               {/* Airflow fans on right */}

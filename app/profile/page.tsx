@@ -28,7 +28,7 @@ export default async function ProfilePage() {
   } catch {
     return (
       <div className="page-main page-width">
-        <PageHeader eyebrow="Profile" title="Connect your account" description="Add your Supabase project URL and public anon key to .env.local to enable account access." />
+        <PageHeader eyebrow="Profile" title="Accounts aren't available right now" description="Please try again later." />
         <p className="inline-note">Copy .env.example to .env.local, add your project values, then restart the development server.</p>
       </div>
     );
@@ -97,7 +97,7 @@ export default async function ProfilePage() {
         ) : (
           <p className="auth-message auth-message-error" role="alert">
             {profileError
-              ? "The profile table is not available yet. Apply the SQL migration in supabase/migrations to enable profile details."
+              ? "Your profile couldn't load right now. Please try again in a minute."
               : "Your profile record is not ready yet. Contact support if this continues."}
           </p>
         )}

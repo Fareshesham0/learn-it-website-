@@ -66,7 +66,7 @@ function InlineHardwareSpotter({ target }: { target: SpotTarget }) {
         <span className="pct-badge is-info">Click directly on the model</span>
       </div>
       <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--color-text-muted)" }}>Hint: {info.hint}</p>
-      <svg viewBox="0 0 380 220" className="lesson-spotter-svg" role="img" aria-label={`Interactive computer diagram — click the ${info.label}`}>
+      <svg viewBox="0 0 380 220" className="lesson-spotter-svg" role="group" aria-label={`Interactive computer diagram — click the ${info.label}`}>
         <rect x="12" y="10" width="356" height="200" rx="14" fill="var(--color-surface-soft)" stroke="var(--color-control-border)" strokeWidth="2.5" />
         <rect x="30" y="24" width="236" height="128" rx="8" fill="var(--color-surface-subtle)" stroke="var(--color-border)" strokeWidth="1.5" />
         {([

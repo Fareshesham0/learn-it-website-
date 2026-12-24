@@ -25,6 +25,12 @@ export type SavedPcBuildRow = {
   selected_offers?: Partial<Record<PcPartCategory, string>>;
 };
 
+/** The column holds up to ten digits; anything else means no budget. */
+function cleanBudget(value: unknown): number | null {
+  const budget = value === null || value === undefined ? 0 : Number(value);
+  return budget > 0 && budget < 1e9 ? budget : null;
+}
+
 export async function savePcBuildAction(input: {
   id?: string;
   name: string;
@@ -69,7 +75,7 @@ export async function savePcBuildAction(input: {
           total_price_usd: report.totalPriceUsd,
           market_code: input.marketCode || "US",
           currency_code: input.currencyCode || "USD",
-          target_budget: typeof input.targetBudget === "number" ? input.targetBudget : null,
+          target_budget: cleanBudget(input.targetBudget),
           selected_offers: (input.selectedOffers ?? {}) as unknown as Json,
         })
         .eq("id", input.id)
@@ -94,7 +100,7 @@ export async function savePcBuildAction(input: {
         total_price_usd: report.totalPriceUsd,
         market_code: input.marketCode || "US",
         currency_code: input.currencyCode || "USD",
-        target_budget: typeof input.targetBudget === "number" ? input.targetBudget : null,
+        target_budget: cleanBudget(input.targetBudget),
         selected_offers: (input.selectedOffers ?? {}) as unknown as Json,
       })
       .select(SAVED_BUILD_COLUMNS)
@@ -171,7 +177,6 @@ export async function importGuestBuildsAction(
       }
       const report = evaluatePcBuild(parts, catalog);
       const market = guest.market_code && currencyByMarket.has(guest.market_code) ? guest.market_code : "US";
-      const budget = Number(guest.target_budget);
       importedLocalIds.push(localId);
       return [{
         id: importedItemId(user.id, localId),
@@ -184,7 +189,7 @@ export async function importGuestBuildsAction(
         total_price_usd: report.totalPriceUsd,
         market_code: market,
         currency_code: currencyByMarket.get(market) ?? "USD",
-        target_budget: guest.target_budget != null && budget > 0 && budget < 1e9 ? budget : null,
+        target_budget: cleanBudget(guest.target_budget),
         selected_offers: offers as unknown as Json,
         created_at: pastDate(guest.created_at),
         updated_at: pastDate(guest.updated_at),

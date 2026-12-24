@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { ArrowRight, Award, CheckCircle2, Sparkles } from "lucide-react";
 import { completeLessonAction, startLessonAction } from "@/app/actions/learning";
+import { SignInLink } from "@/components/sign-in-link";
 import { Button, StatusBadge } from "@/components/site-ui";
 
 export function LessonProgressControls({
@@ -48,7 +49,7 @@ export function LessonProgressControls({
           </span>
           <p style={{ margin: 0 }}>Sign in to claim XP, unlock badges, and save your progress across devices.</p>
         </div>
-        <Link href="/login" className="button-primary">Sign in to claim XP</Link>
+        <SignInLink className="button-primary">Sign in to claim XP</SignInLink>
       </section>
     );
   }

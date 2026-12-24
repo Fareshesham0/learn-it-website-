@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@/app/pc-tools.css";
 import { HardwareExplorer, type ExploreLabMode, type HardwareRow } from "@/components/hardware-explorer";
 import { PageIntro } from "@/components/site-ui";
+import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
@@ -57,7 +58,7 @@ export default async function ExplorePage({
       {components.length > 0 ? (
         <HardwareExplorer components={components} authenticated={authenticated} initialMode={initialMode} />
       ) : (
-        <p className="inline-note">Hardware catalog is not available right now. Check Supabase configuration and refresh.</p>
+        <LoadProblem what="The hardware models" />
       )}
     </div>
   );

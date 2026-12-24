@@ -4,6 +4,7 @@ import { FixHubTabs } from "@/components/fix-hub-tabs";
 import type { FixGuideRow } from "@/components/fix-studio";
 import { PageHeader } from "@/components/site-ui";
 import type { TroubleshootingSessionRecord } from "@/lib/pc-tools-types";
+import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
@@ -53,6 +54,7 @@ export default async function FixPage({
         title="Let’s figure it out together"
         description="Use our safety-first guided decision tree, ask the diagnostic AI, or browse 30 officially-sourced desktop and laptop guides."
       />
+      {guides.length === 0 && <LoadProblem what="The repair guides" />}
       <FixHubTabs
         guides={guides}
         initialQuery={q}

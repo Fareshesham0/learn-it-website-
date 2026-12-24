@@ -93,7 +93,7 @@ export function ExplodedCaseDiagram({
       <svg
         viewBox="0 0 720 374"
         className="exploded-diagram-svg"
-        role="img"
+        role={onSelectCategory ? "group" : "img"}
         aria-label="Interactive exploded PC case compatibility diagram"
       >
         {/* Subtle grid background */}
