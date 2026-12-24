@@ -19,6 +19,7 @@ import {
   tagPickables,
   type BuiltPart,
 } from "@/lib/three/detailed-pc-models";
+import { attachOrbitPointerControls } from "@/lib/three/orbit-pointer-controls";
 
 type GroupEntry = {
   zone: string;
@@ -231,10 +232,6 @@ export function Hardware3DViewer({
     }
 
     // Orbit state
-    let dragging = false;
-    let moved = false;
-    let lastX = 0;
-    let lastY = 0;
     let hoveredZone: string | null = null;
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
@@ -245,47 +242,41 @@ export function Hardware3DViewer({
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     };
 
-    const onDown = (e: PointerEvent) => {
-      dragging = true;
-      moved = false;
-      lastX = e.clientX;
-      lastY = e.clientY;
+    const pickZone = (clientX: number, clientY: number): string | null => {
+      setPointer(clientX, clientY);
+      raycaster.setFromCamera(pointer, camera);
+      const zone = raycaster.intersectObjects(pickables, false)[0]?.object?.userData?.zone;
+      return typeof zone === "string" ? zone : null;
     };
-    const onMove = (e: PointerEvent) => {
-      if (dragging) {
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
-        if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+
+    const controls = attachOrbitPointerControls(renderer.domElement, {
+      onRotate: (dx, dy) => {
         thetaRef.current -= dx * 0.008;
         phiRef.current = Math.max(0.35, Math.min(2.15, phiRef.current - dy * 0.008));
-        lastX = e.clientX;
-        lastY = e.clientY;
-      } else {
-        setPointer(e.clientX, e.clientY);
-        raycaster.setFromCamera(pointer, camera);
-        const hits = raycaster.intersectObjects(pickables, false);
-        hoveredZone = hits[0]?.object?.userData?.zone ?? null;
-        renderer.domElement.style.cursor = hoveredZone ? "pointer" : "grab";
-      }
+      },
+      onPinch: (factor) => {
+        zoomTargetRef.current = Math.max(4.2, Math.min(11.5, zoomTargetRef.current * factor));
+      },
+      onTap: (clientX, clientY) => {
+        const zone = pickZone(clientX, clientY);
+        if (zone) onSelectRef.current(zone);
+      },
+    });
+    const onHover = (e: PointerEvent) => {
+      if (e.pointerType === "touch" || controls.isActive()) return;
+      hoveredZone = pickZone(e.clientX, e.clientY);
+      renderer.domElement.style.cursor = hoveredZone ? "pointer" : "grab";
     };
-    const onUp = (e: PointerEvent) => {
-      if (!moved) {
-        setPointer(e.clientX, e.clientY);
-        raycaster.setFromCamera(pointer, camera);
-        const hits = raycaster.intersectObjects(pickables, false);
-        const z = hits[0]?.object?.userData?.zone;
-        if (typeof z === "string") onSelectRef.current(z);
-      }
-      dragging = false;
+    const onLeave = () => {
+      hoveredZone = null;
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       zoomTargetRef.current = Math.max(4.2, Math.min(11.5, zoomTargetRef.current + e.deltaY * 0.004));
     };
 
-    renderer.domElement.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
+    renderer.domElement.addEventListener("pointermove", onHover);
+    renderer.domElement.addEventListener("pointerleave", onLeave);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
 
     const resizeObserver = new ResizeObserver((entriesList) => {
@@ -313,7 +304,7 @@ export function Hardware3DViewer({
       if (cablesGroup) {
         cablesGroup.visible = explodeFactor < 0.25;
       }
-      if (autoSpinRef.current && !dragging) {
+      if (autoSpinRef.current && !controls.isActive()) {
         thetaRef.current += dt * 0.35;
       }
       for (const rotor of fanRotors) {
@@ -349,9 +340,9 @@ export function Hardware3DViewer({
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      controls.dispose();
+      renderer.domElement.removeEventListener("pointermove", onHover);
+      renderer.domElement.removeEventListener("pointerleave", onLeave);
       renderer.domElement.removeEventListener("wheel", onWheel);
       tracker.dispose();
       renderer.dispose();
@@ -383,7 +374,7 @@ export function Hardware3DViewer({
         </button>
       </div>
       <div ref={containerRef} className="three-canvas-mount" aria-label={`Interactive 3D ${device} viewer`} />
-      <p className="viewer-hint">Drag to rotate · Scroll to zoom · Click any part to inspect</p>
+      <p className="viewer-hint">Drag to rotate · Scroll or pinch to zoom · Tap any part to inspect</p>
     </div>
   );
 }
