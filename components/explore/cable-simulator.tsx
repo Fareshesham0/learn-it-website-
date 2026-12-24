@@ -110,7 +110,7 @@ export function CableSimulator({ authenticated }: { authenticated: boolean }) {
           eventType: "cable_sim_completed",
           eventKey: "cable-simulator:v1",
           badgeSlug: "cable-master",
-        });
+        }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
         setXpNotice(res.message);
       } else {
         setXpNotice("All 7 cables wired accurately! Sign in to claim +40 XP and the Cable Pro badge.");

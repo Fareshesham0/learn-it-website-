@@ -115,7 +115,7 @@ export function GuidedTroubleshooterPanel({
         eventType: "diagnostic_completed",
         eventKey: `diagnostic:${activeFlow.slug}`,
         badgeSlug: "safe-diagnostician",
-      });
+      }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
       setXpNotice(res.message);
     } else {
       setXpNotice("Diagnostic report ready! Sign in to earn +20 XP and the Safe Diagnostician badge.");
@@ -208,7 +208,7 @@ export function GuidedTroubleshooterPanel({
         status,
         answers,
         summary: handoffSummary,
-      });
+      }).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", session: undefined }));
       setSaveMsg(res.message);
       if (res.ok && res.session) {
         setSessions((prev) => [res.session!, ...prev.filter((s) => s.id !== res.session!.id)]);
@@ -240,7 +240,7 @@ export function GuidedTroubleshooterPanel({
 
   const handleDeleteSession = async (id: string) => {
     if (authenticated && !id.startsWith("local-")) {
-      const res = await deleteTroubleshootingSessionAction(id);
+      const res = await deleteTroubleshootingSessionAction(id).catch(() => ({ ok: false }));
       if (!res.ok) return;
     }
     setSessions((prev) => {

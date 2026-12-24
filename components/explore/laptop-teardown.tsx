@@ -109,7 +109,7 @@ export function LaptopTeardown({ authenticated }: { authenticated: boolean }) {
           eventType: "laptop_teardown_completed",
           eventKey: "laptop-teardown:v1",
           badgeSlug: "laptop-tech",
-        });
+        }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
         setXpNotice(res.message);
       } else {
         setXpNotice("Safe laptop teardown complete! Sign in to claim +35 XP and the Laptop Caretaker badge.");

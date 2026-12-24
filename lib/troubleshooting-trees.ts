@@ -37,7 +37,7 @@ const ESCALATE_HAZARD_NODE = {
     "Never open a power supply unit (PSU) — internal capacitors store dangerous high voltage even when unplugged.",
     "Contact a certified repair technician and hand them your downloadable Diagnostic Report below.",
   ],
-  relatedGuideSlugs: ["liquid-spill-on-laptop-emergency"],
+  relatedGuideSlugs: ["swollen-laptop-battery-emergency", "liquid-spill-on-laptop-emergency"],
   options: [],
 };
 
@@ -717,7 +717,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Do NOT pry out a glued battery yourself or throw it in regular household trash.",
           "Take the device to an authorized service center or certified e-waste / battery recycler.",
         ],
-        relatedGuideSlugs: ["liquid-spill-on-laptop-emergency"],
+        relatedGuideSlugs: ["swollen-laptop-battery-emergency"],
         options: [],
       },
       "liquid-spill-stop": {

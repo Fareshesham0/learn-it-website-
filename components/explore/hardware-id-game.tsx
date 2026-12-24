@@ -194,7 +194,7 @@ export function HardwareIdGame({ authenticated }: { authenticated: boolean }) {
           eventType: "hardware_id_completed",
           eventKey: "hardware-id-game:v1",
           badgeSlug: "hardware-spotter",
-        });
+        }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
         setXpNotice(res.message);
       } else {
         setXpNotice(`Great score (${pct}%)! Sign in to claim +30 XP and the Hardware Spotter badge.`);

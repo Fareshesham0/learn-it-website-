@@ -465,7 +465,7 @@ export function PcBuilderStudio({
 
   const handleDeleteBuild = async (id: string) => {
     if (authenticated && !id.startsWith("local-")) {
-      const res = await deletePcBuildAction(id);
+      const res = await deletePcBuildAction(id).catch(() => ({ ok: false }));
       if (!res.ok) return;
     }
     setSavedBuilds((prev) => {

@@ -429,6 +429,36 @@ const CLUSTER_CATEGORIES: Record<string, string[]> = {
   "no-power": ["Power & Shutdowns", "Battery & Charging"],
 };
 
+const FILLER_WORDS = new Set([
+  "the", "and", "but", "not", "with", "from", "for", "after", "while", "when", "even", "though", "yet", "only",
+  "just", "has", "have", "are", "was", "its", "all", "any", "out", "off", "into", "than", "then", "that", "this",
+  "laptop", "computer", "desktop", "keeps", "says", "every", "still", "never", "always", "very",
+]);
+
+const meaningfulWords = (text: string) =>
+  [...new Set(text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].filter((w) => !FILLER_WORDS.has(w));
+
+/** The share of an action's words found in the message: "undo" against "Undo last action" gives a third. */
+function wordShare(query: string, action: string): number {
+  const asked = new Set(query.match(/[a-z0-9]+/g) ?? []);
+  const words = (action.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !["or", "and", "a", "the", "to", "of", "in", "on", "from", "as"].includes(w));
+  return words.length ? words.filter((w) => asked.has(w)).length / words.length : 0;
+}
+
+/** How closely a message matches one of a guide's listed symptoms, from 0 to 1. Needs two shared words. */
+function symptomMatch(query: string, fix: CachedKnowledge["fixes"][number]): number {
+  const asked = meaningfulWords(query);
+  // "crash" and "crashes" count as the same word
+  const same = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a.startsWith(b) || b.startsWith(a)));
+  let best = 0;
+  for (const symptom of [...fix.symptoms, fix.title]) {
+    const words = meaningfulWords(symptom);
+    const shared = words.filter((w) => asked.some((q) => same(q, w))).length;
+    if (shared >= 2) best = Math.max(best, shared / words.length);
+  }
+  return best;
+}
+
 /** Words that point strongly at one guide: [words, guide, points]. */
 const FIX_HINTS: [string, string, number][] = [
   ["hot|warm|heat|overheat|loud|fan|gaming", "laptop-shuts-off-when-overheating", 18],
@@ -493,6 +523,9 @@ function scoreFix(
   for (const [words, slug, points] of FIX_HINTS) {
     if (fix.slug === slug && hasWord(queryLower, words)) score += points;
   }
+
+  const match = symptomMatch(queryLower, fix);
+  if (match >= 0.5) score += Math.round(match * 24);
 
   if (device && fix.device_type !== "both") {
     score += fix.device_type === device ? 5 : -4;
@@ -820,7 +853,20 @@ function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string |
   return null;
 }
 
-function isTroubleshootIntent(lower: string, fixCluster: string | null): boolean {
+function isTroubleshootIntent(lower: string, fixCluster: string | null, fixes: CachedKnowledge["fixes"]): boolean {
+  // Someone asking to learn, compare or buy isn't reporting a fault
+  const isQuestion =
+    /^(?:what|which|who|explain|compare|define|tell me about|teach|show me|how (?:much|many|does|do i (?:choose|pick|take))|should|best|is it worth)\b/.test(lower) ||
+    /\b(?:shortcut|hotkey|screenshot|lesson|course|learn about|difference|versus|vs|price|cost|buy|recommend\w*)\b/.test(lower);
+  // "How do I upgrade my RAM" is a task; "how do I get my sound back" is a fault
+  const isTask =
+    /^how (?:do|can|to|would|should)\b/.test(lower) &&
+    !/\b(?:fix|stop|solve|repair|recover|restore|get rid|back|again|work|won'?t|not|can'?t)\b/.test(lower);
+  if (isTask) return false;
+  if (!isQuestion) {
+    if (fixes.some((fix) => symptomMatch(lower, fix) >= 0.6)) return true;
+    if (fixCluster && lower.split(/\s+/).length >= 3 && !hasHardwareSpecs(lower)) return true;
+  }
   if (
     /\b(error\s*(?:0x[0-9a-f]+|\d{3,5}|code)|van\s*\d+|bsod|blue\s*screen|crash|crashes|crashing|shut\s*off|shut\s*down|turns?\s*off|(?:won'?t|not|doesn'?t)\s*(?:turn on|boot\w*|start|charge|connect|pair|open)|doesn'?t\s*work|not\s*working|no\s*signal|black\s*screen|blank\s*screen|no\s*sound|no\s*internet|overheat\w*|flicker\w*|freez\w*|slow|laggy|spill\w*|swollen|bulg\w*|broken|fix\b|troubleshoot|diagnose|hdmi|displayport|bitlocker|boot\s*loop)\b/i.test(
       lower,
@@ -1176,7 +1222,7 @@ export async function runLearnItAi(
   const canRunTarget = extractCanRunTarget(text, hasActiveSpecCheck);
 
   // A. Active spec-check follow-up (merge specs across multiple turns before giving verdict)
-  if (hasActiveSpecCheck && prev?.specCheck && !canRunTarget && !isTroubleshootIntent(lower, fixCluster) && hasHardwareSpecs(text)) {
+  if (hasActiveSpecCheck && prev?.specCheck && !canRunTarget && !isTroubleshootIntent(lower, fixCluster, kb.fixes) && hasHardwareSpecs(text)) {
     const mergedSpecs = mergeUserSpecs(prev.userSpecs, parseUserHardwareSpecs(text));
     const hasGpuOrMac = Boolean(mergedSpecs.gpuLabel || mergedSpecs.isAppleSilicon || mergedSpecs.os === "macos");
     if (!hasGpuOrMac) {
@@ -1263,7 +1309,7 @@ export async function runLearnItAi(
   }
 
   // C. Troubleshooting / Fix routing (in global mode too!)
-  if (isTroubleshootIntent(lower, fixCluster)) {
+  if (isTroubleshootIntent(lower, fixCluster, kb.fixes)) {
     return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
   }
   if (prev?.symptomCluster && prev.symptomCluster !== "general" && (fixCluster || !/shortcut|hotkey|explain|^(?:who|which|what(?:'s| is| are| does)|how (?:much|many)|should i|is it|difference)\b/i.test(lower))) {
@@ -1318,7 +1364,12 @@ export async function runLearnItAi(
   const pathById = new Map(kb.paths.map((p) => [p.id, p]));
 
   // Shortcut intent
-  const shortcutIntent = hasWord(lower, "shortcut|hotkey|key|press|screenshot|lock screen|close tab|new folder|rename|task manager|force quit|spotlight");
+  // "How do I undo?" asks for a shortcut even though it never says so
+  const asksHow = /^how (?:do|can|to|would)\b/.test(lower) && !/\bthermal\b/.test(lower);
+  const shortcutIntent =
+    hasWord(lower, "shortcut|hotkey|key|press|screenshot|lock screen|close tab|new folder|rename|task manager|force quit|spotlight") ||
+    (asksHow && /\b(?:copy|cut|paste|undo|redo|select all|minimi[sz]e|maximi[sz]e|snap|lock (?:my |the )?(?:screen|pc|computer|laptop|mac)|switch between)\b/.test(lower)) ||
+    (asksHow && kb.shortcuts.some((s) => wordShare(lower, s.action) >= 0.65));
   const osHint = /\b(mac|macos|macbook|apple)\b/.test(lower)
     ? "macos"
     : /\b(linux|ubuntu|gnome)\b/.test(lower)
@@ -1335,7 +1386,9 @@ export async function runLearnItAi(
         if (matchesTerm(s.action, t)) score += 5;
         else if (matchesTerm(hay, t)) score += 2;
       }
+      score += Math.round(wordShare(lower, s.action) * 12);
       if (osHint && s.os === osHint) score += 6;
+      else if (!osHint && s.os === "windows") score += 5;
       if (shortcutIntent) score += 2;
       return { s, score };
     })

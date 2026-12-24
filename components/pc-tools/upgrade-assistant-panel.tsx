@@ -142,7 +142,7 @@ export function UpgradeAssistantPanel({
     };
 
     if (authenticated) {
-      const res = await saveExistingPcProfileAction(payload);
+      const res = await saveExistingPcProfileAction(payload).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", profile: undefined }));
       setSaveMsg({ ok: res.ok, text: res.message });
       if (res.ok && res.profile) {
         setProfiles((prev) => [res.profile!, ...prev.filter((p) => p.id !== res.profile!.id)]);
@@ -168,7 +168,7 @@ export function UpgradeAssistantPanel({
   const handleDeleteProfile = async (id?: string) => {
     if (!id) return;
     if (authenticated && !id.startsWith("local-")) {
-      const res = await deleteExistingPcProfileAction(id);
+      const res = await deleteExistingPcProfileAction(id).catch(() => ({ ok: false }));
       if (!res.ok) return;
     }
     setProfiles((prev) => {

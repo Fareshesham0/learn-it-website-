@@ -292,7 +292,7 @@ export function ShortcutsStudio({
         eventType: "daily_shortcut_completed",
         eventKey: `daily-shortcut:${todayKey}`,
         badgeSlug: "shortcut-sprinter",
-      });
+      }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
       setXpToast(res.message);
     } else {
       setXpToast("Daily Challenge complete! Sign in to claim +25 XP and the Shortcut Sprinter badge.");
