@@ -369,7 +369,7 @@ export const internetAndNetworkingPath: SeedLearningPath = {
           ],
           practicalSteps: [
             { os: "Windows", step: "Run ipconfig /all to check IP, Gateway, and DNS; run ipconfig /flushdns to clear stale records." },
-            { os: "macOS", step: "System Settings → Network → Details → DNS/TCP-IP; flush cache via sudo dscacheutil -flushcache." },
+            { os: "macOS", step: "System Settings → Network → Details → DNS/TCP-IP; flush cache via sudo dscacheutil -flushcache; sudo killall -HUP mDNSResponder." },
             { os: "Linux", step: "Run resolvectl status (systemd-resolved) or ip route to inspect DNS servers and default gateway." },
           ],
           keyTakeaway: "If `ping 1.1.1.1` succeeds while websites fail to load, your connection works — DNS is the culprit!",
