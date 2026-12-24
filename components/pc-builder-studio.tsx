@@ -902,7 +902,7 @@ export function PcBuilderStudio({
               <div className="parts-toolbar">
                 <div>
                   <h3>{activeCategoryMeta.label}</h3>
-                  <small>{visibleParts.length} options</small>
+                  <small role="status">{visibleParts.length} {visibleParts.length === 1 ? "option" : "options"}</small>
                 </div>
                 <div className="parts-toolbar-filters">
                   <input

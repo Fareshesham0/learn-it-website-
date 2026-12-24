@@ -5,7 +5,7 @@ import { AlertTriangle, ExternalLink, Gauge, Monitor } from "lucide-react";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { BENCHMARK_TITLES } from "@/lib/data/benchmarks";
 import { estimatePerformance } from "@/lib/pc-benchmarks";
-import type { PcPartRecord } from "@/lib/pc-compatibility";
+import { partsByName, type PcPartRecord } from "@/lib/pc-compatibility";
 import type {
   BenchmarkRecord,
   BenchmarkResolution,
@@ -39,9 +39,9 @@ export function PerformanceLabPanel({
   const [upscaling, setUpscaling] = useState<UpscalingMode>("Native");
   const [nowMs] = useState(() => Date.now());
 
-  const cpus = useMemo(() => catalog.filter((p) => p.category === "cpu"), [catalog]);
-  const gpus = useMemo(() => catalog.filter((p) => p.category === "gpu"), [catalog]);
-  const rams = useMemo(() => catalog.filter((p) => p.category === "ram"), [catalog]);
+  const cpus = useMemo(() => partsByName(catalog, "cpu"), [catalog]);
+  const gpus = useMemo(() => partsByName(catalog, "gpu"), [catalog]);
+  const rams = useMemo(() => partsByName(catalog, "ram"), [catalog]);
 
   const isBlender = title.includes("Blender") || title.includes("PugetBench");
 

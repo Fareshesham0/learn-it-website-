@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Check, ExternalLink, GitCompare, Search, ShieldAlert, Tag } from "lucide-react";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
-import { ALL_PART_CATEGORIES, type PcPartRecord } from "@/lib/pc-compatibility";
+import { ALL_PART_CATEGORIES, partsByName, type PcPartRecord } from "@/lib/pc-compatibility";
 import {
   calculateAuthoritativeBuildTotal,
   formatMoney,
@@ -123,7 +123,7 @@ export function PriceFinderPanel({
   );
 
   const comparePool = useMemo(
-    () => catalog.filter((p) => p.category === compareCat),
+    () => partsByName(catalog, compareCat),
     [catalog, compareCat],
   );
   const partA = comparePool.find((p) => p.slug === compareA) ?? comparePool[0];

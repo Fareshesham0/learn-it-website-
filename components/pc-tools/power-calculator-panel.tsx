@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowRightLeft, CheckCircle2, PlugZap, Zap } from "lucide-react";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { estimateSystemPower } from "@/lib/pc-power";
-import type { PcPartRecord } from "@/lib/pc-compatibility";
+import { partsByName, type PcPartRecord } from "@/lib/pc-compatibility";
 import type { HeadroomPolicy, MarketConfig, PowerEstimateResult } from "@/lib/pc-tools-types";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 
@@ -39,9 +39,9 @@ export function PowerCalculatorPanel({
   const [tariff, setTariff] = useState<number>(market.default_kwh_rate);
   const [changeSnapshot, setChangeSnapshot] = useState<ChangeSnapshot | null>(null);
 
-  const cpus = useMemo(() => catalog.filter((p) => p.category === "cpu"), [catalog]);
-  const gpus = useMemo(() => catalog.filter((p) => p.category === "gpu"), [catalog]);
-  const psus = useMemo(() => catalog.filter((p) => p.category === "psu"), [catalog]);
+  const cpus = useMemo(() => partsByName(catalog, "cpu"), [catalog]);
+  const gpus = useMemo(() => partsByName(catalog, "gpu"), [catalog]);
+  const psus = useMemo(() => partsByName(catalog, "psu"), [catalog]);
 
   const effectiveParts: PcBuildPartsMap = useMemo(
     () => ({

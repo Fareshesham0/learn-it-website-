@@ -262,7 +262,7 @@ export function estimateSystemPower(input: {
       wattage: p.specs.wattage ?? 0,
       efficiency: p.specs.efficiency ?? "80 PLUS",
       atx3: Boolean(p.specs.atx3),
-      reason: `${p.specs.wattage}W ${p.specs.efficiency}${p.specs.atx3 ? " · native 12V-2x6" : ""}`,
+      reason: `${p.specs.wattage}W ${p.specs.efficiency ?? "80 PLUS"}${p.specs.atx3 ? " · native 12V-2x6" : ""}`,
     }));
 
   // Monthly electricity cost formula:

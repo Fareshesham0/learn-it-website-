@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import { buildCatalog } from "@/lib/catalog";
+import { hasFullSpecs } from "@/lib/pc-compatibility";
 import {
   evaluateCanRun,
   hasHardwareSpecs,
@@ -18,7 +19,7 @@ import {
   type ChatHistoryTurn,
   type SiteSearchItem,
 } from "@/lib/openai-agent";
-import type { Database, LearningMode, OfficialSource } from "@/lib/supabase/database.types";
+import type { Database, LearningMode, OfficialSource, PcPartCategory, PcPartSpecs } from "@/lib/supabase/database.types";
 
 export type AiRecommendation = {
   type: "lesson" | "shortcut" | "hardware" | "fix" | "pc-part" | "external";
@@ -102,6 +103,10 @@ type CachedKnowledge = {
     price_usd: number;
     summary: string;
     official_url: string;
+    specs: PcPartSpecs;
+    price_retailer?: string;
+    price_checked_at?: string;
+    sold_out?: boolean;
   }[];
   fixes: {
     slug: string;
@@ -143,7 +148,7 @@ async function getKnowledge(): Promise<CachedKnowledge> {
     supabase.from("lessons").select("id, path_id, slug, title, summary, content_json, sources").eq("is_published", true),
     supabase.from("shortcuts").select("slug, os, category, action, keys, description, source_title, source_url"),
     supabase.from("hardware_components").select("slug, name, short_name, device_type, summary, sources"),
-    supabase.from("pc_parts").select("id, slug, category, brand, model, price_usd, summary, official_url"),
+    supabase.from("pc_parts").select("id, slug, category, brand, model, price_usd, specs, summary, official_url"),
     supabase.from("troubleshooting_guides").select("slug, title, device_type, category, difficulty_level, difficulty_label, estimated_minutes, tools_needed, safety_notes, symptoms, summary, diagnostic_tags, sources"),
     supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
   ]);
@@ -337,6 +342,84 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+type KnownPart = CachedKnowledge["parts"][number];
+
+function partPriceText(p: KnownPart): string {
+  if (p.sold_out) return "No US store we checked has it new right now.";
+  const price = `$${p.price_usd.toLocaleString("en-US", { minimumFractionDigits: p.price_usd % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  if (!p.price_checked_at) return `Launch price: ${price}.`;
+  const date = new Date(p.price_checked_at).toLocaleDateString("en-US", {
+    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+  });
+  return `US price: ${price} (${p.price_retailer ?? "store"}, ${date}).`;
+}
+
+const partPublisher = (p: KnownPart) => (p.official_url.includes("planmypc.com") ? "PlanMyPC" : p.brand);
+
+const PART_WORDS: [RegExp, PcPartCategory, string][] = [
+  [/\bcase fans?\b/, "fan", "Case fans"],
+  [/\bcoolers?\b/, "cooler", "Coolers"],
+  [/\b(?:motherboards?|mobos?)\b/, "motherboard", "Motherboards"],
+  [/\b(?:hard drives?|hdds?)\b/, "hdd", "Hard drives"],
+  [/\b(?:power suppl(?:y|ies)|psus?)\b/, "psu", "Power supplies"],
+  [/\b(?:pc|computer) cases?\b/, "case", "PC cases"],
+  [/\b(?:ssds?|nvme)\b/, "storage", "SSDs"],
+  [/\b(?:graphics cards?|gpus?|video cards?)\b/, "gpu", "Graphics cards"],
+  [/\b(?:cpus?|processors?)\b/, "cpu", "Processors"],
+];
+
+/** Answers "recommend a hard drive" and "which cooler for a Ryzen 5 7600" with parts that fit, cheapest first. */
+function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
+  if (!/\b(?:recommend|suggest|which|cheap|cheapest|best|good|buy)\b/.test(lower)) return null;
+  if (/\b(?:vs|versus|or|better|temps?|temperature|settings?|clean|cleaning|noisy|loud|broken|failing|do i have|is my)\b/.test(lower)) return null;
+  const wanted = PART_WORDS.find(([words]) => words.test(lower));
+  if (!wanted) return null;
+  const [, category, label] = wanted;
+
+  // "ryzen 5 7600x" and "i5 14600k" both hinge on the model number, matched whole
+  const numbers = new Set(lower.match(/\b\d{3,5}[a-z0-9]*\b/g) ?? []);
+  const cpu = parts.find(
+    (p) => p.category === "cpu" && p.model.toLowerCase().split(/[\s-]+/).some((word) => /\d{3}/.test(word) && numbers.has(word)),
+  );
+  // A model number we can't place means the question is about something more specific
+  if (numbers.size > 0 && (!cpu || (category !== "cooler" && category !== "motherboard"))) return null;
+
+  const fits = parts
+    .filter((p) => p.category === category && !p.sold_out && hasFullSpecs({ category, specs: p.specs }))
+    .filter((p) => {
+      if (!cpu) return true;
+      if (category === "motherboard") return p.specs.socket === cpu.specs.socket;
+      return (
+        Boolean(p.specs.supportedSockets?.includes(cpu.specs.socket ?? "")) &&
+        (p.specs.maxTdpW ?? 0) >= (cpu.specs.maxTurboW ?? cpu.specs.tdpW ?? 0)
+      );
+    })
+    .sort((a, b) => a.price_usd - b.price_usd)
+    .slice(0, 3);
+  if (fits.length === 0) return null;
+
+  const heading = cpu
+    ? `${label} that fit the **${cpu.brand} ${cpu.model}**, cheapest first:`
+    : `${label} in our list, cheapest first:`;
+  return {
+    reply: `${heading}\n\n${fits.map((p) => `- **${p.brand} ${p.model}**: ${p.summary} ${partPriceText(p)}`).join("\n")}\n\nOpen **PC Builder** below to see more and check that everything fits together.`,
+    recommendations: fits.map((p) => ({
+      type: "pc-part",
+      title: `${p.brand} ${p.model}`,
+      subtitle: p.summary,
+      href: "/build",
+      badge: p.category.toUpperCase(),
+      sourceUrl: p.official_url,
+    })),
+    sources: fits.map((p) => ({ title: `${p.brand} ${p.model}`, publisher: partPublisher(p), url: p.official_url })),
+    followUpChips: ["What does a GPU do?", "What is RAM?", "Can my PC run God of War?"],
+    diagnosticState: { candidateSlugs: [], turnCount: 1 },
+    highlightFixSlugs: [],
+    resolved: false,
+    provider: "fallback",
+  };
+}
+
 function matchesTerm(haystack: string, term: string): boolean {
   if (!term) return false;
   const escaped = escapeRegExp(term);
@@ -382,7 +465,14 @@ function expandTerms(normalizedLower: string): string[] {
       });
     }
   }
-  return Array.from(terms);
+  // "Hard drive" is storage, not "hard"ware; cleaning fans is about dust, not disk space
+  const isHardDrive = /\bhard (?:drive|disk)s?\b/.test(normalizedLower);
+  if (isHardDrive) terms.add("storage");
+  const isDusting =
+    /\bclean(?:ing)?\b(?! up)/.test(normalizedLower) &&
+    /\b(?:fans?|vents?|heatsink|filters?|pc|computer|laptop|case)\b/.test(normalizedLower);
+  if (isDusting) ["dust", "airflow"].forEach((term) => terms.add(term));
+  return Array.from(terms).filter((term) => !(isHardDrive && term === "hard"));
 }
 
 /** Whole words only, so "Steam" isn't "tea" and "update" isn't "date". Common endings are allowed. */
@@ -1172,7 +1262,7 @@ function searchInternalCatalog(
             title: `${p.brand} ${p.model}`,
             href: "/build",
             badge: p.category.toUpperCase(),
-            summary: p.summary,
+            summary: `${p.summary} ${partPriceText(p)}`,
             sourceUrl: p.official_url,
           },
         });
@@ -1460,6 +1550,10 @@ export async function runLearnItAi(
     .sort((a, b) => b.score - a.score)
     .slice(0, 4);
 
+  const advice = shortcutIntent ? null : partAdvice(lower, kb.parts);
+  if (advice) return advice;
+
+  const asksPrice = /\b(?:price|prices|cost|costs|how much|cheap|cheapest)\b/.test(lower);
   const isDefinitionQuery = /^(?:what(?:'s| is| are)|who is|explain|tell me about)\s+/i.test(lower);
 
   const lessonHits = kb.lessons
@@ -1496,11 +1590,14 @@ export async function runLearnItAi(
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
+  // "What is a gigabyte?" isn't about the brand
+  const partTerms =
+    isDefinitionQuery && specificTerms.length === 1 && !/\d/.test(specificTerms[0]) ? [] : specificTerms;
   const partHits = kb.parts
     .map((p) => {
       let score = 0;
       const primary = `${p.brand} ${p.model}`;
-      if (!specificTerms.some((t) => matchesTerm(primary, t))) return { p, score: 0 };
+      if (!partTerms.some((t) => matchesTerm(primary, t))) return { p, score: 0 };
       const hay = `${primary} ${p.category} ${p.summary}`;
       for (const t of specificTerms) {
         if (matchesTerm(p.brand, t)) score += 5;
@@ -1615,7 +1712,7 @@ export async function runLearnItAi(
       badge: p.category.toUpperCase(),
       sourceUrl: p.official_url,
     });
-    addSource({ title: `${p.brand} ${p.model}`, publisher: p.brand, url: p.official_url });
+    addSource({ title: `${p.brand} ${p.model}`, publisher: partPublisher(p), url: p.official_url });
   });
 
   fixHits.forEach(({ f }) => {
@@ -1636,12 +1733,12 @@ export async function runLearnItAi(
     const top = shortcutHits[0].s;
     const osName = top.os === "macos" ? "macOS" : top.os === "linux" ? "Linux (GNOME)" : "Windows";
     reply = `On **${osName}**, press **${top.keys.join(" + ")}** to **${top.action.toLowerCase()}**. ${top.description}\n\nRelated shortcuts are linked below — click any to open the Shortcut Trainer.`;
-  } else if (lessonHits.length > 0) {
+  } else if (lessonHits.length > 0 && !(asksPrice && partHits.length > 0)) {
     const top = lessonHits[0].l;
     reply = `**${top.title}** — ${top.learnerLead}\n\nOpen the linked lesson or official docs below for the full walkthrough.`;
   } else if (partHits.length > 0) {
     const p = partHits[0].p;
-    reply = `**${p.brand} ${p.model}** — ${p.summary}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances.`;
+    reply = `**${p.brand} ${p.model}** — ${p.summary} ${partPriceText(p)}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances.`;
   } else if (fixHits.length > 0) {
     const f = fixHits[0].f;
     reply = `That sounds closest to **${f.title}** (Difficulty ${f.difficulty_level}/5 · ${f.difficulty_label}). Open the guide below and walk through each step!`;

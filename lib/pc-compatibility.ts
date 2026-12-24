@@ -119,6 +119,13 @@ function thingsToConfirm(picked: Partial<Record<PcPartCategory, PcPartRecord>>) 
   return list;
 }
 
+/** One category in A to Z order, for dropdowns that are too long to scan otherwise. */
+export function partsByName(catalog: PcPartRecord[], category: PcPartCategory): PcPartRecord[] {
+  return catalog
+    .filter((p) => p.category === category)
+    .sort((a, b) => `${a.brand} ${a.model}`.localeCompare(`${b.brand} ${b.model}`, "en", { numeric: true }));
+}
+
 export function evaluatePcBuild(
   selectedSlugs: PcBuildPartsMap,
   catalog: PcPartRecord[],
