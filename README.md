@@ -39,3 +39,9 @@ curl -H "Authorization: Bearer $CRON_SECRET" "https://your-site/api/cron/refresh
 ```
 
 Raise `PRICE_SEARCHES_PER_DAY` (up to 40) on a paid SerpApi plan for fresher prices.
+
+## AI chat limits
+
+With `OPENAI_API_KEY` set, the chat uses OpenAI within daily limits: 15 messages for guests, 40 for signed-in users, and `AI_DAILY_SITE_LIMIT` (default 300) for the whole site. Past a limit, visitors get the free built-in answers.
+
+The limits are shared across servers only when `SUPABASE_SERVICE_ROLE_KEY` is set and [`supabase/migrations/20261224010000_ai_quota_and_xp_keys.sql`](supabase/migrations/20261224010000_ai_quota_and_xp_keys.sql) has been run. Otherwise each server counts on its own, which is weaker. Also set a monthly budget in your OpenAI account.

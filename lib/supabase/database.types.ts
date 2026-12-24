@@ -1027,6 +1027,10 @@ export type Database = {
       };
     };
     Functions: {
+      consume_ai_quota: {
+        Args: { p_bucket: string; p_visitor_limit: number; p_site_limit: number };
+        Returns: boolean;
+      };
       award_activity_xp: {
         Args: {
           p_event_type: ActivityXpEventType;

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { useMachine, ViewerToolbar } from "@/components/viewer-controls";
-import { isRemovable } from "@/lib/power-on-check";
+import { BOARD_PARTS, findBlocker, isRemovable } from "@/lib/power-on-check";
 import type { CompatibilityReport, PcPartRecord } from "@/lib/pc-compatibility";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 import {
@@ -91,7 +91,7 @@ export function PcBuilderCanvas({
   const onSelectRef = useRef(onSelectCategory);
   const emptySlots = (Object.keys(report.slotStatus) as PcPartCategory[]).filter((c) => report.slotStatus[c] === "empty");
   const machine = useMachine("desktop", emptySlots);
-  const { offsetsRef, stutterRef, live } = machine;
+  const { offsetsRef, stutterRef, live, setHint } = machine;
 
   useEffect(() => {
     autoSpinRef.current = autoSpin;
@@ -160,7 +160,10 @@ export function PcBuilderCanvas({
       pos: [number, number, number],
     ) => {
       built.group.position.set(...pos);
-      applyPartStatusTint(built, getPartTint(report.slotStatus[cat], selectedCategory === cat));
+      const tint = getPartTint(report.slotStatus[cat], selectedCategory === cat);
+      // The case is so large that a full-strength glow would wash out all its detail
+      if (cat === "case") tint.emissiveIntensity *= 0.25;
+      applyPartStatusTint(built, tint);
       tagPickables(built.group, "cat", cat, pickables);
       root.add(built.group);
       fanRotors.push(...built.fanRotors);
@@ -279,10 +282,19 @@ export function PcBuilderCanvas({
     const gpuCables = root.getObjectsByProperty("name", GPU_CABLE);
     const power = createPowerState(lightMats, fanRotors, live.current.running ? 1 : 0);
     stutterRef.current = power.stutter;
-    const target = new THREE.Vector3();
+    const homes = new Map(movable.map((m) => [m.key, m.home]));
     const dragger = createPartDragger({
       element: renderer.domElement,
+      scene,
       camera,
+      tracker,
+      parts: movable,
+      homeOf: (key, out) => out.copy(homes.get(key)!),
+      onBoard: BOARD_PARTS,
+      body: pcCase.group,
+      blockedBy: (key) =>
+        findBlocker("desktop", key, (p) => report.slotStatus[p as PcPartCategory] !== "empty" && !offsetsRef.current.has(p)),
+      onHint: setHint,
       offsets: offsetsRef.current,
       exit: new THREE.Vector3(2.1, 0, 0),
       pick: (ray) => {
@@ -344,13 +356,10 @@ export function PcBuilderCanvas({
 
       tracker.argbTexture.offset.x -= dt * 0.12;
       power.update(dt, live.current.running);
-      for (const part of movable) {
-        target.copy(part.home);
-        dragger.applyOffset(part.key, target);
-        part.group.position.lerp(target, dragger.isHolding() ? 0.4 : 0.18);
-      }
+      dragger.update(performance.now() / 1000);
       if (glass) glass.visible = offsetsRef.current.size === 0;
-      for (const cable of gpuCables) cable.visible = !offsetsRef.current.has("gpu") && !offsetsRef.current.has("psu");
+      cables.visible = !offsetsRef.current.has("motherboard") && !offsetsRef.current.has("psu");
+      for (const cable of gpuCables) cable.visible = !offsetsRef.current.has("gpu");
 
       if (autoSpinRef.current && !controls.isActive()) {
         thetaRef.current += dt * 0.35;
@@ -378,7 +387,7 @@ export function PcBuilderCanvas({
       tracker.dispose();
       renderer.dispose();
     };
-  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, gpuPart, casePart, coolerPart, psuPart, live, offsetsRef, stutterRef]);
+  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, gpuPart, casePart, coolerPart, psuPart, live, offsetsRef, stutterRef, setHint]);
 
   if (viewMode === "2d" || webglError) {
     const cls = (cat: PcPartCategory) =>
@@ -430,8 +439,8 @@ export function PcBuilderCanvas({
     <div className="three-canvas-shell">
       <ViewerToolbar machine={machine} autoSpin={autoSpin} onToggleSpin={() => setAutoSpin((s) => !s)} onReset={resetView} />
       <div ref={mountRef} className="three-canvas-mount" aria-label="Interactive 3D PC Builder case preview" />
-      {machine.message && <p className="viewer-status" role="status">{machine.message}</p>}
-      <p className="viewer-hint">Drag a part to pull it out · Drag the case to rotate · Tap a part to swap · Red = conflict, amber = warning</p>
+      {machine.message && <p className={`viewer-status is-${machine.message.tone}`} role="status">{machine.message.text}</p>}
+      <p className="viewer-hint">Drag a part out, then fit it back yourself · Drag the case to rotate · Tap a part to swap · Red = conflict, amber = warning</p>
     </div>
   );
 }

@@ -83,13 +83,18 @@ export function AiChatWidget() {
           history,
         }),
       });
-      const data = (await res.json()) as AiChatResponse;
+      const data = (await res.json()) as AiChatResponse & { error?: string };
+      if (!res.ok || !data.reply) {
+        const text = data.error ?? "Something went wrong. Please try again.";
+        setMessages((prev) => [...prev, { role: "assistant", text }]);
+        return;
+      }
       setDiagState(data.diagnosticState ?? null);
       setMessages((prev) => [
         ...prev,
         {
           role: "assistant",
-          text: data.reply ?? "Here's what I found.",
+          text: data.reply,
           recommendations: data.recommendations?.slice(0, 3),
           sources: data.sources,
           chips: data.followUpChips,

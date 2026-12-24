@@ -1095,14 +1095,18 @@ function formatSavedSpecsSummary(specs: UserHardwareSpecs): string {
   return parts.join(" · ");
 }
 
-export async function runLearnItAi(req: AiChatRequest): Promise<AiChatResponse> {
+/** `allowPaidAi` runs only when a paid model is about to be called, so free answers cost no allowance. */
+export async function runLearnItAi(
+  req: AiChatRequest,
+  allowPaidAi: () => Promise<boolean>,
+): Promise<AiChatResponse> {
   const kb = await getKnowledge();
   const mode = req.mode;
   const text = req.message.trim();
   const { normalized: lower } = normalizeQuery(text);
   const prev = req.diagnosticState;
 
-  if (isOpenAiConfigured()) {
+  if (isOpenAiConfigured() && (await allowPaidAi())) {
     const agentResult = await runOpenAiAgent({
       message: text,
       history: req.history ?? [],

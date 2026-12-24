@@ -1,7 +1,15 @@
 import { NextResponse } from "next/server";
 import { runLearnItAi, type AiChatRequest } from "@/lib/ai-engine";
+import { allowBurst, takePaidAiRequest } from "@/lib/ai-quota";
 
 export async function POST(request: Request) {
+  if (!allowBurst(request)) {
+    return NextResponse.json(
+      { error: "You're sending messages very quickly. Wait a minute, then try again." },
+      { status: 429, headers: { "Retry-After": "60" } },
+    );
+  }
+
   try {
     const body = (await request.json()) as Partial<AiChatRequest>;
     const message = typeof body.message === "string" ? body.message.trim().slice(0, 600) : "";
@@ -34,13 +42,10 @@ export async function POST(request: Request) {
         content: item.content.trim().slice(0, 1500),
       }));
 
-    const result = await runLearnItAi({
-      message,
-      mode,
-      learningMode,
-      diagnosticState: body.diagnosticState ?? null,
-      history,
-    });
+    const result = await runLearnItAi(
+      { message, mode, learningMode, diagnosticState: body.diagnosticState ?? null, history },
+      () => takePaidAiRequest(request),
+    );
 
     return NextResponse.json(result);
   } catch (err) {
