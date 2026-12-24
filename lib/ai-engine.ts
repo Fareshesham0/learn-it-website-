@@ -195,6 +195,7 @@ const STOP_WORDS = new Set([
   "what", "how", "why", "when", "where", "which", "who", "can", "could", "will", "would", "should",
   "about", "after", "before", "then", "than", "also", "very", "too", "some", "any", "show", "tell",
   "say", "says", "change", "like", "know", "need", "want", "try", "tried", "turn", "turns", "keeps", "keep",
+  "much", "many",
 ]);
 
 const TYPO_MAP: Record<string, string> = {
@@ -366,18 +367,32 @@ const PART_WORDS: [RegExp, PcPartCategory, string][] = [
   [/\b(?:ssds?|nvme)\b/, "storage", "SSDs"],
   [/\b(?:graphics cards?|gpus?|video cards?)\b/, "gpu", "Graphics cards"],
   [/\b(?:cpus?|processors?)\b/, "cpu", "Processors"],
+  [/\b(?:ram|memory)\b/, "ram", "Memory kits"],
 ];
+
+/** "under $500" or "less than 500 dollars"; other currencies are left to the Build page. */
+function readUsdBudget(lower: string): { usd: number; phrase: string } | null {
+  if (/\b(?:rm|myr|ringgit|eur|euros?|gbp|pounds?|yen|jpy|rupees?|inr)\b|[€£¥₹]|\brm\d/.test(lower)) return null;
+  const match = lower.match(/\b(?:under|below|less than|up to|max(?:imum)?|around|about)\s+\$?\s?(\d[\d,]*)(?![\d,a-z])(?!\s*(?:gb|tb|w|watts?|mm|hz|fps|mhz)\b)/);
+  const usd = match ? Number(match[1].replaceAll(",", "")) : 0;
+  return match && usd > 0 ? { usd, phrase: match[0] } : null;
+}
 
 /** Answers "recommend a hard drive" and "which cooler for a Ryzen 5 7600" with parts that fit, cheapest first. */
 function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
-  if (!/\b(?:recommend|suggest|which|cheap|cheapest|best|good|buy)\b/.test(lower)) return null;
+  const budget = readUsdBudget(lower);
+  const wantsParts =
+    budget !== null ||
+    /\b(?:recommend|suggest|which|cheap|cheapest|best|good|buy|prices?|costs?)\b/.test(lower) ||
+    /\bhow much (?:is|are|for|does|do) (?:an? |the |some )?(?:new )?(?:\w+ )?(?:ram|memory|ssds?|gpus?|cpus?|psus?|hdds?|hard drives?|motherboards?|coolers?|processors?|graphics cards?)\b/.test(lower);
+  if (!wantsParts) return null;
   if (/\b(?:vs|versus|or|better|temps?|temperature|settings?|clean|cleaning|noisy|loud|broken|failing|do i have|is my)\b/.test(lower)) return null;
   const wanted = PART_WORDS.find(([words]) => words.test(lower));
   if (!wanted) return null;
   const [, category, label] = wanted;
 
   // "ryzen 5 7600x" and "i5 14600k" both hinge on the model number, matched whole
-  const numbers = new Set(lower.match(/\b\d{3,5}[a-z0-9]*\b/g) ?? []);
+  const numbers = new Set((budget ? lower.replace(budget.phrase, " ") : lower).match(/\b\d{3,5}[a-z0-9]*\b/g) ?? []);
   const cpu = parts.find(
     (p) => p.category === "cpu" && p.model.toLowerCase().split(/[\s-]+/).some((word) => /\d{3}/.test(word) && numbers.has(word)),
   );
@@ -394,13 +409,16 @@ function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
         (p.specs.maxTdpW ?? 0) >= (cpu.specs.maxTurboW ?? cpu.specs.tdpW ?? 0)
       );
     })
-    .sort((a, b) => a.price_usd - b.price_usd)
+    .filter((p) => !budget || p.price_usd <= budget.usd)
+    // With a budget, show what it can stretch to; otherwise the cheapest way in
+    .sort((a, b) => (budget ? b.price_usd - a.price_usd : a.price_usd - b.price_usd))
     .slice(0, 3);
   if (fits.length === 0) return null;
 
+  const order = budget ? `closest to your $${budget.usd.toLocaleString("en-US")} budget` : "cheapest first";
   const heading = cpu
-    ? `${label} that fit the **${cpu.brand} ${cpu.model}**, cheapest first:`
-    : `${label} in our list, cheapest first:`;
+    ? `${label} that fit the **${cpu.brand} ${cpu.model}**, ${order}:`
+    : `${label} in our list, ${order}:`;
   return {
     reply: `${heading}\n\n${fits.map((p) => `- **${p.brand} ${p.model}**: ${p.summary} ${partPriceText(p)}`).join("\n")}\n\nOpen **PC Builder** below to see more and check that everything fits together.`,
     recommendations: fits.map((p) => ({
@@ -468,11 +486,18 @@ function expandTerms(normalizedLower: string): string[] {
   // "Hard drive" is storage, not "hard"ware; cleaning fans is about dust, not disk space
   const isHardDrive = /\bhard (?:drive|disk)s?\b/.test(normalizedLower);
   if (isHardDrive) terms.add("storage");
+  // Fitting a part is a different lesson from installing an app
+  const isFitting =
+    /\b(?:install|installing|fit|replace|replacing|swap|upgrade|upgrading)\b/.test(normalizedLower) &&
+    /\b(?:ssds?|rams?|gpus?|cpus?|hard drives?|graphics cards?|motherboards?|coolers?|power suppl(?:y|ies)|psus?)\b/.test(normalizedLower);
+  if (isFitting) ["hardware", "upgrades"].forEach((term) => terms.add(term));
   const isDusting =
     /\bclean(?:ing)?\b(?! up)/.test(normalizedLower) &&
     /\b(?:fans?|vents?|heatsink|filters?|pc|computer|laptop|case)\b/.test(normalizedLower);
   if (isDusting) ["dust", "airflow"].forEach((term) => terms.add(term));
-  return Array.from(terms).filter((term) => !(isHardDrive && term === "hard"));
+  return Array.from(terms).filter(
+    (term) => !(isHardDrive && term === "hard") && !(isFitting && /^install/.test(term)),
+  );
 }
 
 /** Whole words only, so "Steam" isn't "tea" and "update" isn't "date". Common endings are allowed. */
@@ -1553,6 +1578,19 @@ export async function runLearnItAi(
   const advice = shortcutIntent ? null : partAdvice(lower, kb.parts);
   if (advice) return advice;
 
+  if (/\b(?:how much|price|cost|budget)\b/.test(lower) && /\b(?:gaming pc|pcs?|computer|pc build|desktop)\b/.test(lower) && !/\d{4}/.test(lower)) {
+    return {
+      reply: "It depends on what the PC is for. Open the **PC Builder** below, choose a goal and your budget, and **Quick Build** picks parts that work together and shows the total in your currency.",
+      recommendations: [{ type: "pc-part", title: "PC Builder", subtitle: "Pick parts and see the full price", href: "/build", badge: "BUILD" }],
+      sources: [],
+      followUpChips: ["Recommend a graphics card", "Recommend a power supply", "What does a GPU do?"],
+      diagnosticState: { candidateSlugs: [], turnCount: 1 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
+  }
+
   const asksPrice = /\b(?:price|prices|cost|costs|how much|cheap|cheapest)\b/.test(lower);
   const isDefinitionQuery = /^(?:what(?:'s| is| are)|who is|explain|tell me about)\s+/i.test(lower);
 
@@ -1603,6 +1641,8 @@ export async function runLearnItAi(
         if (matchesTerm(p.brand, t)) score += 5;
         if (matchesTerm(p.model, t)) score += 6;
         else if (matchesTerm(hay, t)) score += 2;
+        // "9950x" is the 9950X, not the 9950X3D
+        if (p.model.toLowerCase().split(/[\s-]+/).includes(t)) score += 1;
       }
       return { p, score };
     })
@@ -1733,7 +1773,7 @@ export async function runLearnItAi(
     const top = shortcutHits[0].s;
     const osName = top.os === "macos" ? "macOS" : top.os === "linux" ? "Linux (GNOME)" : "Windows";
     reply = `On **${osName}**, press **${top.keys.join(" + ")}** to **${top.action.toLowerCase()}**. ${top.description}\n\nRelated shortcuts are linked below — click any to open the Shortcut Trainer.`;
-  } else if (lessonHits.length > 0 && !(asksPrice && partHits.length > 0)) {
+  } else if (lessonHits.length > 0 && !(asksPrice && partHits.length > 0 && partTerms.some((t) => /\d/.test(t)))) {
     const top = lessonHits[0].l;
     reply = `**${top.title}** — ${top.learnerLead}\n\nOpen the linked lesson or official docs below for the full walkthrough.`;
   } else if (partHits.length > 0) {

@@ -89,6 +89,10 @@ export function PcBuilderCanvas({
   const phiRef = useRef(1.24);
   const radiusRef = useRef(8.0);
   const onSelectRef = useRef(onSelectCategory);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const disposeOldRef = useRef<(() => void) | null>(null);
+  const tintRef = useRef<((selected: PcPartCategory) => void) | null>(null);
+  const selectedRef = useRef(selectedCategory);
   const emptySlots = (Object.keys(report.slotStatus) as PcPartCategory[]).filter((c) => report.slotStatus[c] === "empty");
   const machine = useMachine("desktop", emptySlots);
   const { offsetsRef, stutterRef, live, setHint } = machine;
@@ -115,6 +119,7 @@ export function PcBuilderCanvas({
     machine.putBack();
   };
 
+  // One renderer for as long as the 3D view is open: starting a new one takes seconds on a slow phone
   useEffect(() => {
     if (viewMode !== "3d") return;
     const container = mountRef.current;
@@ -128,12 +133,27 @@ export function PcBuilderCanvas({
       return;
     }
 
-    const w = Math.max(container.clientWidth, 300);
-    const h = Math.max(container.clientHeight, 340);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(w, h);
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
+    rendererRef.current = renderer;
+    return () => {
+      rendererRef.current = null;
+      disposeOldRef.current?.();
+      disposeOldRef.current = null;
+      renderer.dispose();
+    };
+  }, [viewMode]);
+
+  // Rebuilds the model when a part changes
+  useEffect(() => {
+    const container = mountRef.current;
+    const renderer = rendererRef.current;
+    if (viewMode !== "3d" || !container || !renderer) return;
+
+    const w = Math.max(container.clientWidth, 300);
+    const h = Math.max(container.clientHeight, 340);
+    renderer.setSize(w, h);
 
     const isItx = casePart?.specs.formFactor === "Mini-ITX";
     const caseW = isItx ? 1.88 : 2.12;
@@ -154,16 +174,22 @@ export function PcBuilderCanvas({
     const lightMats: THREE.MeshStandardMaterial[] = [];
     const movable: { key: string; group: THREE.Object3D; home: THREE.Vector3 }[] = [];
 
+    const placed: { cat: PcPartCategory; built: BuiltPart }[] = [];
+    const tintPart = (cat: PcPartCategory, built: BuiltPart, selected: PcPartCategory) => {
+      const tint = getPartTint(report.slotStatus[cat], selected === cat);
+      // The case is so large that a full-strength glow would wash out all its detail
+      if (cat === "case") tint.emissiveIntensity *= 0.25;
+      applyPartStatusTint(built, tint);
+    };
+
     const registerPart = (
       cat: PcPartCategory,
       built: BuiltPart,
       pos: [number, number, number],
     ) => {
       built.group.position.set(...pos);
-      const tint = getPartTint(report.slotStatus[cat], selectedCategory === cat);
-      // The case is so large that a full-strength glow would wash out all its detail
-      if (cat === "case") tint.emissiveIntensity *= 0.25;
-      applyPartStatusTint(built, tint);
+      tintPart(cat, built, selectedRef.current);
+      placed.push({ cat, built });
       tagPickables(built.group, "cat", cat, pickables);
       root.add(built.group);
       fanRotors.push(...built.fanRotors);
@@ -267,6 +293,8 @@ export function PcBuilderCanvas({
       accentHex: overallAccent,
     });
     root.add(cables);
+
+    tintRef.current = (selected) => placed.forEach(({ cat, built }) => tintPart(cat, built, selected));
 
     // Interaction state
     const raycaster = new THREE.Raycaster();
@@ -384,6 +412,9 @@ export function PcBuilderCanvas({
       camera.lookAt(0, 0.02, 0);
       if (rearDetail) rearDetail.visible = camera.position.z < -1;
       renderer.render(scene, camera);
+      // The old model goes only now, so its compiled shaders are reused instead of built again
+      disposeOldRef.current?.();
+      disposeOldRef.current = null;
     };
     render();
 
@@ -393,10 +424,24 @@ export function PcBuilderCanvas({
       viewObserver.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("wheel", onWheel);
-      tracker.dispose();
-      renderer.dispose();
+      tintRef.current = null;
+      if (rendererRef.current === renderer) {
+        const older = disposeOldRef.current;
+        disposeOldRef.current = () => {
+          older?.();
+          tracker.dispose();
+        };
+      } else {
+        tracker.dispose();
+      }
     };
-  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, gpuPart, casePart, coolerPart, psuPart, live, offsetsRef, stutterRef, setHint]);
+  }, [viewMode, showGlass, partsMap, catalog, report, gpuPart, casePart, coolerPart, psuPart, live, offsetsRef, stutterRef, setHint]);
+
+  // Tapping a part only moves the highlight
+  useEffect(() => {
+    selectedRef.current = selectedCategory;
+    tintRef.current?.(selectedCategory);
+  }, [selectedCategory]);
 
   if (viewMode === "2d" || webglError) {
     const cls = (cat: PcPartCategory) =>

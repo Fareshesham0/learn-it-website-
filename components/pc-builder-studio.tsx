@@ -1080,7 +1080,7 @@ export function PcBuilderStudio({
           {importNotice && <p className="auth-message auth-message-success" role="status">{importNotice}</p>}
           {savedBuilds.length === 0 ? (
             <div className="profile-learning-empty">
-              <h3>No saved builds yet</h3>
+              <h2>No saved builds yet</h2>
               <p>Pick your parts in the PC Builder tab, give your build a name, and save it here anytime.</p>
               <button type="button" className="button button-primary" onClick={() => switchTab("builder")} style={{ marginTop: 12 }}>
                 Open PC Builder

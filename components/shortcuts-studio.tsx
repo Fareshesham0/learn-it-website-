@@ -477,6 +477,7 @@ export function ShortcutsStudio({
             </div>
           )}
 
+          <h2 className="sr-only">All shortcuts</h2>
           <div className="shortcuts-grid">
             {filtered.map((s) => {
               const mastered = progress[s.id]?.mastered;
