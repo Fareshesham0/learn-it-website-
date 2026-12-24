@@ -1656,12 +1656,32 @@
   position: absolute;
   top: 10px;
   right: 10px;
+  left: 10px;
   z-index: 4;
-  display: inline-flex;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
+  pointer-events: none;
 }
 
+.viewer-status {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 10px;
+  color: var(--color-info);
+  background: var(--color-info-soft);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: center;
+}
+
+.three-viewer-btn.is-power svg { color: #d43c32; }
+.three-viewer-btn.is-power.is-on svg { color: #22a565; }
+
 .three-viewer-btn {
+  pointer-events: auto;
+  min-height: 34px;
   display: inline-flex;
   align-items: center;
   gap: 5px;

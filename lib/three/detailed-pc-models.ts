@@ -109,6 +109,17 @@ function lightMaterial(tracker: ResourceTracker, accentHex: number, intensity: n
   });
 }
 
+/** `userData.part` of the invisible, finger-sized target around a machine's power button. */
+export const POWER_BUTTON = "power-button";
+
+function addPowerButtonTarget(tracker: ResourceTracker, parent: THREE.Object3D, size: [number, number, number], pos: [number, number, number]) {
+  const mesh = new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(...size)), tracker.trackMat(new THREE.MeshBasicMaterial()));
+  mesh.position.set(...pos);
+  mesh.visible = false; // Raycasts still hit it
+  mesh.userData.part = POWER_BUTTON;
+  parent.add(mesh);
+}
+
 export type BuiltPart = {
   group: THREE.Group;
   fanRotors: THREE.Object3D[];
@@ -289,30 +300,29 @@ export function createLaptopScreenTexture(tracker: ResourceTracker): THREE.Canva
   const W = 1024;
   const H = 640;
   const [canvas, ctx] = makeCanvas(W, H);
-  const sky = ctx.createLinearGradient(0, 0, 0, H);
-  sky.addColorStop(0, "#1b2a6b");
-  sky.addColorStop(0.5, "#d9527a");
-  sky.addColorStop(0.78, "#ffb066");
-  ctx.fillStyle = sky;
+  const base = ctx.createLinearGradient(0, 0, W, H);
+  base.addColorStop(0, "#0b1440");
+  base.addColorStop(1, "#1d2f86");
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#ffe3b0";
-  ctx.beginPath();
-  ctx.arc(700, 370, 92, 0, Math.PI * 2);
-  ctx.fill();
 
-  // Layered dunes, far to near
-  const dune = (color: string, y: number, a: number, b: number) => {
-    ctx.fillStyle = color;
+  // Overlapping ribbons of light sweeping up from the lower left
+  const ribbon = (y0: number, y1: number, thickness: number, from: string, to: string) => {
+    const grad = ctx.createLinearGradient(0, H, W, 0);
+    grad.addColorStop(0, from);
+    grad.addColorStop(1, to);
+    ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.bezierCurveTo(W * 0.3, y - a, W * 0.55, y + b, W, y - a * 0.6);
-    ctx.lineTo(W, H);
-    ctx.lineTo(0, H);
+    ctx.moveTo(-20, y0);
+    ctx.bezierCurveTo(W * 0.35, y0 + 60, W * 0.55, y1 - 40, W + 20, y1);
+    ctx.lineTo(W + 20, y1 + thickness * 1.7);
+    ctx.bezierCurveTo(W * 0.6, y1 + thickness, W * 0.35, y0 + thickness * 1.5, -20, y0 + thickness);
     ctx.fill();
   };
-  dune("#b8436f", 430, 90, 70);
-  dune("#7a2f6b", 490, 60, 90);
-  dune("#3a2159", 560, 80, 40);
+  ribbon(330, 40, 150, "#2447d6", "#4f8cff");
+  ribbon(430, 150, 130, "#5b2fd6", "#8f6bff");
+  ribbon(510, 270, 110, "#c22d86", "#ff7d6b");
+  ribbon(580, 380, 120, "#f0642e", "#ffc062");
 
   // Open lesson window
   ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
@@ -355,20 +365,26 @@ export function createLaptopScreenTexture(tracker: ResourceTracker): THREE.Canva
 
 /** Key legends for the laptop deck; key positions come from LAPTOP_KEY_ROWS. */
 const LAPTOP_KEY_ROWS: [label: string, width: number][][] = [
-  [["esc", 1], ...["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="].map((k): [string, number] => [k, 1]), ["del", 1.5]],
+  ["esc", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "power"].map((k): [string, number] => [k, 1]),
+  [..."`1234567890-=".split("").map((k): [string, number] => [k, 1]), ["back", 1.8]],
   [["tab", 1.5], ..."QWERTYUIOP[]\\".split("").map((k): [string, number] => [k, 1])],
-  [["caps", 1.8], ..."ASDFGHJKL;'".split("").map((k): [string, number] => [k, 1]), ["enter", 1.7]],
-  [["shift", 2.3], ..."ZXCVBNM,./".split("").map((k): [string, number] => [k, 1]), ["shift", 2.2]],
+  [["caps", 1.8], ..."ASDFGHJKL;'".split("").map((k): [string, number] => [k, 1]), ["enter", 1.9]],
+  [["shift", 2.4], ..."ZXCVBNM,./".split("").map((k): [string, number] => [k, 1]), ["shift", 2.4]],
   [["ctrl", 1.2], ["fn", 1], ["alt", 1.2], ["", 6.1], ["alt", 1.2], ["ctrl", 1.2], ["<", 1.3], [">", 1.3]],
 ];
+/** The function row is shorter than the others, as on real laptops. */
+const FUNCTION_ROW_SCALE = 0.6;
 
 function layoutLaptopKeys(width: number, height: number) {
-  const rowH = height / LAPTOP_KEY_ROWS.length;
+  const fullRow = height / (LAPTOP_KEY_ROWS.length - 1 + FUNCTION_ROW_SCALE);
+  const gap = 0.032;
   return LAPTOP_KEY_ROWS.flatMap((row, r) => {
+    const rowH = r === 0 ? fullRow * FUNCTION_ROW_SCALE : fullRow;
+    const rowTop = r === 0 ? 0 : fullRow * (r - 1 + FUNCTION_ROW_SCALE);
     const unit = width / row.reduce((sum, [, w]) => sum + w, 0);
     let x = -width / 2;
     return row.map(([label, w]) => {
-      const key = { label, x: x + (w * unit) / 2, z: -height / 2 + rowH * (r + 0.5), w: w * unit - 0.03, d: rowH - 0.03 };
+      const key = { label, x: x + (w * unit) / 2, z: -height / 2 + rowTop + rowH / 2, w: w * unit - gap, d: rowH - gap };
       x += w * unit;
       return key;
     });
@@ -382,7 +398,7 @@ function createKeyLegendTexture(tracker: ResourceTracker, width: number, height:
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   for (const key of layoutLaptopKeys(width, height)) {
-    ctx.font = `600 ${key.label.length > 1 ? 19 : 28}px system-ui, sans-serif`;
+    ctx.font = `600 ${key.label.length > 1 ? 15 : 25}px system-ui, sans-serif`;
     ctx.fillText(key.label, (key.x + width / 2) * scale, (key.z + height / 2) * scale);
   }
   return finalizeTexture(tracker, canvas);
@@ -390,32 +406,35 @@ function createKeyLegendTexture(tracker: ResourceTracker, width: number, height:
 
 function createBatteryLabelTexture(tracker: ResourceTracker): THREE.CanvasTexture {
   const [canvas, ctx] = makeCanvas(1024, 256);
-  ctx.fillStyle = "#1c1e23";
+  ctx.fillStyle = "#24262c";
   ctx.fillRect(0, 0, 1024, 256);
-  ctx.strokeStyle = "#3a3e47";
-  ctx.lineWidth = 5;
-  for (let i = 1; i < 4; i += 1) {
-    ctx.beginPath();
-    ctx.moveTo(i * 256, 0);
-    ctx.lineTo(i * 256, 256);
-    ctx.stroke();
-  }
+  ctx.strokeStyle = "#4a4e58";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.roundRect(10, 10, 1004, 236, 18);
+  ctx.stroke();
   ctx.fillStyle = "#f4f5f7";
-  ctx.font = "700 44px system-ui, sans-serif";
-  ctx.fillText("80 Wh", 40, 84);
-  ctx.font = "500 24px system-ui, sans-serif";
+  ctx.font = "700 62px system-ui, sans-serif";
+  ctx.fillText("80 Wh", 44, 96);
+  ctx.font = "600 27px system-ui, sans-serif";
+  ctx.fillText("Rechargeable Li-ion battery", 44, 150);
+  ctx.font = "500 22px system-ui, sans-serif";
   ctx.fillStyle = "#aab0bc";
-  ctx.fillText("Li-ion battery pack", 296, 72);
-  ctx.fillText("15.4 V   5200 mAh", 296, 108);
+  ctx.fillText("Model LT-16B    15.4 V    5200 mAh", 44, 190);
+  ctx.fillText("Do not puncture, crush or heat.", 530, 190);
+  // Serial barcode
+  ctx.fillStyle = "#d5d8de";
+  for (let i = 0; i < 46; i += 1) ctx.fillRect(530 + i * 6, 60, (i * 7) % 3 === 0 ? 4 : 2, 76);
+  // Warning triangle
   ctx.fillStyle = "#f5b82e";
   ctx.beginPath();
-  ctx.moveTo(850, 50);
-  ctx.lineTo(906, 146);
-  ctx.lineTo(794, 146);
+  ctx.moveTo(918, 52);
+  ctx.lineTo(972, 144);
+  ctx.lineTo(864, 144);
   ctx.fill();
-  ctx.fillStyle = "#1c1e23";
-  ctx.font = "800 60px system-ui, sans-serif";
-  ctx.fillText("!", 840, 136);
+  ctx.fillStyle = "#24262c";
+  ctx.font = "800 58px system-ui, sans-serif";
+  ctx.fillText("!", 908, 134);
   return finalizeTexture(tracker, canvas);
 }
 
@@ -428,12 +447,13 @@ export function setupStudioScene(
   scene: THREE.Scene,
   tracker: ResourceTracker,
   floorY: number,
+  opts: { interiorLight?: boolean } = {},
 ) {
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
   // Procedural studio lightboxes for crisp metallic reflections (zero external HDRI fetch)
   const envScene = new THREE.Scene();
@@ -463,7 +483,7 @@ export function setupStudioScene(
   };
   addSoftbox(16, 16, [0, 12, 0], [Math.PI / 2, 0, 0], 0xffffff);
   addSoftbox(14, 10, [12, 4, 8], [0, -Math.PI * 0.65, 0], 0xffffff);
-  addSoftbox(12, 8, [-12, 4, -6], [0, Math.PI * 0.6, 0], 0xa9c4ff);
+  addSoftbox(12, 8, [-12, 4, -6], [0, Math.PI * 0.6, 0], 0xe6ebf5);
   addSoftbox(10, 8, [4, 2, 14], [0, Math.PI, 0], 0xffe2c4);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -487,7 +507,7 @@ export function setupStudioScene(
   scene.add(key);
 
   // Cool rim against the warm key separates the model from the backdrop
-  const rim = new THREE.DirectionalLight(0x9db8ff, 1.3);
+  const rim = new THREE.DirectionalLight(0xe3e9f7, 1.1);
   rim.position.set(-6, 4, -5);
   scene.add(rim);
 
@@ -510,6 +530,8 @@ export function setupStudioScene(
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = floorY;
   scene.add(floor);
+
+  if (opts.interiorLight === false) return;
 
   // Interior light so parts behind glass stay readable
   const interior = new THREE.PointLight(0xffffff, 1.6, 8, 1.45);
@@ -598,6 +620,159 @@ function addInstances(
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
+}
+
+type Vec3 = [number, number, number];
+
+/** Rotation for artwork facing the glass side (+X) and the top (+Y, read from the glass side). */
+const FACE_SIDE: Vec3 = [0, Math.PI / 2, 0];
+const FACE_TOP: Vec3 = [-Math.PI / 2, 0, Math.PI / 2];
+const FACE_REAR: Vec3 = [0, Math.PI, 0];
+
+/** Printed text on a transparent plate, first line larger than the rest. */
+function addPrint(
+  tracker: ResourceTracker,
+  parent: THREE.Object3D,
+  lines: string[],
+  size: [number, number],
+  pos: Vec3,
+  rot: Vec3,
+  color = "#f3f4f6",
+  background?: string,
+) {
+  const [w, h] = size;
+  const [canvas, ctx] = makeCanvas(512, Math.max(32, Math.round((512 * h) / w)));
+  if (background) {
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  ctx.fillStyle = color;
+  ctx.textBaseline = "middle";
+  const rowH = canvas.height / (lines.length + 0.4);
+  lines.forEach((line, i) => {
+    let px = rowH * (i === 0 ? 0.95 : 0.62);
+    ctx.font = `700 ${px}px system-ui, sans-serif`;
+    px *= Math.min(1, 470 / Math.max(1, ctx.measureText(line).width));
+    ctx.font = `700 ${px}px system-ui, sans-serif`;
+    ctx.fillText(line, 20, rowH * (i + 0.72));
+  });
+  const mat = new THREE.MeshStandardMaterial({ map: finalizeTexture(tracker, canvas), transparent: !background, depthWrite: Boolean(background), roughness: 0.5 });
+  addMesh(tracker, parent, new THREE.PlaneGeometry(w, h), mat, pos, rot, { castShadow: false });
+}
+
+export type PortKind = "usb-a" | "usb-c" | "hdmi" | "displayport" | "ethernet" | "audio" | "antenna" | "charger" | "sd-card";
+
+/**
+ * A connector socket facing local +Z, wide along X: metal rim, dark opening and the
+ * tongue or contacts you see inside a real one.
+ */
+export function buildPort(tracker: ResourceTracker, kind: PortKind, tint = 0x2f6fe0): BuiltPart {
+  const group = new THREE.Group();
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xc6cad2, metalness: 0.85, roughness: 0.28 });
+  const holeMat = new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.7 });
+  const tintMat = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.45 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xe0b04a, metalness: 0.9, roughness: 0.3 });
+  const quiet = { castShadow: false };
+
+  /** Rim with a matching opening, cut from the given outline. */
+  const socket = (w: number, h: number, r: number, wall = 0.012) => {
+    const hole = new THREE.Path(roundedRect(w - wall * 2, h - wall * 2, Math.max(0.002, r - wall)).getPoints(4).reverse());
+    addMesh(tracker, group, plate(w, h, 0.03, r, hole), rimMat, [0, 0, 0], undefined, quiet);
+    addMesh(tracker, group, new THREE.PlaneGeometry(w - wall, h - wall), holeMat, [0, 0, -0.006], undefined, quiet);
+  };
+  const contacts = (count: number, spread: number, y: number) =>
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry((spread / count) * 0.5, 0.004, 0.02),
+      goldMat,
+      Array.from({ length: count }, (_, i) => ({ pos: [((i + 0.5) / count - 0.5) * spread, y, 0.004] as Vec3 })),
+    );
+
+  if (kind === "usb-a") {
+    socket(0.15, 0.07, 0.008);
+    addMesh(tracker, group, new THREE.BoxGeometry(0.112, 0.016, 0.02), tintMat, [0, 0.01, 0.002], undefined, quiet);
+    contacts(4, 0.09, 0);
+  } else if (kind === "usb-c") {
+    socket(0.1, 0.044, 0.021, 0.008);
+    addMesh(tracker, group, new THREE.BoxGeometry(0.056, 0.009, 0.02), rimMat, [0, 0, 0.002], undefined, quiet);
+  } else if (kind === "hdmi" || kind === "displayport") {
+    // HDMI narrows toward the bottom; DisplayPort has one clipped corner
+    const outline = (inset: number) => {
+      const x = 0.082 - inset;
+      const y = 0.032 - inset;
+      return kind === "hdmi"
+        ? [[-x, y], [x, y], [x, -y * 0.2], [x - 0.02, -y], [-x + 0.02, -y], [-x, -y * 0.2]]
+        : [[-x, y], [x, y], [x, -y], [-x + 0.024, -y], [-x, -y + 0.024]];
+    };
+    const toPoints = (inset: number) => outline(inset).map(([x, y]) => new THREE.Vector2(x, y));
+    const shape = new THREE.Shape(toPoints(0));
+    shape.holes.push(new THREE.Path(toPoints(0.009)));
+    addMesh(tracker, group, new THREE.ExtrudeGeometry(shape, { depth: 0.028, bevelEnabled: false }), rimMat, [0, 0, -0.012], undefined, quiet);
+    addMesh(tracker, group, new THREE.ShapeGeometry(new THREE.Shape(toPoints(0.004))), new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.7, side: THREE.DoubleSide }), [0, 0, -0.004], undefined, quiet);
+    addMesh(tracker, group, new THREE.BoxGeometry(0.1, 0.012, 0.02), new THREE.MeshStandardMaterial({ color: 0x2b2d33, roughness: 0.5 }), [0, 0.004, 0.002], undefined, quiet);
+    contacts(9, 0.09, -0.004);
+  } else if (kind === "ethernet") {
+    socket(0.15, 0.13, 0.008);
+    addMesh(tracker, group, new THREE.BoxGeometry(0.05, 0.024, 0.006), holeMat, [0, -0.055, 0.0135], undefined, quiet);
+    contacts(8, 0.1, 0.036);
+    for (const [x, color] of [[-0.052, 0x35c46a], [0.052, 0xf0a52e]]) {
+      addMesh(tracker, group, new THREE.BoxGeometry(0.022, 0.014, 0.008), new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.7 }), [x, -0.056, 0.0125], undefined, quiet);
+    }
+  } else if (kind === "audio") {
+    addMesh(tracker, group, new THREE.TorusGeometry(0.026, 0.009, 10, 24), tintMat, [0, 0, 0.01], undefined, quiet);
+    addMesh(tracker, group, new THREE.CircleGeometry(0.024, 24), holeMat, [0, 0, 0.008], undefined, quiet);
+  } else if (kind === "antenna") {
+    addMesh(tracker, group, new THREE.CylinderGeometry(0.036, 0.036, 0.02, 6), goldMat, [0, 0, 0.008], [Math.PI / 2, 0, 0], quiet);
+    addMesh(tracker, group, new THREE.CylinderGeometry(0.022, 0.022, 0.07, 16), goldMat, [0, 0, 0.035], [Math.PI / 2, 0, 0], quiet);
+  } else if (kind === "charger") {
+    socket(0.17, 0.068, 0.02, 0.008);
+    addMesh(tracker, group, new THREE.BoxGeometry(0.13, 0.03, 0.012), new THREE.MeshStandardMaterial({ color: 0x33363d, roughness: 0.4 }), [0, 0, 0], undefined, quiet);
+    contacts(5, 0.11, 0);
+  } else {
+    socket(0.27, 0.036, 0.006, 0.006);
+  }
+  return { group, fanRotors: [], accentMats: [], bodyMats: [rimMat] };
+}
+
+/** Where each socket sits on the motherboard's rear plate: [kind, up, across, tint]. */
+export const REAR_IO_LAYOUT: [kind: PortKind, up: number, across: number, tint?: number][] = [
+  ["antenna", 0.5, -0.07],
+  ["antenna", 0.5, 0.07],
+  ["hdmi", 0.33, 0.09],
+  ["displayport", 0.33, -0.04],
+  ["usb-a", 0.14, 0.11, 0x1b1d21],
+  ["usb-a", 0.14, 0.01, 0x1b1d21],
+  ["usb-a", 0.14, -0.09, 0x2f6fe0],
+  ["ethernet", -0.06, 0.08],
+  ["usb-a", -0.06, -0.06, 0xd43c32],
+  ["usb-c", -0.24, 0.11],
+  ["usb-a", -0.24, 0.02, 0x2f6fe0],
+  ["usb-a", -0.24, -0.08, 0x2f6fe0],
+  ["audio", -0.39, 0.1, 0x4f8fe8],
+  ["audio", -0.39, 0, 0x43b86a],
+  ["audio", -0.39, -0.1, 0xf08aa6],
+  ["audio", -0.49, 0.1, 0x1b1d21],
+  ["audio", -0.49, 0, 0xe58a35],
+  ["audio", -0.49, -0.1, 0x9aa0aa],
+];
+
+/** Turns a socket to face out of the case's back, standing on end like a real tower. */
+export const REAR_PORT_ROTATION: Vec3 = [Math.PI, 0, Math.PI / 2];
+
+/** A block connector with a grid of pin holes on its +X face. */
+function addPinConnector(tracker: ResourceTracker, parent: THREE.Object3D, rows: number, cols: number, pos: Vec3) {
+  const pitch = 0.046;
+  addMesh(tracker, parent, box(0.12, rows * pitch + 0.03, cols * pitch + 0.03), new THREE.MeshStandardMaterial({ color: 0xe9eaed, roughness: 0.5 }), pos, undefined, { castShadow: false });
+  addInstances(
+    tracker,
+    parent,
+    new THREE.BoxGeometry(0.01, 0.028, 0.028),
+    new THREE.MeshStandardMaterial({ color: 0x101114, roughness: 0.6 }),
+    Array.from({ length: rows * cols }, (_, i) => ({
+      pos: [pos[0] + 0.058, pos[1] + (Math.floor(i / cols) - (rows - 1) / 2) * pitch, pos[2] + ((i % cols) - (cols - 1) / 2) * pitch] as Vec3,
+    })),
+  );
 }
 
 /**
@@ -719,19 +894,6 @@ export function buildDetailedCase(
   // Rear wall (Z-)
   addMesh(tracker, group, box(width - t, height - t * 2, t - 0.02), interiorMat, [0, 0, -hd + t / 2 + 0.01]);
 
-  // Subtle horizontal PCIe rear slot bracket ribs
-  for (let i = 0; i < (isItx ? 2 : 5); i += 1) {
-    addMesh(
-      tracker,
-      group,
-      box(0.55, 0.06, 0.05),
-      darkTrimMat,
-      [-0.35, -0.05 - i * 0.16, -hd - 0.02],
-      undefined,
-      { castShadow: false },
-    );
-  }
-
   // Front structural bezel rails + perforated airflow mesh
   const railW = 0.14;
   addMesh(tracker, group, box(railW, height, railW), frameMat, [-hw + railW / 2, 0, hd - railW / 2]);
@@ -759,6 +921,8 @@ export function buildDetailedCase(
   addMesh(tracker, group, box(0.14, 0.04, 0.08), darkTrimMat, [hw - 0.52, hh + 0.01, hd - 0.26], undefined, { castShadow: false });
   addMesh(tracker, group, box(0.11, 0.04, 0.05), darkTrimMat, [hw - 0.72, hh + 0.01, hd - 0.26], undefined, { castShadow: false });
 
+  addPowerButtonTarget(tracker, group, [0.26, 0.12, 0.26], [hw - 0.28, hh + 0.05, hd - 0.26]);
+
   // 4 machined aluminum/rubber case feet
   const footMat = new THREE.MeshStandardMaterial({ color: 0x1a2024, metalness: 0.4, roughness: 0.7 });
   const ringMat = new THREE.MeshStandardMaterial({ color: 0x8d99a4, metalness: 0.8, roughness: 0.3 });
@@ -784,10 +948,23 @@ export function buildDetailedCase(
     const shroudLen = zFront - zBack;
     const shroudZC = (zBack + zFront) / 2;
     const sideX = hw - 0.14;
+    const winFrontZ = -hd + 1.44;
 
     // Top deck with subtle perforated airflow strip
     addMesh(tracker, group, box(width - 0.22, 0.05, shroudLen), frameMat, [0.02, shroudTopY, shroudZC]);
-    addMesh(tracker, group, box(width * 0.56, 0.015, shroudLen * 0.42), darkTrimMat, [-0.14, shroudTopY + 0.02, shroudZC + 0.25], undefined, { castShadow: false });
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry(0.42, 0.008, 0.032),
+      darkTrimMat,
+      Array.from({ length: 32 }, (_, i) => ({ pos: [-0.5 + (i % 2) * 0.52, shroudTopY + 0.025, shroudZC - 0.42 + Math.floor(i / 2) * 0.082] as Vec3 })),
+    );
+    addPrint(tracker, group, ["LEARN IT"], [0.78, 0.16], [sideX + 0.028, floorTopY + shroudH / 2, winFrontZ + 0.62], FACE_SIDE, "#2a2c32");
+    // Two 2.5-inch drives mounted on the tray beside the motherboard
+    for (const [i, y] of [0.62, -0.1].entries()) {
+      addMesh(tracker, group, box(0.07, 0.6, 0.42), darkTrimMat, [-hw + 0.15, y, hd - 0.52], undefined, { castShadow: false });
+      addPrint(tracker, group, [`SSD ${i + 1} TB`, "SATA 6 Gb/s"], [0.32, 0.14], [-hw + 0.187, y + 0.12, hd - 0.52], FACE_SIDE);
+    }
     // Front vertical closing wall (grounds the shroud onto the floor)
     addMesh(tracker, group, box(width - 0.22, shroudH, 0.05), frameMat, [0.02, floorTopY + shroudH / 2, zFront - 0.025]);
     // Side fascia wall in front of the PSU cutout window
@@ -804,6 +981,136 @@ export function buildDetailedCase(
     addMesh(tracker, group, box(0.05, shroudH, rearPillarLen), frameMat, [sideX, floorTopY + shroudH / 2, zBack + rearPillarLen / 2], undefined, { castShadow: false });
   }
 
+  const rear = new THREE.Group();
+  rear.name = REAR_DETAIL;
+  group.add(rear);
+  let rearStart = group.children.length;
+
+  // Back panel: port plate, expansion slots, exhaust grille and the power supply's own back
+  const backZ = -hd - 0.03;
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xb4b9c2, metalness: 0.8, roughness: 0.36 });
+  const ioY = isItx ? 0.6 : 1.0;
+  const ioX = -hw + 0.36;
+  const ioScale = isItx ? 0.82 : 1;
+  addMesh(tracker, group, box(0.4 * ioScale, 1.2 * ioScale, 0.03, 0.01), steelMat, [ioX, ioY, backZ]);
+  for (const [kind, up, across, tint] of REAR_IO_LAYOUT) {
+    const socket = buildPort(tracker, kind, tint).group;
+    socket.position.set(ioX + across * ioScale, ioY + up * ioScale, backZ - 0.02);
+    socket.rotation.set(...REAR_PORT_ROTATION);
+    socket.scale.setScalar(ioScale);
+    group.add(socket);
+    if (kind === "antenna") {
+      addMesh(tracker, group, new THREE.CylinderGeometry(0.02, 0.028, 0.42, 14), darkTrimMat, [ioX + across * ioScale * 1.9, ioY + up * ioScale + 0.17, backZ - 0.1], [0, 0, across > 0 ? -0.22 : 0.22], { castShadow: false });
+    }
+  }
+
+  // Slot covers around the opening the graphics card's bracket fills
+  const gpuSlotY = isItx ? -0.35 : -0.2;
+  addMesh(tracker, group, box(0.74, 0.32, 0.02, 0.006), darkTrimMat, [-0.33, gpuSlotY, backZ + 0.012], undefined, { castShadow: false });
+  const coverYs = isItx ? [] : [0.05, 0.19, -0.45, -0.59, -0.73, -0.87];
+  for (const y of coverYs) {
+    addMesh(tracker, group, box(0.74, 0.11, 0.025, 0.008), steelMat, [-0.33, y, backZ], undefined, { castShadow: false });
+    addMesh(tracker, group, new THREE.CylinderGeometry(0.026, 0.026, 0.03, 16), steelMat, [0.12, y, backZ - 0.006], [Math.PI / 2, 0, 0], { castShadow: false });
+  }
+  if (coverYs.length > 0) {
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry(0.05, 0.05, 0.004),
+      darkTrimMat,
+      coverYs.flatMap((y) => Array.from({ length: 8 }, (_, i) => ({ pos: [-0.6 + i * 0.077, y, backZ - 0.013] as Vec3 }))),
+    );
+  }
+
+  // Vent holes beside the fan, side-panel thumbscrews and case screws
+  if (!isItx) {
+    addInstances(
+      tracker,
+      group,
+      new THREE.CircleGeometry(0.026, 6),
+      darkTrimMat,
+      Array.from({ length: 64 }, (_, i) => ({ pos: [0.55 + (i % 4) * 0.075 + (Math.floor(i / 4) % 2) * 0.037, 1.42 - Math.floor(i / 4) * 0.068, -hd - 0.022] as Vec3, rot: FACE_REAR })),
+    );
+  }
+  addInstances(
+    tracker,
+    group,
+    new THREE.CylinderGeometry(0.05, 0.05, 0.07, 18),
+    new THREE.MeshStandardMaterial({ color: 0x2a2c32, metalness: 0.5, roughness: 0.4 }),
+    [-hh + 0.95, hh - 0.3].flatMap((y) => [-hw + 0.06, hw - 0.06].map((x) => ({ pos: [x, y, backZ - 0.02] as Vec3, rot: [Math.PI / 2, 0, 0] as Vec3 }))),
+  );
+
+  rear.add(...group.children.slice(rearStart));
+
+  // Closed side panel: seam, pull handle and vents, plus the filter under the power supply
+  const panelX = -hw - 0.021;
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(0.004, 0.012, depth - 0.24),
+    darkTrimMat,
+    [hh - 0.12, -hh + 0.12].map((y) => ({ pos: [panelX, y, 0] as Vec3 })),
+  );
+  addMesh(tracker, group, box(0.012, 0.56, 0.12), darkTrimMat, [panelX, 0, -hd + 0.2], undefined, { castShadow: false });
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(0.004, 0.2, 0.03),
+    darkTrimMat,
+    Array.from({ length: 48 }, (_, i) => ({ pos: [panelX, -hh + 0.42 + Math.floor(i / 16) * 0.25, -0.62 + (i % 16) * 0.085] as Vec3, rot: [0.4, 0, 0] as Vec3 })),
+  );
+  addPrint(tracker, group, ["LEARN IT"], [0.7, 0.16], [panelX - 0.002, hh - 0.42, hd - 0.62], [0, -Math.PI / 2, 0], "#6b7180");
+  addMesh(tracker, group, box(width * 0.7, 0.03, depth * 0.42), darkTrimMat, [0, -hh - 0.01, -hd + depth * 0.27], undefined, { castShadow: false });
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(width * 0.62, 0.006, 0.02),
+    steelMat,
+    Array.from({ length: 16 }, (_, i) => ({ pos: [0, -hh - 0.027, -hd + 0.28 + i * 0.09] as Vec3 })),
+  );
+
+  rearStart = group.children.length;
+  const grille = (x: number, y: number, r: number) => {
+    addMesh(tracker, group, new THREE.CircleGeometry(r, 36), darkTrimMat, [x, y, backZ + 0.008], FACE_REAR, { castShadow: false });
+    for (const k of [0.3, 0.52, 0.74, 0.97]) {
+      addMesh(tracker, group, new THREE.TorusGeometry(r * k, 0.011, 6, 40), steelMat, [x, y, backZ], undefined, { castShadow: false });
+    }
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry(r * 2, 0.018, 0.012),
+      steelMat,
+      [0, Math.PI / 2].map((a) => ({ pos: [x, y, backZ + 0.002] as Vec3, rot: [0, 0, a + Math.PI / 4] as Vec3 })),
+    );
+  };
+  grille(0.05, isItx ? 0.38 : 0.82, isItx ? 0.3 : 0.38);
+  const psuX = isItx ? -0.14 : 0.06;
+  addMesh(tracker, group, box(isItx ? 1.2 : 1.48, 0.66, 0.02), darkTrimMat, [psuX, -hh + 0.45, backZ + 0.012], undefined, { castShadow: false });
+  grille(psuX - 0.3, -hh + 0.45, 0.27);
+  // Mains socket with its three pins, rocker switch, rating label and corner screws
+  const mainsY = -hh + 0.55;
+  addMesh(tracker, group, box(0.26, 0.19, 0.03, 0.02), steelMat, [psuX + 0.36, mainsY, backZ - 0.004], undefined, { castShadow: false });
+  addMesh(tracker, group, box(0.2, 0.13, 0.035, 0.02), new THREE.MeshStandardMaterial({ color: 0x0b0c0e, roughness: 0.6 }), [psuX + 0.36, mainsY, backZ - 0.006], undefined, { castShadow: false });
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(0.014, 0.045, 0.03),
+    steelMat,
+    [[-0.05, -0.012], [0, 0.022], [0.05, -0.012]].map(([dx, dy]) => ({ pos: [psuX + 0.36 + dx, mainsY + dy, backZ - 0.02] as Vec3 })),
+  );
+  addMesh(tracker, group, box(0.13, 0.09, 0.05, 0.012), new THREE.MeshStandardMaterial({ color: 0x17181b, roughness: 0.45 }), [psuX + 0.28, -hh + 0.35, backZ - 0.008], [0.12, 0, 0], { castShadow: false });
+  addPrint(tracker, group, ["I   O"], [0.11, 0.05], [psuX + 0.28, -hh + 0.35, backZ - 0.037], [Math.PI + 0.12, 0, Math.PI], "#f3f4f6");
+  addPrint(tracker, group, ["AC 100-240 V", "50/60 Hz"], [0.2, 0.07], [psuX + 0.47, -hh + 0.35, backZ - 0.002], FACE_REAR, "#c9ced8");
+  addInstances(
+    tracker,
+    group,
+    new THREE.CylinderGeometry(0.028, 0.028, 0.02, 14),
+    steelMat,
+    [-1, 1].flatMap((sx) => [-1, 1].map((sy) => ({ pos: [psuX + sx * (isItx ? 0.54 : 0.68), -hh + 0.45 + sy * 0.27, backZ - 0.004] as Vec3, rot: [Math.PI / 2, 0, 0] as Vec3 }))),
+  );
+
+  rear.add(...group.children.slice(rearStart));
+
   // Front spinning intake fans (3× ATX, 2× ITX)
   const frontFanCount = isItx ? 2 : 3;
   const fanRadius = isItx ? 0.42 : 0.48;
@@ -812,7 +1119,7 @@ export function buildDetailedCase(
     const fy = -hh + 0.36 + span * (i + 0.5);
     const fan = buildSpinningFan(tracker, fanRadius, 0.16, accentHex);
     fan.group.position.set(0.04, fy, hd - 0.16);
-    fan.group.traverse((o) => { o.userData.ignorePick = true; });
+    fan.group.traverse((o) => { o.userData.part = `fan-${i + 1}`; });
     group.add(fan.group);
     fanRotors.push(...fan.fanRotors);
     accentMats.push(...fan.accentMats);
@@ -821,7 +1128,7 @@ export function buildDetailedCase(
   // Rear spinning exhaust fan
   const rearFan = buildSpinningFan(tracker, isItx ? 0.34 : 0.42, 0.14, accentHex, 0xf1f2f4);
   rearFan.group.position.set(0.05, isItx ? 0.38 : 0.82, -hd + 0.16);
-  rearFan.group.traverse((o) => { o.userData.ignorePick = true; });
+  rearFan.group.traverse((o) => { o.userData.part = "fan-rear"; });
   group.add(rearFan.group);
   fanRotors.push(...rearFan.fanRotors);
   accentMats.push(...rearFan.accentMats);
@@ -847,6 +1154,7 @@ export function buildDetailedCase(
       { castShadow: false, receiveShadow: false },
     );
     glass.userData.ignorePick = true;
+    glass.name = GLASS_PANEL;
 
     // 4 machined chrome thumbscrews
     const thumbMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.22 });
@@ -965,13 +1273,68 @@ export function buildDetailedMotherboard(
   // Chipset heatsink (bottom right)
   addMesh(tracker, group, box(0.14, isItx ? 0.34 : 0.48, isItx ? 0.4 : 0.56), armorMat, [0.085, -hy + 0.42, hz - 0.48]);
 
-  // Silver CR2032 CMOS Coin Battery in black holder
-  addMesh(tracker, group, new THREE.CylinderGeometry(0.12, 0.12, 0.05, 18), darkSlotMat, [0.05, pcieY - 0.24, -hz + 0.36], [0, 0, Math.PI / 2], { castShadow: false });
-  addMesh(tracker, group, new THREE.CylinderGeometry(0.095, 0.095, 0.06, 18), chromeMat, [0.058, pcieY - 0.24, -hz + 0.36], [0, 0, Math.PI / 2], { castShadow: false });
+  // Clock battery
+  const coinCell = buildCoinCell(tracker).group;
+  coinCell.position.set(0.05, pcieY - 0.24, -hz + 0.36);
+  group.add(coinCell);
 
-  // Right-edge 24-pin ATX socket & bottom front-panel headers
-  addMesh(tracker, group, box(0.11, 0.62, 0.12), darkSlotMat, [0.075, sockY - 0.14, hz - 0.11], undefined, { castShadow: false });
+  // Bottom front-panel headers
   addMesh(tracker, group, box(0.08, 0.1, 0.56), darkSlotMat, [0.06, -hy + 0.09, 0.1], undefined, { castShadow: false });
+
+  // Printed model name, chipset badge and slot labels
+  addPrint(tracker, group, ["LI", "GAMING"], [0.36, 0.2], [0.158, -hy + (isItx ? 0.42 : 0.44), hz - 0.48], FACE_SIDE, "#24262c");
+  addPrint(tracker, group, ["PRO WIFI"], [0.24, 0.1], [0.254, hy - height * 0.2, -hz + 0.18], FACE_SIDE, "#24262c");
+
+  // Power connectors with real pin rows
+  addPinConnector(tracker, group, 12, 2, [0.08, sockY - 0.14, hz - 0.11]);
+  addPinConnector(tracker, group, 2, 4, [0.08, hy - 0.08, -hz + 0.42]);
+
+  // Solid capacitors around the socket and along the memory slots
+  addInstances(
+    tracker,
+    group,
+    new THREE.CylinderGeometry(0.03, 0.03, 0.09, 14),
+    chromeMat,
+    Array.from({ length: 14 }, (_, i) => ({
+      pos: (i < 8 ? [0.07, sockY - 0.4, sockZ - 0.3 + i * 0.085] : [0.07, sockY + 0.42, sockZ - 0.24 + (i - 8) * 0.085]) as Vec3,
+      rot: [0, 0, Math.PI / 2] as Vec3,
+    })),
+  );
+
+  // SATA ports, fan headers and a status light on the free edges
+  if (!isItx) {
+    addInstances(
+      tracker,
+      group,
+      box(0.12, 0.1, 0.17),
+      darkSlotMat,
+      [0, 1, 2, 3].map((i) => ({ pos: [0.07, -0.18 - i * 0.12, hz - 0.09] as Vec3 })),
+    );
+    addMesh(tracker, group, box(0.07, 0.17, 0.98), armorMat, [0.075, pcieY - 0.72, -0.28]);
+    addPrint(tracker, group, ["M.2 HEATSINK"], [0.42, 0.07], [0.112, pcieY - 0.72, -0.1], FACE_SIDE, "#24262c");
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry(0.012, 0.012, 0.9),
+      darkSlotMat,
+      [-0.055, 0.055].map((dy) => ({ pos: [0.111, pcieY - 0.72 + dy, -0.28] as Vec3 })),
+    );
+  }
+  addInstances(
+    tracker,
+    group,
+    box(0.08, 0.05, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xeef0f3, roughness: 0.5 }),
+    [[hy - 0.07, 0.1], [hy - 0.07, 0.5], [-hy + 0.2, -0.75]].map(([y, z]) => ({ pos: [0.06, y, z] as Vec3 })),
+  );
+  // Heatsink screws
+  addInstances(
+    tracker,
+    group,
+    new THREE.CylinderGeometry(0.018, 0.018, 0.012, 10),
+    darkSlotMat,
+    [[-hy + 0.26, hz - 0.68], [-hy + 0.26, hz - 0.28], [-hy + 0.58, hz - 0.68], [-hy + 0.58, hz - 0.28]].map(([y, z]) => ({ pos: [0.158, y, z] as Vec3, rot: [0, 0, Math.PI / 2] as Vec3 })),
+  );
 
   // Small surface-mount parts scattered over the lower half of the board
   addInstances(
@@ -986,6 +1349,20 @@ export function buildDetailedMotherboard(
   );
 
   return { group, fanRotors: [], accentMats: [], bodyMats };
+}
+
+/** CR2032 clock battery in its socket, as found on every motherboard. */
+export function buildCoinCell(tracker: ResourceTracker): BuiltPart {
+  const group = new THREE.Group();
+  const holderMat = new THREE.MeshStandardMaterial({ color: 0x1a1c21, roughness: 0.5 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: 0xd3d7de, metalness: 0.9, roughness: 0.24 });
+  const flat: Vec3 = [0, 0, Math.PI / 2];
+  addMesh(tracker, group, new THREE.CylinderGeometry(0.13, 0.13, 0.05, 40), holderMat, [0, 0, 0], flat);
+  addMesh(tracker, group, box(0.05, 0.12, 0.3), holderMat, [0, 0, 0]);
+  addMesh(tracker, group, new THREE.CylinderGeometry(0.105, 0.108, 0.03, 48), steelMat, [0.03, 0, 0], flat);
+  addMesh(tracker, group, box(0.012, 0.05, 0.06, 0.004), steelMat, [0.05, 0, 0.1], [0, 0.15, 0], { castShadow: false });
+  addPrint(tracker, group, ["CR2032  +", "3 V lithium"], [0.13, 0.05], [0.0455, 0, -0.01], FACE_SIDE, "#5a616d");
+  return { group, fanRotors: [], accentMats: [], bodyMats: [holderMat, steelMat] };
 }
 
 export function buildDetailedCpu(tracker: ResourceTracker): BuiltPart {
@@ -1005,6 +1382,26 @@ export function buildDetailedCpu(tracker: ResourceTracker): BuiltPart {
   addMesh(tracker, group, box(0.06, 0.4, 0.4), ihsMat, [0.045, 0, 0]);
   // Pin-1 golden corner triangle marker
   addMesh(tracker, group, box(0.065, 0.06, 0.06), goldMat, [0.025, -0.19, -0.19], undefined, { castShadow: false });
+
+  // Laser-etched lid, tiny capacitors around it and the gold contact pads underneath
+  addPrint(tracker, group, ["LEARN IT", "8 cores  5.0 GHz", "Made for lessons"], [0.3, 0.17], [0.0755, 0.03, 0], FACE_SIDE, "#5a616d");
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(0.012, 0.014, 0.022),
+    new THREE.MeshStandardMaterial({ color: 0xb9a27a, metalness: 0.4, roughness: 0.4 }),
+    Array.from({ length: 28 }, (_, i) => {
+      const along = -0.17 + (i % 14) * 0.026;
+      return { pos: [0.03, i < 14 ? 0.22 : -0.22, along] as Vec3 };
+    }),
+  );
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(0.004, 0.014, 0.014),
+    goldMat,
+    Array.from({ length: 400 }, (_, i) => ({ pos: [-0.026, -0.209 + Math.floor(i / 20) * 0.022, -0.209 + (i % 20) * 0.022] as Vec3 })),
+  );
 
   return { group, fanRotors: [], accentMats: [], bodyMats: [pcbMat, ihsMat] };
 }
@@ -1070,6 +1467,12 @@ export function buildDetailedCooler(
       const zOff = (i - 1.5) * 0.13;
       addMesh(tracker, group, new THREE.CylinderGeometry(0.028, 0.028, 0.06, 10), copperMat, [towerLen + 0.065, -0.22, zOff], [0, 0, Math.PI / 2], { castShadow: false });
       addMesh(tracker, group, new THREE.CylinderGeometry(0.028, 0.028, 0.06, 10), copperMat, [towerLen + 0.065, 0.22, zOff], [0, 0, Math.PI / 2], { castShadow: false });
+    }
+
+    addPrint(tracker, group, ["LEARN IT", "DUAL HEATPIPE"], [0.44, 0.16], [towerLen + 0.063, 0, 0], FACE_SIDE);
+    // Wire clips holding the fan to the fins
+    for (const y of [-0.24, 0.24]) {
+      addMesh(tracker, group, new THREE.CylinderGeometry(0.008, 0.008, 0.5, 6), finMat, [towerLen * 0.9, y, 0.2], [Math.PI / 2, 0, 0], { castShadow: false });
     }
 
     // Side-mounted spinning 120mm PWM fan (intake toward +Z front side)
@@ -1144,8 +1547,24 @@ export function buildDetailedRam(
     addMesh(tracker, group, box(0.18, 0.78, 0.068), spreaderMat, [0.06, 0, zOff]);
     // Sleek glowing top light bar diffuser facing +X glass
     addMesh(tracker, group, new THREE.BoxGeometry(0.74, 0.038, 0.06), diffuserMat, [0.165, 0, zOff], [0, 0, Math.PI / 2], { castShadow: false });
-    // Subtle gold contact edge at bottom/back
-    addMesh(tracker, group, box(0.03, 0.72, 0.04), goldMat, [-0.03, 0, zOff], undefined, { castShadow: false });
+    // Stepped cut-outs in the heat spreader
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry(0.05, 0.018, 0.074),
+      new THREE.MeshStandardMaterial({ color: 0x3a3d45, metalness: 0.4, roughness: 0.4 }),
+      [-0.26, -0.13, 0.13, 0.26].map((y) => ({ pos: [0.1, y, zOff] as Vec3 })),
+    );
+    addPrint(tracker, group, ["DDR5-6000  16 GB"], [0.36, 0.045], [0.03, 0, zOff + 0.0365], [0, 0, -Math.PI / 2], "#24262c");
+    // Circuit board peeking out below the spreader, with its row of contacts and the key notch
+    addMesh(tracker, group, new THREE.BoxGeometry(0.06, 0.78, 0.018), new THREE.MeshStandardMaterial({ color: 0x15171c, roughness: 0.55 }), [-0.045, 0, zOff], undefined, { castShadow: false });
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry(0.03, 0.007, 0.021),
+      goldMat,
+      Array.from({ length: 60 }, (_, k) => k).filter((k) => k < 31 || k > 33).map((k) => ({ pos: [-0.062, -0.36 + k * 0.0122, zOff] as Vec3 })),
+    );
   }
 
   return { group, fanRotors: [], accentMats, bodyMats };
@@ -1165,6 +1584,7 @@ export function buildDetailedSsd(tracker: ResourceTracker): BuiltPart {
 
   addMesh(tracker, group, box(0.04, 0.17, 0.68), pcbMat, [0, 0, 0]);
   addMesh(tracker, group, box(0.055, 0.14, 0.52), sinkMat, [0.03, 0, 0.01]);
+  addPrint(tracker, group, ["NVMe SSD  2 TB"], [0.46, 0.09], [0.0585, 0, 0.01], FACE_SIDE, "#1b1d21");
   // Gold M-key contact strip
   addMesh(tracker, group, box(0.045, 0.15, 0.06), goldMat, [0.005, 0, -0.32], undefined, { castShadow: false });
   // Silver standoff screw
@@ -1223,6 +1643,30 @@ export function buildDetailedGpu(
   // Subtle flow-through dark vent cutout on right end of backplate
   addMesh(tracker, group, box(w * 0.65, 0.055, d * 0.22), new THREE.MeshStandardMaterial({ color: 0x0f1418, roughness: 0.7 }), [0.02, h / 2 - 0.02, d * 0.32], undefined, { castShadow: false });
 
+  // Fins showing through the vent, screws, and printed name on the backplate
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(w * 0.62, 0.02, 0.008),
+    finMat,
+    Array.from({ length: 18 }, (_, i) => ({ pos: [0.02, h / 2 + 0.004, d * 0.32 - d * 0.1 + i * ((d * 0.2) / 17)] as Vec3 })),
+  );
+  addInstances(
+    tracker,
+    group,
+    new THREE.CylinderGeometry(0.016, 0.016, 0.012, 10),
+    finMat,
+    [-0.47, -0.2, 0.08, 0.47].flatMap((k) => [-1, 1].map((side) => ({ pos: [side * (w / 2 - 0.05), h / 2 + 0.003, k * d] as Vec3 }))),
+  );
+  addPrint(tracker, group, [label.replace(/^GeForce |^Radeon /i, "").toUpperCase()], [d * 0.42, 0.2], [0.05, h / 2 + 0.003, -d * 0.16], FACE_TOP, "#e8eaee");
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(w * 0.8, 0.006, 0.014),
+    shroudMat,
+    [-0.44, -0.41, 0.11].map((k) => ({ pos: [0, h / 2 + 0.002, k * d] as Vec3, rot: [0, 0.35, 0] as Vec3 })),
+  );
+
   // Side shroud fascia (visible through tempered glass!)
   addMesh(tracker, group, box(0.06, 0.16, d), shroudMat, [w / 2, 0.06, 0]);
   // Glowing LED trim strip along side
@@ -1239,6 +1683,25 @@ export function buildDetailedGpu(
   for (let i = 0; i < 3; i += 1) {
     addMesh(tracker, group, box(0.11, 0.045, 0.06), goldMat, [-0.2 + i * 0.18, 0.04, -d / 2 - 0.025], undefined, { castShadow: false });
   }
+
+  // The bracket reaches through the case's back wall, with the monitor sockets on it
+  const bracketZ = -d / 2 - 0.262;
+  addMesh(tracker, group, box(0.6, 0.24, 0.24), shroudMat, [0, -0.02, -d / 2 - 0.14], undefined, { castShadow: false });
+  addMesh(tracker, group, box(0.72, 0.3, 0.02, 0.006), chromeMat, [0, -0.02, bracketZ], undefined, { castShadow: false });
+  (["displayport", "displayport", "displayport", "hdmi"] as const).forEach((kind, i) => {
+    const socket = buildPort(tracker, kind).group;
+    socket.position.set(-0.25 + i * 0.165, 0.055, bracketZ - 0.016);
+    socket.rotation.y = Math.PI;
+    socket.scale.setScalar(0.85);
+    group.add(socket);
+  });
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(0.024, 0.11, 0.004),
+    new THREE.MeshStandardMaterial({ color: 0x0f1013, roughness: 0.7 }),
+    Array.from({ length: 14 }, (_, i) => ({ pos: [-0.29 + i * 0.045, -0.08, bracketZ - 0.0115] as Vec3 })),
+  );
 
   // 12V-2x6 power connector recessed on side edge
   addMesh(tracker, group, box(0.1, 0.11, 0.16), new THREE.MeshStandardMaterial({ color: 0x0f1317, roughness: 0.6 }), [w / 2 - 0.06, 0.16, d * 0.12], undefined, { castShadow: false });
@@ -1278,6 +1741,26 @@ export function buildDetailedPsu(
   // Crisp wattage sticker facing +X glass panel
   addMesh(tracker, group, box(0.02, height * 0.72, depth * 0.84), stickerMat, [width / 2 + 0.008, 0, 0], undefined, { castShadow: false });
 
+  // Fan opening with its wire guard on top, and ribbed vents on the front face
+  const guardR = Math.min(width, depth) * 0.42;
+  addMesh(tracker, group, new THREE.CircleGeometry(guardR, 44), new THREE.MeshStandardMaterial({ color: 0x08090b, roughness: 0.8 }), [0, height / 2 + 0.002, 0], [-Math.PI / 2, 0, 0], { castShadow: false });
+  const psuFan = buildSpinningFan(tracker, guardR * 0.96, 0.03, 0x1b1d21);
+  psuFan.group.position.set(0, height / 2 - 0.008, 0);
+  psuFan.group.rotation.x = -Math.PI / 2;
+  group.add(psuFan.group);
+  const wireMat = new THREE.MeshStandardMaterial({ color: 0xaeb4bf, metalness: 0.9, roughness: 0.3 });
+  for (const k of [0.25, 0.45, 0.65, 0.85, 1]) {
+    addMesh(tracker, group, new THREE.TorusGeometry(guardR * k, 0.008, 6, 44), wireMat, [0, height / 2 + 0.018, 0], [Math.PI / 2, 0, 0], { castShadow: false });
+  }
+  addInstances(
+    tracker,
+    group,
+    new THREE.BoxGeometry(guardR * 2, 0.01, 0.014),
+    wireMat,
+    [0, Math.PI / 2].map((a) => ({ pos: [0, height / 2 + 0.012, 0] as Vec3, rot: [0, a + Math.PI / 4, 0] as Vec3 })),
+  );
+  addPrint(tracker, group, ["CPU   PCIe   24-PIN   SATA"], [width * 0.86, 0.05], [0, -0.06, depth / 2 + 0.012], [0, 0, 0], "#c9ced8");
+
   // Rear AC inlet + red I/O rocker switch
   addMesh(tracker, group, box(0.26, 0.2, 0.06), new THREE.MeshStandardMaterial({ color: 0x0b0e11 }), [-0.15, 0, -depth / 2 - 0.015], undefined, { castShadow: false });
   addMesh(tracker, group, box(0.14, 0.16, 0.05), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 }), [0.22, 0, -depth / 2 - 0.015], undefined, { castShadow: false });
@@ -1285,10 +1768,18 @@ export function buildDetailedPsu(
   // Front modular connector sockets
   const socketMat = new THREE.MeshStandardMaterial({ color: 0x0d1115, roughness: 0.65 });
   for (let i = 0; i < 4; i += 1) {
-    addMesh(tracker, group, box(0.18, 0.18, 0.05), socketMat, [-width * 0.28 + i * 0.26, 0.08, depth / 2 + 0.01], undefined, { castShadow: false });
+    const x = -width * 0.28 + i * 0.26;
+    addMesh(tracker, group, box(0.2, 0.14, 0.05), socketMat, [x, 0.08, depth / 2 + 0.01], undefined, { castShadow: false });
+    addInstances(
+      tracker,
+      group,
+      new THREE.BoxGeometry(0.03, 0.03, 0.01),
+      wireMat,
+      Array.from({ length: 8 }, (_, k) => ({ pos: [x - 0.063 + (k % 4) * 0.042, 0.06 + Math.floor(k / 4) * 0.042, depth / 2 + 0.032] as Vec3 })),
+    );
   }
 
-  return { group, fanRotors: [], accentMats: [], bodyMats };
+  return { group, fanRotors: psuFan.fanRotors, accentMats: [], bodyMats };
 }
 
 /**
@@ -1329,6 +1820,7 @@ export function buildPowerCables(
       const mesh = new THREE.Mesh(tracker.trackGeo(new THREE.TubeGeometry(curve, 26, strand, 7, false)), mat);
       mesh.castShadow = true;
       mesh.userData.ignorePick = true;
+      if (mat === accentCableMat) mesh.name = GPU_CABLE;
       g.add(mesh);
     }
   };
@@ -1421,6 +1913,10 @@ export function applyPartStatusTint(
   }
 }
 
+/** Everything on the case's back wall; viewers hide it while the camera is in front. */
+export const REAR_DETAIL = "rear-detail";
+export const GLASS_PANEL = "glass-panel";
+export const GPU_CABLE = "gpu-cable";
 export const LAPTOP_DECK_ZONE = "keyboard-deck";
 
 /** Centrifugal laptop blower: flat metal housing with a round intake and many short blades. */
@@ -1459,6 +1955,8 @@ function buildBlower(tracker: ResourceTracker, radius: number): BuiltPart {
 export function buildDetailedLaptopParts(tracker: ResourceTracker): {
   entries: { zone: string; built: BuiltPart; basePos: [number, number, number]; explodeOffset: [number, number, number] }[];
   deck: { group: THREE.Group; mats: THREE.MeshStandardMaterial[]; basePos: [number, number, number] };
+  /** Screen, key legends and indicator lights, which go dark when the laptop is off. */
+  lights: THREE.MeshStandardMaterial[];
 } {
   const W = 3.96;
   const D = 2.66;
@@ -1472,50 +1970,133 @@ export function buildDetailedLaptopParts(tracker: ResourceTracker): {
   });
   const flat: [number, number, number] = [-Math.PI / 2, 0, 0];
 
+  // The parts are modelled at a readable thickness, then flattened to fit a slim body.
+  const FLOOR_Y = -0.58;
+  const SLIM = 0.5;
+  const slimY = (y: number) => FLOOR_Y + (y - FLOOR_Y) * SLIM;
+  const slim = (built: BuiltPart): BuiltPart => {
+    const outer = new THREE.Group();
+    outer.scale.y = SLIM;
+    outer.add(built.group);
+    return { ...built, group: outer };
+  };
+
   // Machined tub: floor plate plus a rounded wall
   const baseGroup = new THREE.Group();
-  addMesh(tracker, baseGroup, plate(W, D, 0.07, 0.2), alumMat, [0, -0.035, 0], flat);
+  addMesh(tracker, baseGroup, plate(W, D, 0.04, 0.2), alumMat, [0, -0.02, 0], flat);
   const cavity = new THREE.Path(roundedRect(W - 0.16, D - 0.16, 0.13).getPoints(8).reverse());
-  addMesh(tracker, baseGroup, plate(W, D, 0.32, 0.2, cavity), alumMat, [0, 0.14, 0], flat);
-  for (const x of [-1.65, 1.65]) {
-    for (const z of [-1.05, 1.05]) {
-      addMesh(tracker, baseGroup, new THREE.CylinderGeometry(0.1, 0.1, 0.04, 20), blackMat, [x, -0.08, z], undefined, { castShadow: false });
-    }
+  addMesh(tracker, baseGroup, plate(W, D, 0.16, 0.2, cavity), alumMat, [0, 0.08, 0], flat);
+  // Ports along both sides; the USB-C and HDMI you can inspect are separate parts below
+  const sidePorts: [kind: PortKind, side: number, z: number, tint?: number][] = [
+    ["charger", -1, -0.24],
+    ["usb-c", -1, 0.3],
+    ["audio", -1, 0.52, 0x5b606b],
+    ["usb-a", 1, 0.42],
+    ["usb-a", 1, 0.68],
+    ["sd-card", 1, 1.0],
+  ];
+  for (const [kind, side, z, tint] of sidePorts) {
+    const socket = buildPort(tracker, kind, tint).group;
+    socket.position.set(side * 1.982, 0.075, z);
+    socket.rotation.y = (side * Math.PI) / 2;
+    baseGroup.add(socket);
   }
-  addMesh(tracker, baseGroup, new THREE.CylinderGeometry(0.075, 0.075, 2.7, 20), blackMat, [0, 0.33, -1.27], [0, 0, Math.PI / 2]);
+  // Hot air leaves through the sides and the back edge
+  addInstances(
+    tracker,
+    baseGroup,
+    new THREE.BoxGeometry(0.012, 0.085, 0.024),
+    blackMat,
+    [-1, 1].flatMap((side) => Array.from({ length: 14 }, (_, i) => ({ pos: [side * 1.981, 0.08, -1.08 + i * 0.048] as Vec3 }))),
+  );
+  addInstances(
+    tracker,
+    baseGroup,
+    new THREE.BoxGeometry(0.03, 0.09, 0.012),
+    blackMat,
+    [-1, 1].flatMap((side) => Array.from({ length: 18 }, (_, i) => ({ pos: [side * (0.75 + i * 0.055), 0.08, -1.331] as Vec3 }))),
+  );
+  // Underside: intake vents below both fans, speaker slots, screws, feet and rating label
+  addInstances(
+    tracker,
+    baseGroup,
+    new THREE.BoxGeometry(0.62, 0.004, 0.02),
+    blackMat,
+    [-1.3, 1.3].flatMap((x) => Array.from({ length: 15 }, (_, i) => ({ pos: [x, -0.041, -0.92 + i * 0.05] as Vec3 }))),
+  );
+  addInstances(
+    tracker,
+    baseGroup,
+    new THREE.BoxGeometry(0.018, 0.004, 0.16),
+    blackMat,
+    [-1.62, 1.62].flatMap((x) => Array.from({ length: 10 }, (_, i) => ({ pos: [x - 0.16 + i * 0.035, -0.041, 0.72] as Vec3 }))),
+  );
+  addInstances(
+    tracker,
+    baseGroup,
+    new THREE.CylinderGeometry(0.036, 0.036, 0.008, 5),
+    new THREE.MeshStandardMaterial({ color: 0x5b606b, metalness: 0.8, roughness: 0.35 }),
+    [[-1.84, -1.18], [0, -1.18], [1.84, -1.18], [-1.84, 0], [1.84, 0], [-1.84, 1.18], [-0.62, 1.18], [0.62, 1.18], [1.84, 1.18]].map(([x, z]) => ({ pos: [x, -0.04, z] as Vec3 })),
+  );
+  for (const [z, w] of [[-1.06, 3.1], [1.04, 2.6]]) {
+    addMesh(tracker, baseGroup, box(w, 0.04, 0.09, 0.02), blackMat, [0, -0.055, z], undefined, { castShadow: false });
+  }
+  addPrint(
+    tracker,
+    baseGroup,
+    ["Learn It LT-16", "Input 20 V, 5 A. Contains a Li-ion battery.", "No user-serviceable parts. Recycle responsibly."],
+    [1.2, 0.3],
+    [0, -0.0415, 0.35],
+    [Math.PI / 2, 0, 0],
+    "#5b606b",
+  );
+  // Screw posts in the corners and speaker boxes either side of the battery
+  addInstances(
+    tracker,
+    baseGroup,
+    new THREE.CylinderGeometry(0.045, 0.055, 0.12, 16),
+    alumMat,
+    [-1.78, 0, 1.78].flatMap((x) => [-1.13, 1.17].map((z) => ({ pos: [x, 0.06, z] as Vec3 }))),
+  );
+  for (const x of [-1.74, 1.74]) {
+    addMesh(tracker, baseGroup, box(0.24, 0.09, 0.78, 0.03), blackMat, [x, 0.05, 0.66], undefined, { castShadow: false });
+    addMesh(tracker, baseGroup, new THREE.CylinderGeometry(0.07, 0.07, 0.01, 24), new THREE.MeshStandardMaterial({ color: 0x8c929d, metalness: 0.8, roughness: 0.35 }), [x, 0.098, 0.82], undefined, { castShadow: false });
+  }
+  addMesh(tracker, baseGroup, new THREE.CylinderGeometry(0.045, 0.045, 3.0, 20), blackMat, [0, 0.18, -1.27], [0, 0, Math.PI / 2]);
 
   // Lid with thin bezel, webcam and glowing logo on the back
   const lidGroup = new THREE.Group();
   const lid = new THREE.Group();
-  lid.rotation.x = -0.24;
+  lid.rotation.x = -0.36;
   lidGroup.add(lid);
   const lidMat = alumMat.clone();
   const screenTex = createLaptopScreenTexture(tracker);
-  const screenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: screenTex, emissiveIntensity: 0.9, roughness: 0.25 });
-  addMesh(tracker, lid, plate(W, 2.5, 0.08, 0.18), lidMat, [0, 0, 0]);
-  addMesh(tracker, lid, plate(W - 0.05, 2.45, 0.02, 0.16), blackMat, [0, 0, 0.042], undefined, { castShadow: false });
-  addMesh(tracker, lid, new THREE.PlaneGeometry(3.68, 2.2), screenMat, [0, 0.01, 0.055], undefined, { castShadow: false });
-  addMesh(tracker, lid, new THREE.CircleGeometry(0.018, 16), new THREE.MeshStandardMaterial({ color: 0x3b5bdb, roughness: 0.2 }), [0, 1.165, 0.055], undefined, { castShadow: false });
-  addMesh(tracker, lid, new THREE.CircleGeometry(0.2, 40), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.8 }), [0, 0.1, -0.044], [0, Math.PI, 0], { castShadow: false });
+  const screenMat = new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xffffff, emissiveMap: screenTex, emissiveIntensity: 0.95, roughness: 0.45, envMapIntensity: 0.35 });
+  addMesh(tracker, lid, plate(W, 2.5, 0.05, 0.18), lidMat, [0, 0, 0]);
+  addMesh(tracker, lid, plate(W - 0.05, 2.45, 0.012, 0.16), blackMat, [0, 0, 0.025], undefined, { castShadow: false });
+  addMesh(tracker, lid, new THREE.PlaneGeometry(3.76, 2.27), screenMat, [0, 0.01, 0.033], undefined, { castShadow: false });
+  addMesh(tracker, lid, new THREE.CircleGeometry(0.018, 16), new THREE.MeshStandardMaterial({ color: 0x3b5bdb, roughness: 0.2 }), [0, 1.185, 0.034], undefined, { castShadow: false });
+  const logoMat = new THREE.MeshStandardMaterial({ color: 0x9da2ab, emissive: 0xffffff, emissiveIntensity: 0.8 });
+  addMesh(tracker, lid, new THREE.CircleGeometry(0.2, 40), logoMat, [0, 0.1, -0.028], [0, Math.PI, 0], { castShadow: false });
 
   // Keyboard cover
   const deckGroup = new THREE.Group();
   const deckMat = alumMat.clone();
   const wellMat = blackMat.clone();
   const keyMat = new THREE.MeshStandardMaterial({ color: 0x24262c, roughness: 0.6 });
-  const padMat = new THREE.MeshStandardMaterial({ color: 0xb4b9c1, metalness: 0.6, roughness: 0.28 });
+  const padMat = new THREE.MeshStandardMaterial({ color: 0xb9bdc5, metalness: 0.6, roughness: 0.42 });
   const kbW = 3.24;
-  const kbH = 1.16;
+  const kbH = 1.3;
   const kbZ = -0.36;
-  addMesh(tracker, deckGroup, plate(W, D, 0.05, 0.2), deckMat, [0, 0, 0], flat);
-  addMesh(tracker, deckGroup, plate(kbW + 0.08, kbH + 0.08, 0.012, 0.06), wellMat, [0, 0.025, kbZ], flat, { castShadow: false });
+  addMesh(tracker, deckGroup, plate(W, D, 0.03, 0.2), deckMat, [0, 0, 0], flat);
+  addMesh(tracker, deckGroup, plate(kbW + 0.07, kbH + 0.07, 0.006, 0.06), wellMat, [0, 0.014, kbZ], flat, { castShadow: false });
   addInstances(
     tracker,
     deckGroup,
-    box(1, 0.05, 1, 0.012),
+    box(1, 0.045, 1, 0.012),
     keyMat,
     layoutLaptopKeys(kbW, kbH).map((k) => ({
-      pos: [k.x, 0.045, kbZ + k.z] as [number, number, number],
+      pos: [k.x, 0.016, kbZ + k.z] as [number, number, number],
       scale: [k.w, 1, k.d] as [number, number, number],
     })),
   );
@@ -1527,19 +2108,31 @@ export function buildDetailedLaptopParts(tracker: ResourceTracker): {
     transparent: true,
     depthWrite: false,
   });
-  addMesh(tracker, deckGroup, new THREE.PlaneGeometry(kbW, kbH), legendMat, [0, 0.073, kbZ], flat, { castShadow: false });
-  addMesh(tracker, deckGroup, plate(1.36, 0.8, 0.012, 0.07), padMat, [0, 0.026, 0.78], flat, { castShadow: false });
+  addMesh(tracker, deckGroup, new THREE.PlaneGeometry(kbW, kbH), legendMat, [0, 0.0395, kbZ], flat, { castShadow: false });
+  // Trackpad: a dark hairline gap around a flush glass pad
+  addMesh(tracker, deckGroup, plate(1.56, 0.86, 0.004, 0.08), wellMat, [0, 0.0142, 0.8], flat, { castShadow: false });
+  addMesh(tracker, deckGroup, plate(1.54, 0.84, 0.006, 0.075), padMat, [0, 0.0145, 0.8], flat, { castShadow: false });
   const grilleMat = blackMat.clone();
   addInstances(
     tracker,
     deckGroup,
-    new THREE.CylinderGeometry(0.013, 0.013, 0.006, 8),
+    new THREE.CylinderGeometry(0.011, 0.011, 0.004, 8),
     grilleMat,
     [-1.8, 1.8].flatMap((x) =>
-      Array.from({ length: 48 }, (_, i) => ({ pos: [x + ((i % 3) - 1) * 0.05, 0.027, -0.9 + Math.floor(i / 3) * 0.068] as [number, number, number] })),
+      Array.from({ length: 48 }, (_, i) => ({ pos: [x + ((i % 3) - 1) * 0.05, 0.0145, -0.95 + Math.floor(i / 3) * 0.074] as [number, number, number] })),
     ),
   );
-  const deckMats = [deckMat, wellMat, keyMat, legendMat, padMat, grilleMat];
+  // Power key light and two status lights on the front edge
+  const ledMat = new THREE.MeshStandardMaterial({ color: 0x55585f, emissive: 0xffffff, emissiveIntensity: 1 });
+  addInstances(
+    tracker,
+    deckGroup,
+    new THREE.BoxGeometry(0.05, 0.004, 0.012),
+    ledMat,
+    [[1.52, 0.041, kbZ - 0.6], [-1.6, 0.016, 1.26], [-1.5, 0.016, 1.26]].map((pos) => ({ pos: pos as Vec3 })),
+  );
+  addPowerButtonTarget(tracker, deckGroup, [0.34, 0.1, 0.24], [1.5, 0.05, kbZ - 0.57]);
+  const deckMats = [deckMat, wellMat, keyMat, legendMat, padMat, grilleMat, ledMat];
 
   // Motherboard with scattered small parts
   const moboGroup = new THREE.Group();
@@ -1556,12 +2149,30 @@ export function buildDetailedLaptopParts(tracker: ResourceTracker): {
     })),
   );
 
-  // Battery: four cells under one printed wrap
+  // Shielded chips, board connectors and the flat cable to the trackpad
+  const shieldMat = new THREE.MeshStandardMaterial({ color: 0xa9aeb8, metalness: 0.85, roughness: 0.35 });
+  const chipMat = new THREE.MeshStandardMaterial({ color: 0x1a1c20, roughness: 0.5 });
+  addInstances(
+    tracker,
+    moboGroup,
+    box(1, 0.06, 1, 0.01),
+    shieldMat,
+    [[-0.9, 0.05, 0.2, 0.16], [1.05, 0.5, 0.3, 0.2]].map(([x, z, w, d]) => ({ pos: [x, 0.04, z] as Vec3, scale: [w, 1, d] as Vec3 })),
+  );
+  addInstances(
+    tracker,
+    moboGroup,
+    box(0.16, 0.05, 0.13, 0.01),
+    chipMat,
+    [-0.62, -0.42, 0.02, 0.86, 1.04].map((x, i) => ({ pos: [x, 0.045, i > 2 ? 0.2 : -0.5] as Vec3 })),
+  );
+  addMesh(tracker, moboGroup, box(0.34, 0.012, 0.5), new THREE.MeshStandardMaterial({ color: 0xd9b26a, roughness: 0.5 }), [-0.12, 0.06, 0.62], undefined, { castShadow: false });
+  addPrint(tracker, moboGroup, ["LEARN IT  LT-16"], [0.6, 0.08], [1.25, 0.028, 0.33], flat);
+
+  // Battery: one sealed pack with a printed label
   const batGroup = new THREE.Group();
-  const batMat = new THREE.MeshStandardMaterial({ color: 0x24262c, roughness: 0.6 });
-  for (let i = 0; i < 4; i += 1) {
-    addMesh(tracker, batGroup, box(0.76, 0.13, 0.84, 0.04), batMat, [-1.17 + i * 0.78, 0, 0]);
-  }
+  const batMat = new THREE.MeshStandardMaterial({ color: 0x24262c, roughness: 0.55 });
+  addMesh(tracker, batGroup, box(3.12, 0.13, 0.86, 0.04), batMat, [0, 0, 0]);
   const labelMat = new THREE.MeshStandardMaterial({ map: createBatteryLabelTexture(tracker), roughness: 0.6 });
   addMesh(tracker, batGroup, new THREE.PlaneGeometry(3.0, 0.74), labelMat, [0, 0.069, 0], flat, { castShadow: false });
   addMesh(tracker, batGroup, box(0.4, 0.06, 0.12), new THREE.MeshStandardMaterial({ color: 0xf5f5f4, roughness: 0.5 }), [0.9, 0.03, -0.46], undefined, { castShadow: false });
@@ -1622,6 +2233,7 @@ export function buildDetailedLaptopParts(tracker: ResourceTracker): {
     new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.55 }),
     [-0.33, -0.11, 0.11, 0.33].map((x) => ({ pos: [x, 0.025, -0.03] as [number, number, number] })),
   );
+  addPrint(tracker, ramGroup, ["16 GB  DDR5-5600"], [0.5, 0.11], [0.05, 0.052, -0.03], flat, "#1b1d21", "#f4f5f7");
   addMesh(tracker, ramGroup, box(0.9, 0.046, 0.03), new THREE.MeshStandardMaterial({ color: 0xd9a441, metalness: 0.85, roughness: 0.3 }), [0, 0.001, 0.165], undefined, { castShadow: false });
 
   const ssdBuilt = buildDetailedSsd(tracker);
@@ -1641,30 +2253,30 @@ export function buildDetailedLaptopParts(tracker: ResourceTracker): {
     addMesh(tracker, wifiGroup, new THREE.TubeGeometry(lead, 14, 0.011, 6, false), blackMat, [0, 0, 0], undefined, { castShadow: false });
   }
 
-  // Side ports: metal collar around a dark opening
-  const port = (d: number, h: number, side: number) => {
-    const group = new THREE.Group();
-    const mat = new THREE.MeshStandardMaterial({ color: 0x8c929d, metalness: 0.9, roughness: 0.25 });
-    addMesh(tracker, group, box(0.08, h, d), mat, [0, 0, 0]);
-    addMesh(tracker, group, box(0.05, h * 0.55, d * 0.82), blackMat, [side * 0.022, 0, 0], undefined, { castShadow: false });
-    return plain(group, [mat]);
+  // The two side ports visitors can select, made a little larger so they are easy to tap
+  const sidePort = (kind: PortKind, side: number) => {
+    const built = buildPort(tracker, kind);
+    built.group.rotation.y = (side * Math.PI) / 2;
+    built.group.scale.setScalar(1.12);
+    return built;
   };
 
   return {
-    deck: { group: deckGroup, mats: deckMats, basePos: [0, -0.255, 0.25] },
+    lights: [screenMat, legendMat, ledMat, logoMat],
+    deck: { group: deckGroup, mats: deckMats, basePos: [0, -0.405, 0.25] },
     entries: [
       { zone: "case", built: plain(baseGroup, [alumMat]), basePos: [0, -0.58, 0.25], explodeOffset: [0, -0.45, 0] },
-      { zone: "display", built: plain(lidGroup, [lidMat]), basePos: [0, 0.99, -1.34], explodeOffset: [0, 0.32, -0.48] },
-      { zone: "motherboard", built: plain(moboGroup, [moboPcb]), basePos: [0, -0.5, -0.22], explodeOffset: [0, -0.05, 0] },
-      { zone: "battery", built: plain(batGroup, [batMat]), basePos: [0, -0.46, 1.0], explodeOffset: [0, 0.28, 0.32] },
-      { zone: "cpu", built: chipPackage(0.58, 0.5, 0.32, 0.24, 0x1d5c3f), basePos: [-0.32, -0.44, -0.24], explodeOffset: [0, 0.56, -0.1] },
-      { zone: "gpu", built: chipPackage(0.62, 0.54, 0.34, 0.28, 0x23406e), basePos: [0.46, -0.44, -0.24], explodeOffset: [0.18, 0.56, -0.1] },
-      { zone: "cooler", built: plain(coolGroup, coolBody, coolRotors), basePos: [0, -0.38, -0.3], explodeOffset: [0, 0.92, -0.22] },
-      { zone: "ram", built: plain(ramGroup, [ramMat]), basePos: [0.46, -0.44, 0.24], explodeOffset: [0.28, 0.38, 0.1] },
-      { zone: "ssd", built: ssdBuilt, basePos: [-0.66, -0.44, 0.27], explodeOffset: [-0.32, 0.38, 0.1] },
-      { zone: "wifi", built: plain(wifiGroup, [wifiMat]), basePos: [-1.4, -0.44, 0.3], explodeOffset: [-0.42, 0.3, 0.14] },
-      { zone: "usbc", built: port(0.3, 0.09, -1), basePos: [-1.955, -0.42, 0.12], explodeOffset: [-0.38, 0.1, 0.08] },
-      { zone: "hdmi", built: port(0.42, 0.12, 1), basePos: [1.955, -0.42, 0.12], explodeOffset: [0.38, 0.1, 0.08] },
+      { zone: "display", built: plain(lidGroup, [lidMat]), basePos: [0, 0.775, -1.45], explodeOffset: [0, 0.32, -0.48] },
+      { zone: "motherboard", built: slim(plain(moboGroup, [moboPcb])), basePos: [0, slimY(-0.5), -0.22], explodeOffset: [0, -0.05, 0] },
+      { zone: "battery", built: slim(plain(batGroup, [batMat])), basePos: [0, slimY(-0.46), 1.0], explodeOffset: [0, 0.28, 0.32] },
+      { zone: "cpu", built: slim(chipPackage(0.58, 0.5, 0.32, 0.24, 0x1d5c3f)), basePos: [-0.32, slimY(-0.44), -0.24], explodeOffset: [0, 0.56, -0.1] },
+      { zone: "gpu", built: slim(chipPackage(0.62, 0.54, 0.34, 0.28, 0x23406e)), basePos: [0.46, slimY(-0.44), -0.24], explodeOffset: [0.18, 0.56, -0.1] },
+      { zone: "cooler", built: slim(plain(coolGroup, coolBody, coolRotors)), basePos: [0, slimY(-0.38), -0.3], explodeOffset: [0, 0.92, -0.22] },
+      { zone: "ram", built: slim(plain(ramGroup, [ramMat])), basePos: [0.46, slimY(-0.44), 0.24], explodeOffset: [0.28, 0.38, 0.1] },
+      { zone: "ssd", built: slim(ssdBuilt), basePos: [-0.66, slimY(-0.44), 0.27], explodeOffset: [-0.32, 0.38, 0.1] },
+      { zone: "wifi", built: slim(plain(wifiGroup, [wifiMat])), basePos: [-1.4, slimY(-0.44), 0.3], explodeOffset: [-0.42, 0.3, 0.14] },
+      { zone: "usbc", built: sidePort("usb-c", -1), basePos: [-1.985, -0.505, 0.33], explodeOffset: [-0.38, 0.1, 0.08] },
+      { zone: "hdmi", built: sidePort("hdmi", 1), basePos: [1.985, -0.505, 0.4], explodeOffset: [0.38, 0.1, 0.08] },
     ],
   };
 }

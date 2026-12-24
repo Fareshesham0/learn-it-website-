@@ -58,10 +58,7 @@ export default function HomePage() {
               <Link className="button-secondary" href="/build">Open PC Tools</Link>
             </div>
           </div>
-          <div className="hero-art">
-            <Image className="hero-art-pc" src="/art/pc.webp" width={844} height={900} alt="A white desktop PC with a glass side showing its parts" sizes="(max-width: 700px) 60vw, 400px" preload />
-            <Image className="hero-art-laptop" src="/art/laptop.webp" width={900} height={759} alt="An open laptop showing a lesson" sizes="(max-width: 700px) 50vw, 320px" preload />
-          </div>
+          <Image className="hero-art" src="/art/r2/hero.webp" width={843} height={678} alt="An open laptop in front of a white desktop PC with a glass side showing its parts" sizes="(max-width: 700px) 92vw, 560px" preload />
         </div>
       </section>
 

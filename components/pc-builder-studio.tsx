@@ -26,6 +26,8 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
+import { PartArt } from "@/components/site-ui";
+import { ZONE_ART } from "@/lib/part-art";
 import { deletePcBuildAction, savePcBuildAction, type SavedPcBuildRow } from "@/app/actions/builds";
 import { BottleneckAnalyzerPanel } from "@/components/pc-tools/bottleneck-analyzer-panel";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
@@ -910,6 +912,7 @@ export function PcBuilderStudio({
                   return (
                     <article key={part.id} className={`part-option-card${isPicked ? " is-picked" : ""}`}>
                       <div className="part-option-head">
+                        <PartArt part={ZONE_ART[selectedCategory]} size={64} />
                         <div className="part-brand-row">
                           <span className="brand-chip">{part.brand}</span>
                           <strong>{part.model}</strong>

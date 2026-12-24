@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { UserRound } from "lucide-react";
+import { MobileMenu } from "@/components/mobile-menu";
 import { NavSearchTrigger } from "@/components/nav-search-trigger";
 import { IconButton } from "@/components/site-ui";
 import { getCurrentProfile, getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
@@ -60,17 +61,14 @@ export async function Navbar() {
           <NavSearchTrigger />
           <IconButton icon={UserRound} label={accountLabel ? "Profile" : "Sign in"} href={accountHref} className="profile-button" />
           <ThemeToggle />
-          <details className="mobile-menu">
-            <summary aria-label="Open navigation menu"><span /><span /></summary>
-            <nav aria-label="Mobile navigation">
-              {links.map(([label, href]) => (
-                <Link key={label} href={href}>{label}</Link>
-              ))}
-              <Link href={accountHref}>{accountText}</Link>
-              {!accountLabel && <Link href="/signup">Create account</Link>}
-              <Link href="/settings">Settings</Link>
-            </nav>
-          </details>
+          <MobileMenu>
+            {links.map(([label, href]) => (
+              <Link key={label} href={href}>{label}</Link>
+            ))}
+            <Link href={accountHref}>{accountText}</Link>
+            {!accountLabel && <Link href="/signup">Create account</Link>}
+            <Link href="/settings">Settings</Link>
+          </MobileMenu>
         </div>
       </div>
     </header>

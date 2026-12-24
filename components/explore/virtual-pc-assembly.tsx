@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { Award, CheckCircle2, Cpu, Play, RotateCcw, Sparkles, XCircle } from "lucide-react";
 import { awardActivityXpAction } from "@/app/actions/gamification";
+import { PartArt } from "@/components/site-ui";
+import type { PartArtName } from "@/lib/part-art";
 
 type PartId = "psu" | "mobo" | "cpu" | "ssd" | "ram" | "cooler" | "gpu" | "cables" | "power";
 
@@ -14,6 +16,17 @@ type AssemblyStep = {
   tip: string;
   wrongOrderHint: string;
   dependsOn: PartId[];
+};
+
+const STEP_ART: Partial<Record<PartId, PartArtName>> = {
+  psu: "psu",
+  mobo: "motherboard",
+  cpu: "cpu",
+  cooler: "cooler",
+  ram: "ram",
+  ssd: "storage",
+  gpu: "gpu",
+  power: "pc",
 };
 
 const STEPS: AssemblyStep[] = [
@@ -240,6 +253,7 @@ export function VirtualPcAssembly({ authenticated }: { authenticated: boolean })
                     <strong>{step.label}</strong>
                     <small>{step.slotLabel}</small>
                   </span>
+                  {STEP_ART[step.id] && <PartArt part={STEP_ART[step.id]!} size={52} className="chip-art" />}
                 </button>
               );
             })}

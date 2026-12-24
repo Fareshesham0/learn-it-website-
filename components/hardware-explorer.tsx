@@ -22,6 +22,8 @@ import { VirtualPcAssembly } from "@/components/explore/virtual-pc-assembly";
 import { Hardware2DSchematic } from "@/components/hardware-2d-schematic";
 import dynamic from "next/dynamic";
 
+import { PartArt } from "@/components/site-ui";
+import { ZONE_ART } from "@/lib/part-art";
 import { useLearningMode } from "@/components/learning-mode-context";
 import type {
   HardwareExplorerContent,
@@ -258,6 +260,7 @@ export function HardwareExplorer({
         <div className="explorer-canvas-panel">
           {device !== "ports" && viewMode === "3d" ? (
             <Hardware3DViewer
+              key={device}
               device={device}
               selectedZone={selectedZone}
               exploded={exploded}
@@ -288,6 +291,7 @@ export function HardwareExplorer({
         {activeComponent && (
           <aside className="explorer-inspector" aria-live="polite">
             <div className="inspector-head">
+              {ZONE_ART[activeComponent.zone_3d] && <PartArt part={ZONE_ART[activeComponent.zone_3d]} size={180} className="inspector-art" />}
               <span className="status-badge status-info">{activeComponent.category}</span>
               <h2>{activeComponent.name}</h2>
               <p>{activeComponent.summary}</p>

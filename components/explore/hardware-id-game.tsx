@@ -1,8 +1,10 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { Award, CheckCircle2, HelpCircle, RotateCcw, XCircle } from "lucide-react";
 import { awardActivityXpAction } from "@/app/actions/gamification";
+import { PART_ART_SIZE, quizArtSrc } from "@/lib/part-art";
 
 type IdRound = {
   id: string;
@@ -13,7 +15,9 @@ type IdRound = {
   purposeOptions: string[];
   locationOptions: string[];
   explanation: string;
-  svg: React.ReactNode;
+  art: Parameters<typeof quizArtSrc>[0];
+  /** Describes the shape without naming the part. */
+  artAlt: string;
 };
 
 const ROUNDS: IdRound[] = [
@@ -34,16 +38,8 @@ const ROUNDS: IdRound[] = [
       "Rear PCIe expansion bracket",
     ],
     explanation: "The CPU sits inside the keyed AM5/LGA socket beneath the heatsink and processes logic and OS instructions.",
-    svg: (
-      <svg viewBox="0 0 220 150" className="hid-svg" role="img" aria-label="Mystery square chip with metallic heat spreader">
-        <rect x="45" y="12" width="130" height="126" rx="10" fill="#1e5c4a" stroke="#154033" strokeWidth="3" />
-        <rect x="64" y="30" width="92" height="90" rx="8" fill="#cbd5e1" stroke="#64748b" strokeWidth="2" />
-        <polygon points="50,126 62,126 50,114" fill="#f59e0b" />
-        <circle cx="80" cy="46" r="3" fill="#64748b" />
-        <circle cx="140" cy="104" r="3" fill="#64748b" />
-        <text x="110" y="79" textAnchor="middle" fontSize="11" fontWeight="700" fill="#334155">IHS · PIN 1 ▲</text>
-      </svg>
-    ),
+    art: "cpu",
+    artAlt: "Square green chip with a metal lid",
   },
   {
     id: "ram",
@@ -62,18 +58,8 @@ const ROUNDS: IdRound[] = [
       "Rear I/O shield area",
     ],
     explanation: "RAM sticks have an off-center notch and snap into vertical DIMM slots beside the CPU; contents clear when powered off.",
-    svg: (
-      <svg viewBox="0 0 220 150" className="hid-svg" role="img" aria-label="Long narrow memory stick with gold contacts and notch">
-        <rect x="18" y="42" width="184" height="58" rx="6" fill="#0f766e" stroke="#115e59" strokeWidth="2.5" />
-        <rect x="30" y="54" width="32" height="30" rx="3" fill="#1e293b" />
-        <rect x="70" y="54" width="32" height="30" rx="3" fill="#1e293b" />
-        <rect x="118" y="54" width="32" height="30" rx="3" fill="#1e293b" />
-        <rect x="158" y="54" width="32" height="30" rx="3" fill="#1e293b" />
-        <rect x="20" y="98" width="84" height="10" fill="#eab308" />
-        <rect x="116" y="98" width="84" height="10" fill="#eab308" />
-        <circle cx="110" cy="106" r="6" fill="var(--color-card)" />
-      </svg>
-    ),
+    art: "ram",
+    artAlt: "Two long narrow sticks with gold contacts and a notch",
   },
   {
     id: "ssd",
@@ -92,16 +78,8 @@ const ROUNDS: IdRound[] = [
       "Outside the case rear I/O",
     ],
     explanation: "M.2 2280 NVMe SSDs look like gumsticks and communicate directly over fast PCIe lanes.",
-    svg: (
-      <svg viewBox="0 0 220 150" className="hid-svg" role="img" aria-label="Small gumstick storage module with semicircular screw notch">
-        <rect x="24" y="52" width="166" height="44" rx="4" fill="#1e293b" stroke="#475569" strokeWidth="2" />
-        <rect x="24" y="56" width="10" height="36" fill="#eab308" />
-        <rect x="46" y="60" width="38" height="28" rx="3" fill="#334155" />
-        <rect x="94" y="60" width="44" height="28" rx="3" fill="#475569" />
-        <rect x="146" y="60" width="28" height="28" rx="3" fill="#334155" />
-        <circle cx="190" cy="74" r="6" fill="var(--color-card)" stroke="#64748b" strokeWidth="1.5" />
-      </svg>
-    ),
+    art: "storage",
+    artAlt: "Small gumstick-shaped board with a metal cover",
   },
   {
     id: "gpu",
@@ -120,16 +98,8 @@ const ROUNDS: IdRound[] = [
       "Front USB-C panel cutout",
     ],
     explanation: "Your monitor cable plugs into the GPU's rear outputs (lower horizontal bracket), never the motherboard top ports!",
-    svg: (
-      <svg viewBox="0 0 220 150" className="hid-svg" role="img" aria-label="Dual-fan rectangular expansion card with PCIe edge connector">
-        <rect x="18" y="34" width="184" height="68" rx="8" fill="#1f2937" stroke="#1b8a6b" strokeWidth="2.5" />
-        <circle cx="72" cy="68" r="22" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
-        <circle cx="144" cy="68" r="22" fill="#0f172a" stroke="#64748b" strokeWidth="2" />
-        <rect x="34" y="102" width="104" height="10" rx="2" fill="#eab308" />
-        <rect x="14" y="26" width="6" height="90" fill="#94a3b8" />
-        <rect x="174" y="28" width="22" height="8" rx="2" fill="#475569" />
-      </svg>
-    ),
+    art: "gpu",
+    artAlt: "Long card with a light strip and a metal bracket",
   },
   {
     id: "psu",
@@ -148,15 +118,8 @@ const ROUNDS: IdRound[] = [
       "Directly on top of the CPU socket",
     ],
     explanation: "Safety rule: never open a PSU enclosure — internal capacitors retain dangerous voltage even when unplugged.",
-    svg: (
-      <svg viewBox="0 0 220 150" className="hid-svg" role="img" aria-label="Boxy enclosed metal unit with large grille fan and rear AC switch">
-        <rect x="34" y="24" width="152" height="102" rx="8" fill="#334155" stroke="#dc2626" strokeWidth="2.5" />
-        <circle cx="96" cy="75" r="34" fill="#1e293b" stroke="#94a3b8" strokeWidth="2" />
-        <circle cx="96" cy="75" r="10" fill="#475569" />
-        <rect x="150" y="42" width="24" height="30" rx="3" fill="#0f172a" />
-        <rect x="154" y="84" width="16" height="24" rx="2" fill="#dc2626" />
-      </svg>
-    ),
+    art: "psu",
+    artAlt: "Black metal box with a large fan and rows of sockets",
   },
   {
     id: "cmos",
@@ -175,14 +138,8 @@ const ROUNDS: IdRound[] = [
       "Clipped to the front glass panel",
     ],
     explanation: "A flat 3V coin cell keeps your real-time clock and BIOS preferences alive while AC power is disconnected.",
-    svg: (
-      <svg viewBox="0 0 220 150" className="hid-svg" role="img" aria-label="Flat silver coin cell mounted inside a black circular holder">
-        <rect x="52" y="24" width="116" height="102" rx="10" fill="#0f172a" stroke="#475569" strokeWidth="2" />
-        <circle cx="110" cy="75" r="36" fill="#e2e8f0" stroke="#94a3b8" strokeWidth="3" />
-        <text x="110" y="72" textAnchor="middle" fontSize="11" fontWeight="800" fill="#334155">3V COIN</text>
-        <text x="110" y="87" textAnchor="middle" fontSize="9.5" fill="#475569">+ UP</text>
-      </svg>
-    ),
+    art: "cmos",
+    artAlt: "Flat silver coin cell in a round black holder",
   },
 ];
 
@@ -283,7 +240,7 @@ export function HardwareIdGame({ authenticated }: { authenticated: boolean }) {
 
       <div className="hid-layout">
         <div className="hid-visual-box">
-          {round.svg}
+          <Image src={quizArtSrc(round.art)} width={PART_ART_SIZE} height={PART_ART_SIZE} sizes="280px" alt={round.artAlt} className="hid-art" />
           <small style={{ color: "var(--color-text-muted)" }}>Inspect shape, contacts &amp; connectors</small>
         </div>
 

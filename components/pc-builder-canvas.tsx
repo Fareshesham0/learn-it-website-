@@ -2,11 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { Pause, Play, RotateCcw } from "lucide-react";
+import { useMachine, ViewerToolbar } from "@/components/viewer-controls";
+import { isRemovable } from "@/lib/power-on-check";
 import type { CompatibilityReport, PcPartRecord } from "@/lib/pc-compatibility";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 import {
   ARGB_ACCENT,
+  GLASS_PANEL,
+  GPU_CABLE,
+  POWER_BUTTON,
+  REAR_DETAIL,
   applyPartStatusTint,
   buildDetailedCase,
   buildDetailedCooler,
@@ -23,6 +28,7 @@ import {
   type BuiltPart,
 } from "@/lib/three/detailed-pc-models";
 import { attachOrbitPointerControls } from "@/lib/three/orbit-pointer-controls";
+import { createPartDragger, createPowerState } from "@/lib/three/removable-parts";
 
 const ACCENT_BY_STATUS: Record<"empty" | "ok" | "warning" | "error", number> = {
   empty: 0x6b7280,
@@ -83,6 +89,9 @@ export function PcBuilderCanvas({
   const phiRef = useRef(1.24);
   const radiusRef = useRef(8.0);
   const onSelectRef = useRef(onSelectCategory);
+  const emptySlots = (Object.keys(report.slotStatus) as PcPartCategory[]).filter((c) => report.slotStatus[c] === "empty");
+  const machine = useMachine("desktop", emptySlots);
+  const { offsetsRef, stutterRef, live } = machine;
 
   useEffect(() => {
     autoSpinRef.current = autoSpin;
@@ -103,6 +112,7 @@ export function PcBuilderCanvas({
     thetaRef.current = 1.04;
     phiRef.current = 1.24;
     radiusRef.current = 8.0;
+    machine.putBack();
   };
 
   useEffect(() => {
@@ -141,6 +151,8 @@ export function PcBuilderCanvas({
 
     const pickables: THREE.Mesh[] = [];
     const fanRotors: THREE.Object3D[] = [];
+    const lightMats: THREE.MeshStandardMaterial[] = [];
+    const movable: { key: string; group: THREE.Object3D; home: THREE.Vector3 }[] = [];
 
     const registerPart = (
       cat: PcPartCategory,
@@ -152,6 +164,8 @@ export function PcBuilderCanvas({
       tagPickables(built.group, "cat", cat, pickables);
       root.add(built.group);
       fanRotors.push(...built.fanRotors);
+      lightMats.push(...built.accentMats);
+      if (isRemovable("desktop", cat)) movable.push({ key: cat, group: built.group, home: built.group.position.clone() });
     };
 
     const overallAccent =
@@ -255,7 +269,34 @@ export function PcBuilderCanvas({
     const raycaster = new THREE.Raycaster();
     const ptr = new THREE.Vector2();
 
+    // Case fans come out one by one, separately from the case they are built into
+    for (const child of pcCase.group.children) {
+      const key = child.userData.part as string | undefined;
+      if (key?.startsWith("fan-")) movable.push({ key, group: child, home: child.position.clone() });
+    }
+    const glass = root.getObjectByName(GLASS_PANEL);
+    const rearDetail = root.getObjectByName(REAR_DETAIL);
+    const gpuCables = root.getObjectsByProperty("name", GPU_CABLE);
+    const power = createPowerState(lightMats, fanRotors, live.current.running ? 1 : 0);
+    stutterRef.current = power.stutter;
+    const target = new THREE.Vector3();
+    const dragger = createPartDragger({
+      element: renderer.domElement,
+      camera,
+      offsets: offsetsRef.current,
+      exit: new THREE.Vector3(1.5, 0, 0),
+      pick: (ray) => {
+        const hit = ray.intersectObjects(pickables, false)[0];
+        const key: string | undefined = hit?.object.userData.part ?? hit?.object.userData.cat;
+        return hit && key && isRemovable("desktop", key) ? { key, point: hit.point } : null;
+      },
+      onChange: (removed) => live.current.changeRemoved(removed),
+    });
+
     const controls = attachOrbitPointerControls(renderer.domElement, {
+      onGrab: dragger.grab,
+      onGrabMove: dragger.move,
+      onGrabEnd: dragger.release,
       onRotate: (dx, dy) => {
         thetaRef.current -= dx * 0.008;
         phiRef.current = Math.max(0.42, Math.min(2.1, phiRef.current - dy * 0.008));
@@ -269,6 +310,10 @@ export function PcBuilderCanvas({
         ptr.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(ptr, camera);
         const hits = raycaster.intersectObjects(pickables, false);
+        if (hits[0]?.object.userData.part === POWER_BUTTON) {
+          live.current.togglePower();
+          return;
+        }
         const cat = hits[0]?.object?.userData?.cat as PcPartCategory | undefined;
         if (cat) onSelectRef.current(cat);
       },
@@ -298,14 +343,17 @@ export function PcBuilderCanvas({
       const dt = Math.min(clock.getDelta(), 0.05);
 
       tracker.argbTexture.offset.x -= dt * 0.12;
+      power.update(dt, live.current.running);
+      for (const part of movable) {
+        target.copy(part.home);
+        dragger.applyOffset(part.key, target);
+        part.group.position.lerp(target, dragger.isHolding() ? 0.4 : 0.18);
+      }
+      if (glass) glass.visible = offsetsRef.current.size === 0;
+      for (const cable of gpuCables) cable.visible = !offsetsRef.current.has("gpu") && !offsetsRef.current.has("psu");
 
       if (autoSpinRef.current && !controls.isActive()) {
         thetaRef.current += dt * 0.35;
-      }
-
-      // Spin all cooling fans smoothly (case intake/exhaust, cooler, AIO rad, GPU axial fans)
-      for (const rotor of fanRotors) {
-        rotor.rotation.z -= dt * 3.8;
       }
 
       const r = radiusRef.current * (camera.aspect < 1.1 ? Math.min(1.35, 1.12 / Math.max(camera.aspect, 0.72)) : 1);
@@ -317,6 +365,7 @@ export function PcBuilderCanvas({
         r * Math.sin(phi) * Math.cos(theta),
       );
       camera.lookAt(0, 0.02, 0);
+      if (rearDetail) rearDetail.visible = camera.position.z < -1;
       renderer.render(scene, camera);
     };
     render();
@@ -329,7 +378,7 @@ export function PcBuilderCanvas({
       tracker.dispose();
       renderer.dispose();
     };
-  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, gpuPart, casePart, coolerPart, psuPart]);
+  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, gpuPart, casePart, coolerPart, psuPart, live, offsetsRef, stutterRef]);
 
   if (viewMode === "2d" || webglError) {
     const cls = (cat: PcPartCategory) =>
@@ -379,22 +428,10 @@ export function PcBuilderCanvas({
 
   return (
     <div className="three-canvas-shell">
-      <div className="three-viewer-toolbar">
-        <button
-          type="button"
-          className={`three-viewer-btn${autoSpin ? " is-active" : ""}`}
-          onClick={() => setAutoSpin((s) => !s)}
-          aria-pressed={autoSpin}
-        >
-          {autoSpin ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-          {autoSpin ? "Pause" : "Spin"}
-        </button>
-        <button type="button" className="three-viewer-btn" onClick={resetView}>
-          <RotateCcw size={13} aria-hidden="true" /> Reset
-        </button>
-      </div>
+      <ViewerToolbar machine={machine} autoSpin={autoSpin} onToggleSpin={() => setAutoSpin((s) => !s)} onReset={resetView} />
       <div ref={mountRef} className="three-canvas-mount" aria-label="Interactive 3D PC Builder case preview" />
-      <p className="viewer-hint">Drag to rotate · Scroll or pinch to zoom · Tap any part to swap · Red glow = conflict, Amber = warning</p>
+      {machine.message && <p className="viewer-status" role="status">{machine.message}</p>}
+      <p className="viewer-hint">Drag a part to pull it out · Drag the case to rotate · Tap a part to swap · Red = conflict, amber = warning</p>
     </div>
   );
 }

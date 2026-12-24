@@ -17,6 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { XP_REWARD_GUIDE } from "@/lib/xp-shared";
+import { PartArt } from "@/components/site-ui";
 
 type DemoPartKey = "cpu" | "gpu" | "ram" | "ssd" | "mobo" | "psu";
 
@@ -158,7 +159,8 @@ export function HomeInteractiveShowcase() {
             </p>
             <div className="home-demo-detail" style={{ borderLeftColor: activePart.color }} role="status">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-                <strong>{activePart.name}</strong>
+                <PartArt part={selectedPart === "mobo" ? "motherboard" : selectedPart === "ssd" ? "storage" : selectedPart} size={96} />
+                <strong style={{ flex: 1, minWidth: 140 }}>{activePart.name}</strong>
                 <span className="pct-badge is-info">{activePart.specHint}</span>
               </div>
               <p className="home-demo-analogy">&ldquo;{activePart.analogy}&rdquo;</p>

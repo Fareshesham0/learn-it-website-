@@ -591,10 +591,7 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
 .hero-actions .button-primary:hover { background: #e6ebff; }
 .hero-actions .button-secondary { border-color: rgba(255, 255, 255, .6); color: #fff; }
 .hero-actions .button-secondary:hover { background: rgba(255, 255, 255, .14); }
-.hero-art { position: relative; aspect-ratio: 1.18; }
-.hero-art img { position: absolute; height: auto; filter: drop-shadow(0 26px 30px rgba(6, 12, 50, .38)); }
-.hero-art-pc { top: 0; right: 0; width: 74%; }
-.hero-art-laptop { bottom: -4%; left: 0; width: 58%; }
+.hero-art { width: 100%; height: auto; filter: drop-shadow(0 26px 30px rgba(6, 12, 50, .38)); }
 .home-actions { position: relative; margin-top: -72px; }
 
 .feature-card { align-items: flex-start; min-height: 132px; border-color: transparent; color: var(--on-area); background: var(--area); box-shadow: 0 0 0 5px var(--paper); }
@@ -617,7 +614,15 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
 .path-catalog-top .icon-tile { color: inherit; background: rgba(255, 255, 255, .2); }
 .path-catalog-top .status-badge { color: #17191f; background: #fff; }
 
+.page-banner.has-part .page-banner-art { max-height: 280px; margin-block: -10px; }
+.lesson-page > .page-banner { margin-bottom: 20px; }
+.part-art { flex: none; object-fit: contain; }
+.inspector-art { display: block; margin: -8px auto 8px; }
+.lab-part-chip .chip-art { margin-left: auto; }
+.hid-art { width: min(100%, 280px); height: auto; }
+
 @media (max-width: 700px) {
+  .page-banner.has-part .page-banner-art { max-height: 200px; margin-block: -8px 10px; }
   .page-banner { grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 0; padding: 26px 22px 0; border-radius: 20px; }
   .page-banner-art { max-width: 62%; max-height: 210px; margin-block: 0 -36px; }
   .home-hero { padding: 40px 0 104px; }
