@@ -30,7 +30,7 @@ import { LocalTime } from "@/components/local-time";
 import { SignInLink } from "@/components/sign-in-link";
 import { PartArt } from "@/components/site-ui";
 import { useGuestImport } from "@/components/use-guest-import";
-import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
+import { onGuestItemsChange, readGuestItems, updateGuestItems } from "@/lib/guest-storage";
 import { ZONE_ART } from "@/lib/part-art";
 import { deletePcBuildAction, importGuestBuildsAction, savePcBuildAction, type SavedPcBuildRow } from "@/app/actions/builds";
 import { BottleneckAnalyzerPanel } from "@/components/pc-tools/bottleneck-analyzer-panel";
@@ -310,6 +310,12 @@ export function PcBuilderStudio({
     [markets],
   );
 
+  // Show builds saved or deleted in another tab
+  useEffect(() => {
+    if (authenticated) return;
+    return onGuestItemsChange<SavedPcBuildRow>(LOCAL_BUILDS_KEY, setSavedBuilds);
+  }, [authenticated]);
+
   // Open the build named in the address, once
   const openedFromUrl = useRef(false);
   useEffect(() => {
@@ -465,9 +471,7 @@ export function PcBuilderStudio({
       updated_at: now,
     };
     setSavedBuilds((prev) => {
-      const next = [localBuild, ...prev.filter((b) => b.id !== localBuild.id)];
-      writeGuestItems(LOCAL_BUILDS_KEY, next);
-      return next;
+      return updateGuestItems(LOCAL_BUILDS_KEY, prev, (items) => [localBuild, ...items.filter((b) => b.id !== localBuild.id)]);
     });
     setEditingBuildId(localBuild.id);
     setSaving(false);
@@ -483,9 +487,8 @@ export function PcBuilderStudio({
       if (!res.ok) return;
     }
     setSavedBuilds((prev) => {
-      const next = prev.filter((b) => b.id !== id);
-      if (!authenticated) writeGuestItems(LOCAL_BUILDS_KEY, next);
-      return next;
+      const remove = (items: SavedPcBuildRow[]) => items.filter((b) => b.id !== id);
+      return authenticated ? remove(prev) : updateGuestItems(LOCAL_BUILDS_KEY, prev, remove);
     });
     if (editingBuildId === id) setEditingBuildId(undefined);
   };
