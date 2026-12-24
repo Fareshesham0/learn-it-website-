@@ -94,6 +94,7 @@ export default async function LearnPage() {
   return (
     <div className="page-main page-width">
       <PageHeader
+        area="learn"
         eyebrow="Learn"
         title="Build your computer confidence"
         description={`${pathCards.length || 6} complete learning paths and ${totalLessons || 54} real-world lessons sourced from official documentation — pick the depth that fits you best.`}

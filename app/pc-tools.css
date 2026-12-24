@@ -49,7 +49,7 @@
   background: var(--color-card);
   color: var(--color-primary);
   border-color: var(--color-card-hover-border);
-  box-shadow: 0 2px 6px rgba(16, 75, 67, 0.08);
+  box-shadow: 0 2px 6px rgba(23, 25, 31, 0.08);
 }
 
 .pc-tools-market-bar {
@@ -176,8 +176,6 @@
   font-size: 0.78rem;
   color: var(--color-text-muted);
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .pc-tools-stat strong {
@@ -419,8 +417,6 @@
 .pct-table th {
   font-size: 0.78rem;
   color: var(--color-text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   background: var(--color-surface-subtle);
 }
 
@@ -428,8 +424,8 @@
 .exploded-diagram-shell {
   border: 1px solid var(--color-border);
   border-radius: 16px;
-  background: #141c1a;
-  color: #edf4f1;
+  background: #191b20;
+  color: #f0f1f4;
   padding: 14px;
   display: grid;
   gap: 10px;
@@ -455,7 +451,7 @@
   flex-wrap: wrap;
   gap: 12px;
   font-size: 0.78rem;
-  color: #b7c8c2;
+  color: #b8bdc9;
 }
 
 .exploded-legend span {
@@ -1648,16 +1644,12 @@
 
 .three-canvas-mount {
   min-height: 400px;
-  background:
-    radial-gradient(circle at 52% 38%, rgba(127, 216, 190, 0.2), rgba(20, 32, 30, 0.08) 54%, transparent 78%),
-    linear-gradient(180deg, rgba(24, 38, 35, 0.06), rgba(16, 28, 25, 0.16));
+  background: radial-gradient(ellipse at 50% 40%, #ffffff, #dde1ea 58%, #c3c9d6);
   border: 1px solid var(--color-border);
 }
 
-:root[data-theme="dark"] .three-canvas-mount {
-  background:
-    radial-gradient(circle at 52% 38%, rgba(45, 118, 99, 0.28), rgba(13, 21, 20, 0.85) 68%),
-    linear-gradient(180deg, #101918, #0c1413);
+.dark .three-canvas-mount {
+  background: radial-gradient(ellipse at 50% 38%, #4b5263, #262a34 55%, #15171c);
 }
 
 .three-viewer-toolbar {
@@ -1677,7 +1669,7 @@
   border-radius: 999px;
   border: 1px solid var(--color-control-border);
   background: rgba(255, 255, 255, 0.86);
-  color: #16302b;
+  color: #17191f;
   font-size: 0.76rem;
   font-weight: 700;
   cursor: pointer;
@@ -1695,7 +1687,7 @@
   color: #ffffff;
 }
 
-:root[data-theme="dark"] .three-viewer-btn {
-  background: rgba(22, 34, 31, 0.82);
-  color: #e5f3ee;
+.dark .three-viewer-btn {
+  background: rgba(29, 31, 36, 0.82);
+  color: #f0f1f4;
 }

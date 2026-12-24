@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Geist } from "next/font/google";
 import Script from "next/script";
 import { AiChatWidget } from "@/components/ai-chat-widget";
 import { Footer } from "@/components/footer";
@@ -8,6 +9,8 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { getCurrentProfile, getCurrentUser } from "@/lib/supabase/session";
 import type { LearningMode } from "@/lib/supabase/database.types";
 import "./globals.css";
+
+const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
 
 export const metadata: Metadata = {
   title: {
@@ -35,7 +38,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   }
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={geist.variable} suppressHydrationWarning>
       <body>
         <Script id="learn-it-theme-bootstrap" strategy="beforeInteractive">
           {`(() => {

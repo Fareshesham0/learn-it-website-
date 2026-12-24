@@ -49,6 +49,7 @@ export default async function ShortcutsPage() {
   return (
     <div className="page-main page-width">
       <PageIntro
+        area="shortcuts"
         eyebrow="Shortcuts"
         title="A quicker way around"
         description="96 verified keyboard shortcuts across Windows, macOS, and Linux — compare equivalents side-by-side and practice inside the Shortcut Trainer."

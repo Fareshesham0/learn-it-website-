@@ -49,6 +49,7 @@ export default async function ExplorePage({
   return (
     <div className="page-main page-width">
       <PageIntro
+        area="explore"
         eyebrow="Explore · Hands-On Hardware Labs"
         title="Get to know your computer"
         description="Rotate 3D/2D models, build a virtual desktop PC from scratch, identify mystery parts, wire PSU/motherboard cables, practice safe laptop disassembly, and inspect motherboard headers."
