@@ -559,7 +559,9 @@ export function PcBuilderStudio({
           ) : buildSummary.hasStaleOffers ? (
             <span className="pct-badge is-warn">Includes Stale</span>
           ) : (
-            <span className="pct-badge is-warn">Est. MSRP Reference</span>
+            <span className="pct-badge is-warn">
+              {buildSummary.lines.some((l) => bySlug.get(l.partSlug)?.price_checked_at) ? "Based on store prices" : "Est. MSRP Reference"}
+            </span>
           )}
           <span className="pc-tools-market-meta">
             Total Est: <strong>{formatMoney(buildSummary.totalLocal, market.currency_code, market.currency_symbol)}</strong> ({market.tax_display_mode === "tax_included" ? "incl. tax est." : "excl. tax"})

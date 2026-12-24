@@ -34,7 +34,7 @@ export {
   FALLBACK_FX_SOURCE,
 };
 
-export const STALE_OFFER_DAYS = 7;
+export const STALE_OFFER_DAYS = 14;
 
 export function isOfferStale(
   checkedAtIso: string,
@@ -116,12 +116,28 @@ export function getOffersForPart(
     (o) => o.part_id === part.id && o.market_code === market.country_code,
   );
 
+  const estPrice = estimatePartLocalPrice(part, market, fx);
+  const estimateNote = (storeName: string) => {
+    const basis = part.price_checked_at
+      ? `real US store price (${part.price_retailer}, ${part.price_checked_at.slice(0, 10)})`
+      : "USD MSRP";
+    if (market.country_code === "US") {
+      return part.price_checked_at
+        ? `Estimate based on a ${basis}. Check the current price at ${storeName}.`
+        : "Manufacturer MSRP reference — click retailer link to check live price & stock.";
+    }
+    return `Estimated ${market.currency_code} reference (${basis} × ${rate.toFixed(3)} FX × ${market.regional_price_factor} regional factor). Confirm live price at ${storeName}.`;
+  };
+
   const views: ProductOfferView[] = [];
 
   for (const o of matchingDb) {
     const ret = retailerById.get(o.retailer_id);
     if (!ret) continue;
-    const priceLocal = o.price === null || o.price === undefined ? null : Number(o.price);
+    // Seeded estimates hold launch MSRP, which must not undercut a real store price.
+    const isOutdatedEstimate = o.price_status === "estimate" && Boolean(part.price_checked_at);
+    const priceLocal =
+      isOutdatedEstimate ? estPrice : o.price === null || o.price === undefined ? null : Number(o.price);
     const rawShipping =
       o.shipping_cost === null || o.shipping_cost === undefined ? null : Number(o.shipping_cost);
     const shippingLocal =
@@ -157,10 +173,12 @@ export function getOffersForPart(
       priceStatus: o.price_status,
       isStale: stale,
       sourceUrl: o.source_url,
-      sourceNote: stale
-        ? `Cached offer is older than ${STALE_OFFER_DAYS} days — ${o.source_note}`
-        : o.source_note,
-      checkedAt: o.checked_at,
+      sourceNote: isOutdatedEstimate
+        ? estimateNote(ret.name)
+        : stale
+          ? `Cached offer is older than ${STALE_OFFER_DAYS} days — ${o.source_note}`
+          : o.source_note,
+      checkedAt: isOutdatedEstimate ? part.price_checked_at! : o.checked_at,
       isBestValue: false,
       fromDatabase: true,
     });
@@ -171,7 +189,6 @@ export function getOffersForPart(
   const coveredRetailerIds = new Set(views.map((v) => v.retailerId));
   const fxObserved =
     fx && typeof fx.observedAt === "string" ? fx.observedAt : FALLBACK_FX_OBSERVED_AT;
-  const estPrice = estimatePartLocalPrice(part, market, fx);
 
   for (const ret of marketRetailers) {
     if (coveredRetailerIds.has(ret.id)) continue;
@@ -207,15 +224,16 @@ export function getOffersForPart(
       priceStatus,
       isStale: false,
       sourceUrl: buildRetailerSearchUrl(ret.search_url_template, part.brand, part.model),
-      sourceNote:
-        market.country_code === "US"
-          ? "Manufacturer MSRP reference — click retailer link to check live price & stock."
-          : `Estimated ${market.currency_code} reference (USD MSRP × ${rate.toFixed(3)} FX × ${market.regional_price_factor} regional factor). Confirm live price at ${ret.name}.`,
-      checkedAt: fxObserved,
+      sourceNote: estimateNote(ret.name),
+      checkedAt: part.price_checked_at ?? fxObserved,
       isBestValue: false,
       fromDatabase: false,
     });
   }
+
+  // Real, fresh store prices outrank estimates and stale offers once the part has live pricing.
+  const isFresh = (v: ProductOfferView) =>
+    !v.isStale && (v.priceStatus === "cached_offer" || v.priceStatus === "verified_offer");
 
   // Sort: lowest total delivered cost first; exact matches tie-break ahead of near matches;
   // unavailable offers always last.
@@ -224,6 +242,7 @@ export function getOffersForPart(
     const bAvail = b.priceStatus !== "unavailable" && b.deliveredTotalLocal !== null;
     if (aAvail !== bAvail) return aAvail ? -1 : 1;
     if (!aAvail && !bAvail) return a.retailerName.localeCompare(b.retailerName);
+    if (part.price_checked_at && isFresh(a) !== isFresh(b)) return isFresh(a) ? -1 : 1;
     const diff = (a.deliveredTotalLocal ?? Infinity) - (b.deliveredTotalLocal ?? Infinity);
     if (diff !== 0) return diff;
     if (a.isExactMatch !== b.isExactMatch) return a.isExactMatch ? -1 : 1;
@@ -251,7 +270,7 @@ export function getPartPriceReferenceHistory(
 ): PartPriceHistoryPoint[] {
   const rate = getFxRate(market.currency_code, fx);
   const fxDate = (fx && typeof fx.observedAt === "string" ? fx.observedAt : FALLBACK_FX_OBSERVED_AT).slice(0, 10);
-  const baseLocal = roundLocalPrice(Number(part.price_usd) * rate, market.currency_code);
+  const baseLocal = roundLocalPrice(Number(part.msrp_usd ?? part.price_usd) * rate, market.currency_code);
   const regionalLocal = estimatePartLocalPrice(part, market, fx);
 
   return [
@@ -263,11 +282,11 @@ export function getPartPriceReferenceHistory(
       provenance: "Official manufacturer launch MSRP converted via ECB FX rate.",
     },
     {
-      date: fxDate,
+      date: part.price_checked_at?.slice(0, 10) ?? fxDate,
       label: `${market.name} Regional Reference`,
       priceLocal: regionalLocal,
       status: "reference_fx",
-      provenance: `Includes ${market.regional_price_factor}× regional/tax adjustment (${market.tax_label}). Not a live store price.`,
+      provenance: `${part.price_checked_at ? "Based on a real US store price. " : ""}Includes ${market.regional_price_factor}× regional/tax adjustment (${market.tax_label}). Not a live store price.`,
     },
   ];
 }

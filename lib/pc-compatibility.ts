@@ -1,3 +1,4 @@
+import type { LivePriceFields } from "@/lib/pc-live-prices";
 import type { PcBuildPartsMap, PcBuildStatus, PcPartCategory, PcPartSpecs } from "@/lib/supabase/database.types";
 import type {
   CompatibilityStatus4,
@@ -12,12 +13,13 @@ export type PcPartRecord = {
   category: PcPartCategory;
   brand: string;
   model: string;
+  /** Newest store price when one has been collected, otherwise launch MSRP. */
   price_usd: number;
   specs: PcPartSpecs;
   official_url: string;
   summary: string;
   sort_order: number;
-};
+} & LivePriceFields;
 
 export type AutoFixSuggestion = {
   actionLabel: string;
@@ -644,7 +646,8 @@ const TIER_THRESHOLDS: Record<PcPartCategory, [number, number, number]> = {
 
 export function getPartTier(part: PcPartRecord): PartTier {
   const [entryMax, midMax, highMax] = TIER_THRESHOLDS[part.category];
-  const ref = Number(part.price_usd ?? 0);
+  // Tier reflects what class of part it is, so market price swings must not change it.
+  const ref = Number(part.msrp_usd ?? part.price_usd ?? 0);
   if (ref < entryMax) return "Entry";
   if (ref < midMax) return "Mid-Range";
   if (ref < highMax) return "High-End";
