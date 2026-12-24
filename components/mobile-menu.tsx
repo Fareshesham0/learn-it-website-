@@ -7,7 +7,13 @@ export function MobileMenu({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDetailsElement | null>(null);
 
   useEffect(() => {
-    const close = () => ref.current?.removeAttribute("open");
+    const close = () => {
+      const menu = ref.current;
+      if (!menu?.open) return;
+      // The focused link is about to disappear, so keyboard users go back to the button
+      if (menu.contains(document.activeElement)) menu.querySelector("summary")?.focus();
+      menu.removeAttribute("open");
+    };
     const onPointerDown = (e: PointerEvent) => {
       if (!ref.current?.contains(e.target as Node)) close();
     };

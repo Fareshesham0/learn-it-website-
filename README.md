@@ -41,6 +41,8 @@ curl -H "Authorization: Bearer $CRON_SECRET" "https://your-site/api/cron/refresh
 curl -H "Authorization: Bearer $CRON_SECRET" "https://your-site/api/cron/refresh-prices?offset=40&limit=40"
 ```
 
+The two commands above cover the original 79 parts. If you also ran `20261224030000_more_pc_parts.sql`, they fill the first 80 of 937 parts instead, in alphabetical order. The daily job works through the rest, and until then those parts keep the prices checked by hand.
+
 Raise `PRICE_SEARCHES_PER_DAY` (up to 40) on a paid SerpApi plan for fresher prices.
 
 ## AI chat limits
