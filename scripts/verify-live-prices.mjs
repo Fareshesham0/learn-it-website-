@@ -8,7 +8,8 @@ function load(file) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const mod = { exports: {} };
-  new Function("module", "exports", out)(mod, mod.exports);
+  const require = (id) => load(`${id.replace("@/", "")}.ts`);
+  new Function("require", "module", "exports", out)(require, mod, mod.exports);
   return mod.exports;
 }
 
@@ -88,6 +89,16 @@ const [live, untouched] = applyLivePrices(
   [{ part_id: "a", price_usd: 430, previous_price_usd: 400, retailer_name: "Newegg", observed_at: "2026-12-24" }],
 );
 assert.deepEqual([live.price_usd, live.msrp_usd, untouched.price_usd, untouched.msrp_usd], [430, 100, 50, undefined]);
+
+// Hand-checked prices fill in until the daily job has something newer.
+const { CHECKED_PRICES, SOLD_OUT } = load("lib/data/checked-prices.ts");
+for (const slug of [...Object.keys(CHECKED_PRICES), ...Object.keys(SOLD_OUT)]) assert.ok(part(slug), `Unknown part: ${slug}`);
+const cpu = { id: "c", slug: "amd-ryzen-5-7600", price_usd: 199 };
+const job = (price_usd, observed_at) => [{ part_id: "c", price_usd, previous_price_usd: null, retailer_name: "Newegg", observed_at }];
+assert.equal(applyLivePrices([cpu], [])[0].price_usd, CHECKED_PRICES[cpu.slug].usd);
+assert.equal(applyLivePrices([cpu], job(210, "2027-01-05T03:17:00Z"))[0].price_usd, 210);
+assert.equal(applyLivePrices([cpu], job(180, "2026-11-01T03:17:00Z"))[0].price_usd, CHECKED_PRICES[cpu.slug].usd);
+assert.equal(applyLivePrices([{ id: "g", slug: "intel-arc-b570-10gb", price_usd: 219 }], [])[0].sold_out, true);
 
 // The default daily batch covers the whole catalog every 10 days.
 const seen = new Set();

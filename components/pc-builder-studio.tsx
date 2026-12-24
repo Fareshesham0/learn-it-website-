@@ -85,11 +85,11 @@ const LOCAL_BUILDS_KEY = "learn-it-guest-builds";
 
 const DEFAULT_PARTS: PcBuildPartsMap = {
   cpu: "amd-ryzen-5-9600x",
-  motherboard: "asus-tuf-b650-plus-wifi",
+  motherboard: "gigabyte-x870-aorus-elite-wifi7",
   gpu: "nvidia-rtx-5070-12gb",
   ram: "gskill-flare-x5-32gb-ddr5-6000",
-  storage: "wd-black-sn850x-2tb",
-  psu: "seasonic-focus-gx-750-atx3",
+  storage: "samsung-990-pro-2tb",
+  psu: "corsair-rm850x-shift-atx3",
   cooler: "thermalright-peerless-assassin-120-se",
   case: "fractal-design-pop-air",
 };
@@ -105,7 +105,8 @@ const BROKEN_DEMO_PARTS: PcBuildPartsMap = {
   case: "fractal-design-terra-itx",
 };
 
-const USD_BUDGET_PRESETS = [650, 1000, 1500, 2200, 3500];
+const USD_BUDGET_PRESETS = [1200, 2200, 3000, 3500, 4600];
+const DEFAULT_BUDGET_USD = 2200;
 
 const GOAL_OPTIONS: { value: QuickBuildGoal; label: string }[] = [
   { value: "gaming", label: "Gaming" },
@@ -205,7 +206,7 @@ export function PcBuilderStudio({
     const startMarket =
       (initialMarketCode && markets.find((m) => m.country_code === initialMarketCode)) || markets[0];
     const startRate = getFxRate(startMarket.currency_code, initialFx);
-    return String(roundLocalPrice(1500 * startRate, startMarket.currency_code));
+    return String(roundLocalPrice(DEFAULT_BUDGET_USD * startRate, startMarket.currency_code));
   });
   const [quickGoal, setQuickGoal] = useState<QuickBuildGoal>("gaming");
   const [quickResultMeta, setQuickResultMeta] = useState<{
@@ -247,7 +248,7 @@ export function PcBuilderStudio({
           const target = markets.find((m) => m.country_code === stored)!;
           const nextRate = getFxRate(target.currency_code, initialFx);
           setMarketCode(stored);
-          setBudgetInput(String(roundLocalPrice(1500 * nextRate, target.currency_code)));
+          setBudgetInput(String(roundLocalPrice(DEFAULT_BUDGET_USD * nextRate, target.currency_code)));
           const url = new URL(window.location.href);
           url.searchParams.set("market", stored);
           window.history.replaceState({}, "", url.toString());

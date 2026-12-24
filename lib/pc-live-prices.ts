@@ -1,3 +1,4 @@
+import { CHECKED_PRICES, SOLD_OUT } from "@/lib/data/checked-prices";
 import type { PcPartCategory } from "@/lib/supabase/database.types";
 
 // ---------- Applying stored prices to the catalog ----------
@@ -16,25 +17,45 @@ export type LivePriceFields = {
   previous_price_usd?: number | null;
   price_retailer?: string;
   price_checked_at?: string;
+  /** No store has it new, so no price is shown. */
+  sold_out?: boolean;
 };
 
-/** Replaces MSRP with the newest store price. Parts without one keep their MSRP. */
-export function applyLivePrices<T extends { id: string; price_usd: number }>(
+/**
+ * Replaces the launch price with the newest real one: from the daily job, or else from the prices
+ * checked by hand. Parts without either keep their launch price.
+ */
+export function applyLivePrices<T extends { id: string; slug?: string; price_usd: number }>(
   catalog: T[],
   prices: CurrentPartPrice[] | null | undefined,
 ): (T & LivePriceFields)[] {
   const byId = new Map((prices ?? []).map((p) => [p.part_id, p]));
   return catalog.map((part) => {
+    const msrp_usd = Number(part.price_usd);
     const live = byId.get(part.id);
-    if (!live) return part;
-    return {
-      ...part,
-      msrp_usd: Number(part.price_usd),
-      price_usd: Number(live.price_usd),
-      previous_price_usd: live.previous_price_usd === null ? null : Number(live.previous_price_usd),
-      price_retailer: live.retailer_name,
-      price_checked_at: live.observed_at,
-    };
+    const checked = part.slug ? CHECKED_PRICES[part.slug] : undefined;
+    if (live && !(checked && checked.date > live.observed_at.slice(0, 10))) {
+      return {
+        ...part,
+        msrp_usd,
+        price_usd: Number(live.price_usd),
+        previous_price_usd: live.previous_price_usd === null ? null : Number(live.previous_price_usd),
+        price_retailer: live.retailer_name,
+        price_checked_at: live.observed_at,
+      };
+    }
+    if (checked) {
+      return {
+        ...part,
+        msrp_usd,
+        price_usd: checked.usd,
+        previous_price_usd: null,
+        price_retailer: checked.store,
+        price_checked_at: `${checked.date}T00:00:00Z`,
+      };
+    }
+    const standIn = part.slug ? SOLD_OUT[part.slug] : undefined;
+    return standIn ? { ...part, msrp_usd, price_usd: standIn, sold_out: true } : part;
   });
 }
 

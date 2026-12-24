@@ -176,7 +176,7 @@ export function PriceFinderPanel({
 
         <ExplainPopover
           label="Where do these prices come from?"
-          beginner="Learn-It re-checks real US store prices for a few parts every day, so each price carries the date it was last seen. Parts we haven't found in a store yet show the manufacturer's launch price (MSRP). Other countries are estimated from the US price and official exchange rates. Always confirm at the store before buying."
+          beginner="These are US store prices, each with the date it was last seen. When the exact model wasn't on sale, the note names the closest match we priced instead. Parts we haven't found in a store show the manufacturer's launch price (MSRP). Other countries are estimated from the US price and official exchange rates. Always confirm at the store before buying."
           technical={`FX rate source: ${fx.source} (${fx.observedAt.slice(0, 10)}). ${market.tax_label}. Offers older than ${STALE_OFFER_DAYS} days are flagged Stale.`}
         />
       </div>
