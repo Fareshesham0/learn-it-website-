@@ -25,6 +25,7 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
+import { useUrlTab } from "@/components/use-url-tab";
 import { LocalTime } from "@/components/local-time";
 import { SignInLink } from "@/components/sign-in-link";
 import { PartArt } from "@/components/site-ui";
@@ -149,12 +150,13 @@ function formatSpecsLine(part: PcPartRecord): string {
   return "";
 }
 
+const TOOL_TABS = ["builder", "prices", "upgrade", "power", "performance", "bottleneck", "troubleshoot", "my-builds"] as const;
+
 export function PcBuilderStudio({
   catalog,
   initialBuilds,
   authenticated,
   loadBuildId,
-  initialTab = "builder",
   initialMarketCode,
   markets = DEFAULT_MARKETS,
   retailers = DEFAULT_RETAILERS,
@@ -168,7 +170,6 @@ export function PcBuilderStudio({
   initialBuilds: SavedPcBuildRow[];
   authenticated: boolean;
   loadBuildId?: string;
-  initialTab?: PcToolsTab;
   initialMarketCode?: string;
   markets?: MarketConfig[];
   retailers?: RetailerConfig[];
@@ -178,7 +179,7 @@ export function PcBuilderStudio({
   initialExistingProfiles?: ExistingPcProfileData[];
   initialSessions?: TroubleshootingSessionRecord[];
 }) {
-  const [tab, setTab] = useState<PcToolsTab>(initialTab);
+  const [tab, switchTab] = useUrlTab<PcToolsTab>("tool", TOOL_TABS);
   const [viewMode, setViewMode] = useState<"3d" | "2d" | "exploded">("3d");
   const [showGlass, setShowGlass] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<PcPartCategory>("cpu");
@@ -228,17 +229,6 @@ export function PcBuilderStudio({
     () => markets.find((m) => m.country_code === marketCode) ?? markets[0],
     [markets, marketCode],
   );
-
-  // Sync tab changes to URL query string for clean shareable links
-  const switchTab = (next: PcToolsTab) => {
-    setTab(next);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (next === "builder") url.searchParams.delete("tool");
-      else url.searchParams.set("tool", next);
-      window.history.replaceState({}, "", url.toString());
-    }
-  };
 
   // Restore saved market preference from localStorage when ?market= is not explicitly specified
   useEffect(() => {
