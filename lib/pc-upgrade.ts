@@ -1,5 +1,6 @@
 import {
   ALL_PART_CATEGORIES,
+  hasFullSpecs,
   evaluateStructuredCompatibility,
   type PcPartRecord,
 } from "@/lib/pc-compatibility";
@@ -120,7 +121,7 @@ export function analyzePcUpgrade(
     const settled = new Set<PcPartCategory>([proposal.category, ...dependentMap.keys()]);
     const current = existingPc.parts[cat] ? bySlug.get(existingPc.parts[cat]) : undefined;
     return catalog
-      .filter((p) => p.category === cat)
+      .filter((p) => p.category === cat && !p.sold_out && hasFullSpecs(p))
       .map((part) => {
         const { incompatible, conditional } = evaluateStructuredCompatibility({ ...planParts, [cat]: part.slug }, catalog, custom).byStatus;
         const clashes = incompatible.filter((f) => f.affectedCategories.includes(cat));
@@ -201,6 +202,8 @@ export function analyzePcUpgrade(
     psu: "empty",
     cooler: "empty",
     case: "empty",
+    hdd: "empty",
+    fan: "empty",
   };
   for (const meta of ALL_PART_CATEGORIES) {
     const cat = meta.key;

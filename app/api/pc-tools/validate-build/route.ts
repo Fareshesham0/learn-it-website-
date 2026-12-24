@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { evaluateStructuredCompatibility, type PcPartRecord } from "@/lib/pc-compatibility";
-import { applyLivePrices } from "@/lib/pc-live-prices";
+import { evaluateStructuredCompatibility } from "@/lib/pc-compatibility";
+import { buildCatalog, isInDatabase } from "@/lib/catalog";
 import { estimateSystemPower } from "@/lib/pc-power";
 import {
   calculateAuthoritativeBuildTotal,
@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
         supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
       ]);
 
-    const catalog = applyLivePrices((catalogRows ?? []) as unknown as PcPartRecord[], priceRows);
+    const catalog = buildCatalog(catalogRows, priceRows);
     const markets = ((marketRows ?? []) as MarketConfig[]).length > 0
       ? (marketRows as MarketConfig[])
       : DEFAULT_MARKETS;
@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
       : DEFAULT_RETAILERS.filter((r) => r.market_code === market.country_code);
 
     const pickedSlugs = Object.values(parts).filter((s): s is string => typeof s === "string");
-    const pickedIds = catalog.filter((p) => pickedSlugs.includes(p.slug)).map((p) => p.id);
+    const pickedIds = catalog.filter((p) => pickedSlugs.includes(p.slug) && isInDatabase(p)).map((p) => p.id);
     const { data: offerRows } = pickedIds.length > 0
       ? await supabase
           .from("product_offers")

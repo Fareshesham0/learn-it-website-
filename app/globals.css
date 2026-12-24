@@ -495,6 +495,8 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
 
+/* Paper is always light, so dark colours stay on screen */
+@media not print {
 .dark {
   color-scheme: dark;
   --ink: var(--color-text);
@@ -566,6 +568,7 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
   --lemon: #40361a;
   --shadow-card: 0 12px 28px rgba(0, 0, 0, .35);
   --shadow-menu: 0 16px 40px rgba(0, 0, 0, .5);
+}
 }
 
 /* ================= Section colours, banners and home hero ================= */
@@ -1182,3 +1185,13 @@ h1, h2, h3 { overflow-wrap: break-word; }
 .inline-code { overflow-wrap: anywhere; }
 
 .diag-input-row:focus-within { border-color: var(--green); box-shadow: 0 0 0 3px var(--color-search-focus); }
+
+/* ---------- Printing ---------- */
+@media print {
+  html { color-scheme: light !important; }
+  .site-header, .site-footer, .ai-fab, .ai-drawer, .back-link, .learning-mode, .inline-depth-bar, .lesson-signin-note,
+  .lesson-progress-controls, .lesson-navigation { display: none !important; }
+  .page-banner, .pct-badge, .status-badge { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .page-main { padding-block: 0; }
+  h1, h2, h3 { break-after: avoid; }
+}

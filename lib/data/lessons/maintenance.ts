@@ -718,7 +718,7 @@ export const maintenancePath: SeedLearningPath = {
           ],
           deepDiveNotes: [
             "Keep original parts for 2 weeks after an upgrade in case you need to re-test, enter BIOS, or RMA a defective new component.",
-            "Remember Learn It's /build page lets you preview parts and run all 12 compatibility checks automatically!",
+            "Remember Learn It's /build page lets you preview parts and run our compatibility checks automatically!",
           ],
           technicalChallenge: {
             question: "When upgrading to a newer-generation CPU on the exact SAME motherboard socket (e.g., AM4 Ryzen 3000 → 5000), what step MUST happen first?",

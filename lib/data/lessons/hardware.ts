@@ -503,7 +503,7 @@ export const hardwarePath: SeedLearningPath = {
           ],
           deepDiveNotes: [
             "OLED monitors perform automatic pixel-cleaning cycles in standby — keep them plugged in and use auto-hide taskbar/dark wallpapers.",
-            "Always match PSU ATX 3.x / GPU clearance before ordering triple-fan flagship graphics cards.",
+            "Always check your power supply (ATX 3.x) and case clearance before ordering triple-fan flagship graphics cards.",
           ],
           technicalChallenge: {
             question: "What symptom appears if an under-spec HDMI cable drops PC output from RGB 4:4:4 to YCbCr 4:2:0?",
@@ -919,7 +919,7 @@ export const hardwarePath: SeedLearningPath = {
             { os: "Linux", label: "Full hardware summary", command: "lscpu | grep 'Model name' && free -h && lsblk -d -o NAME,MODEL,SIZE", explanation: "Confirms CPU, RAM, and attached storage disks." },
           ],
           deepDiveNotes: [
-            "Open the Learn It /build page to interactively assemble real branded components in 2D/3D and watch our 12-rule compatibility checker validate everything live.",
+            "Open the Learn It /build page to interactively assemble real branded components in 2D/3D and watch our compatibility checker validate everything live.",
             "Remember: ESD protection (touch grounded metal case frame, avoid wool socks on carpet) is simple and smart during any build.",
           ],
           technicalChallenge: {

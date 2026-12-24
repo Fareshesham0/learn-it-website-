@@ -1,5 +1,6 @@
+import { SAME_CHIP_AS } from "@/lib/data/more-parts";
 import { getCpuGamingIndex } from "@/lib/pc-benchmarks";
-import type { PcPartRecord } from "@/lib/pc-compatibility";
+import { hasFullSpecs, type PcPartRecord } from "@/lib/pc-compatibility";
 import { DEFAULT_MARKETS, DEFAULT_RETAILERS, getOffersForPart } from "@/lib/pc-pricing";
 import type {
   BenchmarkRecord,
@@ -48,7 +49,7 @@ const GPU_TIER_ORDER = [
 
 function gpuScore(gpu?: PcPartRecord): number {
   if (!gpu) return 0.1;
-  const idx = GPU_TIER_ORDER.indexOf(gpu.slug);
+  const idx = GPU_TIER_ORDER.indexOf(SAME_CHIP_AS[gpu.slug] ?? gpu.slug);
   if (idx >= 0) return 0.35 + (idx / (GPU_TIER_ORDER.length - 1)) * 0.65;
   const vram = gpu.specs.vramGb ?? 8;
   const tdp = gpu.specs.tdpW ?? 150;
@@ -308,7 +309,7 @@ export function analyzeBottleneck(
 
   const main = evaluateScenario(cpu, gpu, ram, storage, input.workload, input.resolution);
   const hasBenchmarkEvidence = Boolean(
-    gpu && benchmarks.some((b) => b.gpu_slug === gpu.slug),
+    gpu && benchmarks.some((b) => b.gpu_slug === (SAME_CHIP_AS[gpu.slug] ?? gpu.slug)),
   );
 
   // Suggest upgrade ONLY when evidence genuinely supports it (not automatically!)
@@ -329,7 +330,7 @@ export function analyzeBottleneck(
     const sameSocketUp = catalog
       .filter(
         (p) =>
-          p.category === "cpu" &&
+          p.category === "cpu" && !p.sold_out &&
           p.slug !== cpu.slug &&
           p.specs.socket === cpu.specs.socket &&
           fasterFor(p),
@@ -338,7 +339,7 @@ export function analyzeBottleneck(
     const anyUp =
       sameSocketUp ??
       catalog
-        .filter((p) => p.category === "cpu" && p.slug !== cpu.slug && fasterFor(p) && (needsCores || getCpuGamingIndex(p.slug) >= 0.94))
+        .filter((p) => p.category === "cpu" && !p.sold_out && p.slug !== cpu.slug && fasterFor(p) && (needsCores || getCpuGamingIndex(p.slug) >= 0.94))
         .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (anyUp) {
       const sameSocket = anyUp.specs.socket === cpu.specs.socket;
@@ -362,7 +363,7 @@ export function analyzeBottleneck(
     const upRam = catalog
       .filter(
         (p) =>
-          p.category === "ram" &&
+          p.category === "ram" && !p.sold_out &&
           p.specs.ramType === ramType &&
           (p.specs.capacityGb ?? 0) >= targetCap,
       )
@@ -382,7 +383,7 @@ export function analyzeBottleneck(
     const upSsd = catalog
       .filter(
         (p) =>
-          p.category === "storage" &&
+          p.category === "storage" && !p.sold_out &&
           p.specs.interface === "NVMe PCIe 4.0" &&
           (p.specs.capacityGb ?? 0) >= (storage.specs.capacityGb ?? 0),
       )
@@ -400,7 +401,7 @@ export function analyzeBottleneck(
     }
   } else if (main.limiter === "gpu_limited" && !gpu) {
     const firstGpu = catalog
-      .filter((p) => p.category === "gpu" && (p.specs.vramGb ?? 0) >= (input.workload === "rendering_3d" ? 12 : 8))
+      .filter((p) => p.category === "gpu" && !p.sold_out && hasFullSpecs(p) && (p.specs.vramGb ?? 0) >= (input.workload === "rendering_3d" ? 12 : 8))
       .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (firstGpu) {
       upgradeAdvice = {
@@ -416,7 +417,7 @@ export function analyzeBottleneck(
   } else if (main.limiter === "vram_limited") {
     const minVram = Math.max(12, (gpu?.specs.vramGb ?? 8) + 4);
     const upGpu = catalog
-      .filter((p) => p.category === "gpu" && (p.specs.vramGb ?? 0) >= minVram)
+      .filter((p) => p.category === "gpu" && !p.sold_out && hasFullSpecs(p) && (p.specs.vramGb ?? 0) >= minVram)
       .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (upGpu) {
       upgradeAdvice = {

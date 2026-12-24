@@ -23,7 +23,7 @@ import {
   saveTroubleshootingSessionAction,
 } from "@/app/actions/pc-tools";
 import { useGuestImport } from "@/components/use-guest-import";
-import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
+import { onGuestItemsChange, readGuestItems, updateGuestItems } from "@/lib/guest-storage";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { TroubleshootingStepDiagram } from "@/components/pc-tools/troubleshooting-step-diagram";
 import {
@@ -83,6 +83,7 @@ export function GuidedTroubleshooterPanel({
     queueMicrotask(() => {
       setSessions(readGuestItems<TroubleshootingSessionRecord>(LOCAL_SESSIONS_KEY));
     });
+    return onGuestItemsChange<TroubleshootingSessionRecord>(LOCAL_SESSIONS_KEY, setSessions);
   }, [authenticated]);
 
   useGuestImport<TroubleshootingSessionRecord>({
@@ -234,9 +235,7 @@ export function GuidedTroubleshooterPanel({
       updated_at: now,
     };
     setSessions((prev) => {
-      const next = [rec, ...prev.filter((s) => s.id !== rec.id)];
-      writeGuestItems(LOCAL_SESSIONS_KEY, next);
-      return next;
+      return updateGuestItems(LOCAL_SESSIONS_KEY, prev, (items) => [rec, ...items.filter((s) => s.id !== rec.id)]);
     });
     setEditingSessionId(rec.id);
     setSaveMsg("Saved locally! Sign in to sync diagnostic sessions.");
@@ -248,11 +247,8 @@ export function GuidedTroubleshooterPanel({
       if (!res.ok) return;
     }
     setSessions((prev) => {
-      const next = prev.filter((s) => s.id !== id);
-      if (!authenticated) {
-        writeGuestItems(LOCAL_SESSIONS_KEY, next);
-      }
-      return next;
+      const remove = (items: TroubleshootingSessionRecord[]) => items.filter((s) => s.id !== id);
+      return authenticated ? remove(prev) : updateGuestItems(LOCAL_SESSIONS_KEY, prev, remove);
     });
   };
 

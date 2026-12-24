@@ -735,7 +735,7 @@ export const computerBasicsPath: SeedLearningPath = {
           ],
           deepDiveNotes: [
             "Resizable BAR / Smart Access Memory lets the CPU map all GPU VRAM instead of legacy 256 MB chunks for improved frame pacing.",
-            "Always match PSUATX 3.x / 12V-2x6 cables natively or use separate PCIe cables per GPU socket rather than daisy-chaining high-draw cards.",
+            "Use your power supply's own 12V-2x6 cable (ATX 3.x), or a separate PCIe cable for each GPU socket, instead of daisy-chaining high-draw cards.",
           ],
           technicalChallenge: {
             question: "How much electrical power can the motherboard PCIe x16 slot supply to a GPU by itself?",

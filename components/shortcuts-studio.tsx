@@ -105,6 +105,24 @@ function physicalKey(e: KeyboardEvent): string | null {
   return plain ? plain.toLowerCase() : KEY_BY_CODE[e.code] ?? null;
 }
 
+function readStoredProgress(): ShortcutProgressMap {
+  try {
+    const stored: unknown = JSON.parse(window.localStorage.getItem(STORAGE_PROGRESS_KEY) ?? "{}");
+    return stored && typeof stored === "object" && !Array.isArray(stored) ? (stored as ShortcutProgressMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+/** Keeps the further-along entry of each shortcut, so practice in another tab isn't overwritten. */
+function mergeProgress(shown: ShortcutProgressMap, stored: ShortcutProgressMap): ShortcutProgressMap {
+  const merged = { ...shown };
+  for (const [id, entry] of Object.entries(stored)) {
+    if (!merged[id] || (entry?.attempts ?? 0) > merged[id].attempts) merged[id] = entry;
+  }
+  return merged;
+}
+
 export function ShortcutsStudio({
   shortcuts,
   initialProgress,
@@ -137,8 +155,7 @@ export function ShortcutsStudio({
         const savedDaily = window.localStorage.getItem(STORAGE_DAILY_KEY);
         if (savedDaily) setDailyDoneDate(savedDaily);
         if (!authenticated) {
-          const raw = window.localStorage.getItem(STORAGE_PROGRESS_KEY);
-          if (raw) setProgress(JSON.parse(raw));
+          setProgress(readStoredProgress());
         }
       } catch {
         // Ignore storage errors.
@@ -246,10 +263,11 @@ export function ShortcutsStudio({
 
   const saveAttempt = useCallback(
     async (shortcutId: string, correct: boolean) => {
-      const before = progressRef.current[shortcutId] ?? { correct_count: 0, attempts: 0, mastered: false };
+      const known = authenticated ? progressRef.current : mergeProgress(progressRef.current, readStoredProgress());
+      const before = known[shortcutId] ?? { correct_count: 0, attempts: 0, mastered: false };
       const correctCount = before.correct_count + (correct ? 1 : 0);
       const next = {
-        ...progressRef.current,
+        ...known,
         [shortcutId]: { correct_count: correctCount, attempts: before.attempts + 1, mastered: correctCount >= 2 },
       };
       progressRef.current = next;

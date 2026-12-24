@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, HelpCircle, Save, Trash2, Wrench, XCircle } from "lucide-react";
 import { deleteExistingPcProfileAction, importGuestPcProfilesAction, saveExistingPcProfileAction } from "@/app/actions/pc-tools";
 import { useGuestImport } from "@/components/use-guest-import";
-import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
+import { onGuestItemsChange, readGuestItems, updateGuestItems } from "@/lib/guest-storage";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { ExplodedCaseDiagram } from "@/components/pc-tools/exploded-case-diagram";
 import { ALL_PART_CATEGORIES, type PcPartRecord } from "@/lib/pc-compatibility";
@@ -77,6 +77,7 @@ export function UpgradeAssistantPanel({
     queueMicrotask(() => {
       setProfiles(readGuestItems<ExistingPcProfileData>(LOCAL_PROFILES_KEY));
     });
+    return onGuestItemsChange<ExistingPcProfileData>(LOCAL_PROFILES_KEY, setProfiles);
   }, [authenticated]);
 
   useGuestImport<ExistingPcProfileData>({
@@ -162,9 +163,7 @@ export function UpgradeAssistantPanel({
       updatedAt: new Date().toISOString(),
     };
     setProfiles((prev) => {
-      const next = [saved, ...prev.filter((p) => p.id !== saved.id)];
-      writeGuestItems(LOCAL_PROFILES_KEY, next);
-      return next;
+      return updateGuestItems(LOCAL_PROFILES_KEY, prev, (items) => [saved, ...items.filter((p) => p.id !== saved.id)]);
     });
     setEditingProfileId(saved.id);
     setSaveMsg({ ok: true, text: `Saved "${clean}" locally. Sign in to sync across devices.` });
@@ -177,11 +176,8 @@ export function UpgradeAssistantPanel({
       if (!res.ok) return;
     }
     setProfiles((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      if (!authenticated) {
-        writeGuestItems(LOCAL_PROFILES_KEY, next);
-      }
-      return next;
+      const remove = (items: ExistingPcProfileData[]) => items.filter((p) => p.id !== id);
+      return authenticated ? remove(prev) : updateGuestItems(LOCAL_PROFILES_KEY, prev, remove);
     });
     if (editingProfileId === id) setEditingProfileId(undefined);
   };

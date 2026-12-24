@@ -129,6 +129,9 @@ export function getOffersForPart(
     return `Estimated ${market.currency_code} reference (${basis} × ${rate.toFixed(3)} FX × ${market.regional_price_factor} regional factor). Confirm live price at ${storeName}.`;
   };
 
+  const soldOutNote = (storeName: string) =>
+    `We found no US store selling this new. ${storeName} may still have some, so check there, or pick a newer part.`;
+
   const views: ProductOfferView[] = [];
 
   for (const o of matchingDb) {
@@ -136,8 +139,9 @@ export function getOffersForPart(
     if (!ret) continue;
     // Seeded estimates hold launch MSRP, which must not undercut a real store price.
     const isOutdatedEstimate = o.price_status === "estimate" && Boolean(part.price_checked_at);
+    const isSoldOut = o.price_status === "estimate" && Boolean(part.sold_out);
     const priceLocal =
-      isOutdatedEstimate ? estPrice : o.price === null || o.price === undefined ? null : Number(o.price);
+      isSoldOut ? null : isOutdatedEstimate ? estPrice : o.price === null || o.price === undefined ? null : Number(o.price);
     const rawShipping =
       o.shipping_cost === null || o.shipping_cost === undefined ? null : Number(o.shipping_cost);
     const shippingLocal =
@@ -170,10 +174,12 @@ export function getOffersForPart(
       shippingNote: ret.shipping_note,
       taxNote,
       stockStatus: o.stock_status,
-      priceStatus: o.price_status,
+      priceStatus: isSoldOut ? "unavailable" : o.price_status,
       isStale: stale,
       sourceUrl: o.source_url,
-      sourceNote: isOutdatedEstimate
+      sourceNote: isSoldOut
+        ? soldOutNote(ret.name)
+        : isOutdatedEstimate
         ? estimateNote(ret.name)
         : stale
           ? `Cached offer is older than ${STALE_OFFER_DAYS} days — ${o.source_note}`
@@ -193,7 +199,7 @@ export function getOffersForPart(
   for (const ret of marketRetailers) {
     if (coveredRetailerIds.has(ret.id)) continue;
     const isReferenceOnly = views.some((v) => v.priceStatus === "unavailable" && v.fromDatabase);
-    const priceStatus: PriceStatus = isReferenceOnly && market.country_code === "US" && ret.slug === "bestbuy-us"
+    const priceStatus: PriceStatus = part.sold_out || (isReferenceOnly && market.country_code === "US" && ret.slug === "bestbuy-us")
       ? "unavailable"
       : "estimate";
     const priceLocal = priceStatus === "unavailable" ? null : estPrice;
@@ -224,7 +230,7 @@ export function getOffersForPart(
       priceStatus,
       isStale: false,
       sourceUrl: buildRetailerSearchUrl(ret.search_url_template, part.brand, part.model),
-      sourceNote: estimateNote(ret.name),
+      sourceNote: part.sold_out ? soldOutNote(ret.name) : estimateNote(ret.name),
       checkedAt: part.price_checked_at ?? fxObserved,
       isBestValue: false,
       fromDatabase: false,
@@ -273,7 +279,7 @@ export function getPartPriceReferenceHistory(
   const baseLocal = roundLocalPrice(Number(part.msrp_usd ?? part.price_usd) * rate, market.currency_code);
   const regionalLocal = estimatePartLocalPrice(part, market, fx);
 
-  return [
+  const points: PartPriceHistoryPoint[] = [
     {
       date: "Launch MSRP",
       label: "Manufacturer USD MSRP (at current FX)",
@@ -289,6 +295,7 @@ export function getPartPriceReferenceHistory(
       provenance: `${part.price_checked_at ? "Based on a real US store price. " : ""}Includes ${market.regional_price_factor}× regional/tax adjustment (${market.tax_label}). Not a live store price.`,
     },
   ];
+  return part.no_launch_price ? points.slice(1) : points;
 }
 
 export function calculateAuthoritativeBuildTotal(
@@ -444,25 +451,25 @@ function getOrderedBlueprints(goal: QuickBuildGoal): CandidateBlueprint[] {
         name: "Budget Study & Office",
         tierLabel: "Entry Office",
         summary: "Quiet everyday PC using integrated graphics — ideal for school, web, docs, and video calls.",
-        parts: { cpu: "intel-core-i5-12400", motherboard: "gigabyte-b760m-ds3h-ddr4", ram: "corsair-vengeance-lpx-16gb-ddr4", storage: "crucial-p3-plus-1tb", psu: "corsair-cx550-550w", cooler: "bequiet-pure-rock-2", case: "cooler-master-masterbox-q300l" },
+        parts: { cpu: "intel-core-i5-12400", motherboard: "gigabyte-b760m-ds3h-ddr4", ram: "corsair-vengeance-lpx-16gb-ddr4", storage: "wd-blue-sn580-1tb", psu: "corsair-cx550-550w", cooler: "bequiet-pure-rock-2", case: "cooler-master-masterbox-q300l" },
       },
       {
         name: "Modern Quiet Study & Office",
         tierLabel: "Mid-Range Office",
         summary: "Modern AM5 DDR5 platform with 32 GB RAM and built-in graphics for snappy multitasking.",
-        parts: { cpu: "amd-ryzen-5-7600", motherboard: "msi-mag-b650m-mortar-wifi", ram: "crucial-pro-32gb-ddr5-5600", storage: "kingston-kc3000-1tb", psu: "cooler-master-mwe-gold-650", cooler: "bequiet-pure-rock-2", case: "fractal-design-pop-air" },
+        parts: { cpu: "amd-ryzen-5-7600x", motherboard: "msi-mag-b650m-mortar-wifi", ram: "crucial-pro-32gb-ddr5-5600", storage: "wd-blue-sn580-1tb", psu: "cooler-master-mwe-gold-650", cooler: "bequiet-pure-rock-2", case: "fractal-design-pop-air" },
       },
       {
         name: "Multitasking & Light Creative",
         tierLabel: "High-Efficiency Desk",
-        summary: "8-core Zen 5 CPU paired with an Arc B580 GPU for dual displays, AV1 video, and heavy tabs.",
-        parts: { cpu: "amd-ryzen-7-9700x", motherboard: "asus-tuf-b650-plus-wifi", gpu: "intel-arc-b580-limited-edition", ram: "crucial-pro-32gb-ddr5-5600", storage: "wd-black-sn850x-2tb", psu: "seasonic-focus-gx-750-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
+        summary: "8-core Zen 5 CPU paired with an RTX 5060 for dual displays, AV1 video, and heavy tabs.",
+        parts: { cpu: "amd-ryzen-7-9700x", motherboard: "gigabyte-x870-aorus-elite-wifi7", gpu: "nvidia-rtx-5060-8gb", ram: "crucial-pro-32gb-ddr5-5600", storage: "samsung-990-pro-2tb", psu: "corsair-rm850x-shift-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
       },
       {
         name: "Pro Productivity & AI Desktop",
         tierLabel: "Flagship Office",
         summary: "20-core Intel Core Ultra workstation with 64 GB DDR5 and 16 GB GDDR7 GPU for heavy productivity.",
-        parts: { cpu: "intel-core-ultra-7-265k", motherboard: "asrock-z890-pro-a-wifi", gpu: "nvidia-rtx-5060-ti-16gb", ram: "kingston-fury-beast-64gb-ddr5", storage: "samsung-990-pro-2tb", psu: "seasonic-focus-gx-750-atx3", cooler: "arctic-liquid-freezer-iii-360", case: "corsair-4000d-airflow" },
+        parts: { cpu: "intel-core-ultra-7-265k", motherboard: "asrock-z890-pro-a-wifi", gpu: "nvidia-rtx-5060-ti-16gb", ram: "kingston-fury-beast-64gb-ddr5", storage: "samsung-990-pro-2tb", psu: "corsair-rm850x-shift-atx3", cooler: "arctic-liquid-freezer-iii-360", case: "corsair-4000d-airflow" },
       },
     ];
   }
@@ -472,14 +479,14 @@ function getOrderedBlueprints(goal: QuickBuildGoal): CandidateBlueprint[] {
       {
         name: "Starter Video & Code Station",
         tierLabel: "Entry Creator",
-        summary: "14-core Quick Sync CPU plus 12 GB AV1-ready Arc B580 GPU for smooth 1080p/1440p timelines.",
-        parts: { cpu: "intel-core-i5-14600k", motherboard: "gigabyte-b760m-ds3h-ddr4", gpu: "intel-arc-b580-limited-edition", ram: "gskill-ripjaws-v-32gb-ddr4", storage: "kingston-kc3000-1tb", psu: "cooler-master-mwe-gold-650", cooler: "thermalright-peerless-assassin-120-se", case: "cooler-master-masterbox-q300l" },
+        summary: "14-core Quick Sync CPU plus an AV1-ready RTX 5060 for smooth 1080p timelines.",
+        parts: { cpu: "intel-core-i5-14600k", motherboard: "gigabyte-b760m-ds3h-ddr4", gpu: "nvidia-rtx-5060-8gb", ram: "gskill-ripjaws-v-32gb-ddr4", storage: "wd-blue-sn580-1tb", psu: "cooler-master-mwe-gold-650", cooler: "thermalright-peerless-assassin-120-se", case: "cooler-master-masterbox-q300l" },
       },
       {
         name: "12-Core 4K Editing & Coding",
         tierLabel: "Mid-Range Creator",
         summary: "12-core Zen 5 CPU, 64 GB DDR5, and 16 GB RTX 5060 Ti built for Premiere, DaVinci, and Docker.",
-        parts: { cpu: "amd-ryzen-9-9900x", motherboard: "asus-tuf-b650-plus-wifi", gpu: "nvidia-rtx-5060-ti-16gb", ram: "kingston-fury-beast-64gb-ddr5", storage: "samsung-990-pro-2tb", psu: "seasonic-focus-gx-750-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
+        parts: { cpu: "amd-ryzen-9-9900x", motherboard: "gigabyte-x870-aorus-elite-wifi7", gpu: "nvidia-rtx-5060-ti-16gb", ram: "kingston-fury-beast-64gb-ddr5", storage: "samsung-990-pro-2tb", psu: "corsair-rm850x-shift-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
       },
       {
         name: "Pro 3D & Video Workstation",
@@ -502,13 +509,13 @@ function getOrderedBlueprints(goal: QuickBuildGoal): CandidateBlueprint[] {
         name: "Compact Mini-ITX 1080p",
         tierLabel: "Entry Mini-ITX",
         summary: "Small-footprint Fractal Terra build with efficient AM5 CPU, SFX Platinum PSU, and RTX 5060.",
-        parts: { cpu: "amd-ryzen-5-7600", motherboard: "asrock-b650i-lightning-wifi", gpu: "nvidia-rtx-5060-8gb", ram: "crucial-pro-32gb-ddr5-5600", storage: "wd-blue-sn580-1tb", psu: "corsair-sf750-sfx-atx3", cooler: "noctua-nh-l9a-low-profile", case: "fractal-design-terra-itx" },
+        parts: { cpu: "amd-ryzen-5-9600x", motherboard: "asrock-b650i-lightning-wifi", gpu: "nvidia-rtx-5060-8gb", ram: "crucial-pro-32gb-ddr5-5600", storage: "wd-blue-sn580-1tb", psu: "corsair-sf750-sfx-atx3", cooler: "noctua-nh-l9a-low-profile", case: "fractal-design-terra-itx" },
       },
       {
         name: "Compact Mini-ITX 1440p",
         tierLabel: "Mid-Range Mini-ITX",
         summary: "2-slot SFF-Ready RTX 5070 packed inside a sleek desk-friendly Mini-ITX chassis.",
-        parts: { cpu: "amd-ryzen-5-9600x", motherboard: "asrock-b650i-lightning-wifi", gpu: "nvidia-rtx-5070-12gb", ram: "gskill-flare-x5-32gb-ddr5-6000", storage: "wd-black-sn850x-2tb", psu: "corsair-sf750-sfx-atx3", cooler: "noctua-nh-l9a-low-profile", case: "fractal-design-terra-itx" },
+        parts: { cpu: "amd-ryzen-5-9600x", motherboard: "asrock-b650i-lightning-wifi", gpu: "nvidia-rtx-5070-12gb", ram: "gskill-flare-x5-32gb-ddr5-6000", storage: "samsung-990-pro-2tb", psu: "corsair-sf750-sfx-atx3", cooler: "noctua-nh-l9a-low-profile", case: "fractal-design-terra-itx" },
       },
       {
         name: "Flagship Mini-ITX Powerhouse",
@@ -523,26 +530,26 @@ function getOrderedBlueprints(goal: QuickBuildGoal): CandidateBlueprint[] {
     {
       name: "Entry 1080p Gaming",
       tierLabel: "Entry Gaming",
-      summary: "Value AM4 + Arc B570 10 GB pairing built for crisp 1080p gaming on a tight budget.",
-      parts: { cpu: "amd-ryzen-5-5600", motherboard: "msi-b550m-pro-vdh-wifi", gpu: "intel-arc-b570-10gb", ram: "corsair-vengeance-lpx-16gb-ddr4", storage: "crucial-p3-plus-1tb", psu: "cooler-master-mwe-gold-650", cooler: "thermalright-peerless-assassin-120-se", case: "cooler-master-masterbox-q300l" },
+      summary: "Value AM4 chip and Radeon RX 7600 built for crisp 1080p gaming on a tight budget.",
+      parts: { cpu: "amd-ryzen-5-5600", motherboard: "msi-b550m-pro-vdh-wifi", gpu: "sapphire-pulse-rx-7600", ram: "corsair-vengeance-lpx-16gb-ddr4", storage: "wd-blue-sn580-1tb", psu: "cooler-master-mwe-gold-650", cooler: "thermalright-peerless-assassin-120-se", case: "cooler-master-masterbox-q300l" },
     },
     {
       name: "1080p / Starter 1440p Gaming",
       tierLabel: "Value AM5 Gaming",
       summary: "Upgradeable AM5 DDR5 rig with 32 GB RAM and a 16 GB RX 9060 XT for smooth modern titles.",
-      parts: { cpu: "amd-ryzen-5-7600", motherboard: "msi-mag-b650m-mortar-wifi", gpu: "amd-rx-9060-xt-16gb", ram: "crucial-pro-32gb-ddr5-5600", storage: "wd-blue-sn580-1tb", psu: "cooler-master-mwe-gold-650", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
+      parts: { cpu: "amd-ryzen-5-7600x", motherboard: "msi-mag-b650m-mortar-wifi", gpu: "amd-rx-9060-xt-16gb", ram: "crucial-pro-32gb-ddr5-5600", storage: "wd-blue-sn580-1tb", psu: "cooler-master-mwe-gold-650", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
     },
     {
       name: "Sweet-Spot 1440p Gaming",
       tierLabel: "Mid-Range Gaming",
       summary: "Zen 5 6-core chip paired with NVIDIA RTX 5070 12 GB, 32 GB EXPO DDR5, and a 2 TB NVMe SSD.",
-      parts: { cpu: "amd-ryzen-5-9600x", motherboard: "asus-tuf-b650-plus-wifi", gpu: "nvidia-rtx-5070-12gb", ram: "gskill-flare-x5-32gb-ddr5-6000", storage: "wd-black-sn850x-2tb", psu: "seasonic-focus-gx-750-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
+      parts: { cpu: "amd-ryzen-5-9600x", motherboard: "gigabyte-x870-aorus-elite-wifi7", gpu: "nvidia-rtx-5070-12gb", ram: "gskill-flare-x5-32gb-ddr5-6000", storage: "samsung-990-pro-2tb", psu: "corsair-rm850x-shift-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "fractal-design-pop-air" },
     },
     {
       name: "High-FPS 1440p / 4K Gaming",
       tierLabel: "High-End Gaming",
       summary: "3D V-Cache Ryzen 7 7800X3D paired with 16 GB Radeon RX 9070 XT and 850 W ATX 3.1 PSU.",
-      parts: { cpu: "amd-ryzen-7-7800x3d", motherboard: "asus-tuf-b650-plus-wifi", gpu: "amd-rx-9070-xt-16gb", ram: "gskill-flare-x5-32gb-ddr5-6000", storage: "wd-black-sn850x-2tb", psu: "corsair-rm850x-shift-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "lian-li-lancool-216" },
+      parts: { cpu: "amd-ryzen-7-7800x3d", motherboard: "gigabyte-x870-aorus-elite-wifi7", gpu: "amd-rx-9070-xt-16gb", ram: "gskill-flare-x5-32gb-ddr5-6000", storage: "samsung-990-pro-2tb", psu: "corsair-rm850x-shift-atx3", cooler: "thermalright-peerless-assassin-120-se", case: "lian-li-lancool-216" },
     },
     {
       name: "Enthusiast 1440p / 4K Gaming",
@@ -581,8 +588,8 @@ export function generateRegionalQuickBuild(
 ): RegionalQuickBuildResult {
   const rate = getFxRate(market.currency_code, fx);
   const minBudget = roundLocalPrice(200 * rate, market.currency_code);
-  const maxBudget = roundLocalPrice(10000 * rate, market.currency_code);
-  const safeInput = Number.isFinite(rawBudgetLocal) && rawBudgetLocal > 0 ? rawBudgetLocal : roundLocalPrice(1500 * rate, market.currency_code);
+  const maxBudget = roundLocalPrice(20000 * rate, market.currency_code);
+  const safeInput = Number.isFinite(rawBudgetLocal) && rawBudgetLocal > 0 ? rawBudgetLocal : roundLocalPrice(2200 * rate, market.currency_code);
   const targetBudgetLocal = Math.max(minBudget, Math.min(maxBudget, Math.round(safeInput)));
 
   const availableSlugs = new Set(catalog.map((p) => p.slug));
@@ -615,11 +622,13 @@ export function generateRegionalQuickBuild(
 
   const candidates = blueprints.map(evaluateCandidate);
   // Pick the highest-tier candidate whose ACTUAL regional total fits <= targetBudgetLocal.
-  const fitting = candidates.filter((c) => c.buildSummary.totalLocal <= targetBudgetLocal);
+  const priced = candidates.filter((c) => c.buildSummary.unavailableCategories.length === 0);
+  const buyable = priced.length > 0 ? priced : candidates;
+  const fitting = buyable.filter((c) => c.buildSummary.totalLocal <= targetBudgetLocal);
   const chosen =
     fitting.length > 0
       ? fitting.sort((a, b) => b.buildSummary.totalLocal - a.buildSummary.totalLocal)[0]
-      : candidates.sort((a, b) => a.buildSummary.totalLocal - b.buildSummary.totalLocal)[0];
+      : buyable.sort((a, b) => a.buildSummary.totalLocal - b.buildSummary.totalLocal)[0];
 
   const actualTotalLocal = chosen.buildSummary.totalLocal;
   const withinBudget = actualTotalLocal <= targetBudgetLocal;

@@ -31,6 +31,8 @@ export const ZONE_ART: Record<string, PartArtName> = {
   psu: "psu",
   cooler: "cooler",
   case: "pc",
+  hdd: "storage",
+  fan: "fan",
   battery: "battery",
   wifi: "wifi",
   display: "display",

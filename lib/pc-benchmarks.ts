@@ -1,3 +1,4 @@
+import { SAME_CHIP_AS } from "@/lib/data/more-parts";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type {
   BenchmarkRecord,
@@ -41,6 +42,45 @@ const CPU_GAMING_TIER: Record<string, number> = {
   "amd-ryzen-7-7800x3d": 0.98,
   "amd-ryzen-7-9800x3d": 1.0,
   "amd-ryzen-9-9950x3d": 1.0,
+  // Placed next to the closest chip of the same generation
+  "amd-ryzen-5-4500": 0.66,
+  "amd-ryzen-5-5500": 0.74,
+  "amd-ryzen-5-5600x": 0.81,
+  "amd-ryzen-7-5700g": 0.76,
+  "amd-ryzen-7-5700x": 0.82,
+  "amd-ryzen-7-5800x": 0.84,
+  "amd-ryzen-7-5800xt": 0.84,
+  "amd-ryzen-9-5900xt": 0.84,
+  "amd-ryzen-9-5950x": 0.85,
+  "amd-ryzen-5-8500g": 0.78,
+  "amd-ryzen-5-8600g": 0.81,
+  "amd-ryzen-7-8700g": 0.83,
+  "amd-ryzen-9-7900": 0.89,
+  "amd-ryzen-9-7900x": 0.91,
+  "amd-ryzen-9-9950x": 0.95,
+  "amd-ryzen-5-7600x3d": 0.95,
+  "amd-ryzen-9-9900x3d": 0.99,
+  "amd-ryzen-7-9850x3d": 1.0,
+  "intel-core-i3-14100": 0.78,
+  "intel-core-i3-14100f": 0.78,
+  "intel-core-i5-12600k": 0.86,
+  "intel-core-i5-12600kf": 0.86,
+  "intel-core-i5-14400": 0.85,
+  "intel-core-i7-12700": 0.87,
+  "intel-core-i7-12700k": 0.89,
+  "intel-core-i7-12700kf": 0.89,
+  "intel-core-i9-12900k": 0.91,
+  "intel-core-i9-12900kf": 0.91,
+  "intel-core-i7-14700": 0.93,
+  "intel-core-i7-14700f": 0.93,
+  "intel-core-i7-14700kf": 0.95,
+  "intel-core-i9-14900k": 0.96,
+  "intel-core-i9-14900kf": 0.96,
+  "intel-core-ultra-5-225": 0.84,
+  "intel-core-ultra-5-225f": 0.84,
+  "intel-core-ultra-5-250kf-plus": 0.92,
+  "intel-core-ultra-7-265": 0.9,
+  "intel-core-ultra-7-270k-plus": 0.95,
 };
 
 function isNvidiaRtx(gpu?: PcPartRecord): boolean {
@@ -151,7 +191,7 @@ export function estimatePerformance(
 
   const findRecord = (res: BenchmarkResolution) =>
     benchmarks.find(
-      (b) => b.gpu_slug === gpu.slug && b.title === input.title && b.resolution === res,
+      (b) => b.gpu_slug === (SAME_CHIP_AS[gpu.slug] ?? gpu.slug) && b.title === input.title && b.resolution === res,
     ) ?? null;
 
   const record = findRecord(targetRes);
