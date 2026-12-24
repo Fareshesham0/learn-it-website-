@@ -11,6 +11,7 @@ import {
   FALLBACK_FX_SOURCE,
 } from "@/lib/data/markets";
 import { applyLivePrices } from "@/lib/pc-live-prices";
+import { SAVED_BUILD_COLUMNS } from "@/lib/saved-builds";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type {
   BenchmarkRecord,
@@ -125,7 +126,7 @@ export default async function BuildPage({
       const [{ data: buildsData }, { data: profileData }, { data: sessionData }] = await Promise.all([
         supabase
           .from("pc_builds")
-          .select("id, name, notes, parts, compatibility_status, estimated_wattage, total_price_usd, created_at, updated_at")
+          .select(SAVED_BUILD_COLUMNS)
           .eq("user_id", user.id)
           .order("updated_at", { ascending: false }),
         supabase

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
@@ -28,7 +28,7 @@ import {
 } from "lucide-react";
 import { PartArt } from "@/components/site-ui";
 import { ZONE_ART } from "@/lib/part-art";
-import { deletePcBuildAction, savePcBuildAction, type SavedPcBuildRow } from "@/app/actions/builds";
+import { deletePcBuildAction, importGuestBuildsAction, savePcBuildAction, type SavedPcBuildRow } from "@/app/actions/builds";
 import { BottleneckAnalyzerPanel } from "@/components/pc-tools/bottleneck-analyzer-panel";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { ExplodedCaseDiagram } from "@/components/pc-tools/exploded-case-diagram";
@@ -146,6 +146,24 @@ function formatSpecsLine(part: PcPartRecord): string {
   return "";
 }
 
+function readGuestBuilds(): SavedPcBuildRow[] {
+  try {
+    const parsed: unknown = JSON.parse(window.localStorage.getItem(LOCAL_BUILDS_KEY) ?? "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeGuestBuilds(builds: SavedPcBuildRow[]) {
+  try {
+    if (builds.length > 0) window.localStorage.setItem(LOCAL_BUILDS_KEY, JSON.stringify(builds));
+    else window.localStorage.removeItem(LOCAL_BUILDS_KEY);
+  } catch {
+    // Storage is full or blocked; the builds still work until the page closes.
+  }
+}
+
 export function PcBuilderStudio({
   catalog,
   initialBuilds,
@@ -215,6 +233,7 @@ export function PcBuilderStudio({
   const [buildName, setBuildName] = useState("Sweet-Spot 1440p Gaming");
   const [buildNotes, setBuildNotes] = useState("");
   const [saveMessage, setSaveMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [editingBuildId, setEditingBuildId] = useState<string | undefined>(undefined);
 
@@ -278,41 +297,61 @@ export function PcBuilderStudio({
     };
   }, []);
 
+  /** Reopens a saved build with the country, budget and store offers it was saved with. */
+  const openBuild = useCallback(
+    (b: SavedPcBuildRow) => {
+      setPartsMap(b.parts);
+      setBuildName(b.name);
+      setBuildNotes(b.notes ?? "");
+      setEditingBuildId(b.id);
+      setQuickResultMeta(null);
+      // Offers belong to one country, so without a known one start from the best offers
+      const known = b.market_code && markets.some((m) => m.country_code === b.market_code);
+      if (known) setMarketCode(b.market_code!);
+      setSelectedOffers(known ? b.selected_offers ?? {} : {});
+      if (known && b.target_budget) setBudgetInput(String(b.target_budget));
+    },
+    [markets],
+  );
+
+  // Open the build named in the address, once
+  const openedFromUrl = useRef(false);
   useEffect(() => {
-    if (!authenticated) {
-      queueMicrotask(() => {
-        try {
-          const raw = window.localStorage.getItem(LOCAL_BUILDS_KEY);
-          if (raw) {
-            const parsed = JSON.parse(raw) as SavedPcBuildRow[];
-            setSavedBuilds(parsed);
-            if (loadBuildId) {
-              const hit = parsed.find((b) => b.id === loadBuildId);
-              if (hit) {
-                setPartsMap(hit.parts);
-                setBuildName(hit.name);
-                setBuildNotes(hit.notes ?? "");
-                setEditingBuildId(hit.id);
-              }
-            }
-          }
-        } catch {
-          // Ignore.
-        }
+    queueMicrotask(() => {
+      const builds = authenticated ? initialBuilds : readGuestBuilds();
+      if (!authenticated) setSavedBuilds(builds);
+      const match = loadBuildId && !openedFromUrl.current && builds.find((b) => b.id === loadBuildId);
+      if (match) {
+        openedFromUrl.current = true;
+        openBuild(match);
+      }
+    });
+  }, [authenticated, initialBuilds, loadBuildId, openBuild]);
+
+  // After signing in, move builds saved as a guest into the account
+  const importing = useRef(false);
+  useEffect(() => {
+    if (!authenticated || importing.current) return;
+    const guestBuilds = readGuestBuilds();
+    if (guestBuilds.length === 0) return;
+    importing.current = true;
+    void importGuestBuildsAction(guestBuilds)
+      .then((res) => {
+        if (!res.ok) return;
+        const moved = new Set(res.importedLocalIds);
+        writeGuestBuilds(readGuestBuilds().filter((b) => !moved.has(b.id)));
+        setSavedBuilds(res.builds);
+        setImportNotice(
+          `${moved.size === 1 ? "The build" : `The ${moved.size} builds`} you saved before signing in ${moved.size === 1 ? "is" : "are"} now in your account.`,
+        );
+      })
+      .catch(() => {
+        // Still in this browser, so the next visit tries again.
+      })
+      .finally(() => {
+        importing.current = false;
       });
-      return;
-    }
-    if (!loadBuildId) return;
-    const match = initialBuilds.find((b) => b.id === loadBuildId);
-    if (match) {
-      queueMicrotask(() => {
-        setPartsMap(match.parts);
-        setBuildName(match.name);
-        setBuildNotes(match.notes ?? "");
-        setEditingBuildId(match.id);
-      });
-    }
-  }, [authenticated, initialBuilds, loadBuildId]);
+  }, [authenticated]);
 
   const bySlug = useMemo(() => new Map(catalog.map((p) => [p.slug, p])), [catalog]);
   const report = useMemo(() => evaluatePcBuild(partsMap, catalog), [partsMap, catalog]);
@@ -430,16 +469,16 @@ export function PcBuilderStudio({
       compatibility_status: report.status,
       estimated_wattage: report.estimatedWattage,
       total_price_usd: report.totalPriceUsd,
-      created_at: now,
+      market_code: market.country_code,
+      currency_code: market.currency_code,
+      target_budget: Number.isFinite(parsedBudget) && parsedBudget > 0 ? parsedBudget : null,
+      selected_offers: { ...selectedOffers },
+      created_at: savedBuilds.find((b) => b.id === editingBuildId)?.created_at ?? now,
       updated_at: now,
     };
     setSavedBuilds((prev) => {
       const next = [localBuild, ...prev.filter((b) => b.id !== localBuild.id)];
-      try {
-        window.localStorage.setItem(LOCAL_BUILDS_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore.
-      }
+      writeGuestBuilds(next);
       return next;
     });
     setEditingBuildId(localBuild.id);
@@ -457,23 +496,18 @@ export function PcBuilderStudio({
     }
     setSavedBuilds((prev) => {
       const next = prev.filter((b) => b.id !== id);
-      if (!authenticated) {
-        try {
-          window.localStorage.setItem(LOCAL_BUILDS_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore.
-        }
-      }
+      if (!authenticated) writeGuestBuilds(next);
       return next;
     });
     if (editingBuildId === id) setEditingBuildId(undefined);
   };
 
   const loadBuildIntoBuilder = (b: SavedPcBuildRow, asCopy = false) => {
-    setPartsMap(b.parts);
-    setBuildName(asCopy ? `${b.name} (Copy)` : b.name);
-    setBuildNotes(b.notes ?? "");
-    setEditingBuildId(asCopy ? undefined : b.id);
+    openBuild(b);
+    if (asCopy) {
+      setBuildName(`${b.name} (Copy)`);
+      setEditingBuildId(undefined);
+    }
     setSaveMessage(null);
     switchTab("builder");
   };
@@ -1019,6 +1053,7 @@ export function PcBuilderStudio({
 
       {tab === "my-builds" && (
         <section className="my-builds-section" aria-label="My Saved PC Builds">
+          {importNotice && <p className="auth-message auth-message-success" role="status">{importNotice}</p>}
           {savedBuilds.length === 0 ? (
             <div className="profile-learning-empty">
               <h3>No saved builds yet</h3>
@@ -1047,6 +1082,7 @@ export function PcBuilderStudio({
                     <div className="saved-build-stats">
                       <span><strong>{b.estimated_wattage}W</strong> est. draw</span>
                       <span><strong>{chosenBrands.length}</strong> parts</span>
+                      {b.market_code && <span>{markets.find((m) => m.country_code === b.market_code)?.name ?? b.market_code} prices</span>}
                     </div>
                     <ul className="saved-build-parts">
                       {chosenBrands.map((p) => (
