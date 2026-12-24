@@ -1105,7 +1105,7 @@ export function PcBuilderStudio({
                     {b.notes && <p className="saved-build-notes">{b.notes}</p>}
                     <div className="saved-build-stats">
                       <span><strong>{b.estimated_wattage}W</strong> est. draw</span>
-                      <span><strong>{chosenBrands.length}</strong> parts</span>
+                      <span><strong>{chosenBrands.length}</strong> {chosenBrands.length === 1 ? "part" : "parts"}</span>
                       {b.market_code && <span>{markets.find((m) => m.country_code === b.market_code)?.name ?? b.market_code} prices</span>}
                     </div>
                     <ul className="saved-build-parts">

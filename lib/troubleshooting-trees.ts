@@ -816,16 +816,18 @@ export function buildDiagnosticReportHtml(
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Learn-It PC Diagnostic Report — ${escapeHtml(flow.title)}</title>
 <style>
   body { font-family: system-ui, -apple-system, sans-serif; color: #17202a; max-width: 820px; margin: 32px auto; padding: 0 20px; line-height: 1.5; }
-  h1 { margin: 0 0 4px; color: #1b8a6b; }
-  .meta { background: #f3f6f8; border: 1px solid #d5dde5; border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
+  h1 { margin: 0 0 4px; color: #2b50d8; }
+  .meta { overflow-wrap: anywhere; background: #f3f6f8; border: 1px solid #d5dde5; border-radius: 10px; padding: 14px 16px; margin: 16px 0; }
   table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 0.92rem; }
-  th, td { border: 1px solid #d5dde5; padding: 8px 10px; text-align: left; vertical-align: top; }
+  th, td { border: 1px solid #d5dde5; padding: 8px 10px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
   th { background: #f3f6f8; }
   .safety { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 12px 14px; border-radius: 10px; margin-top: 20px; font-size: 0.9rem; }
   @media print { body { margin: 12px auto; } }
+  @media screen and (max-width: 560px) { th:nth-child(4), td:nth-child(4) { display: none; } }
 </style>
 </head>
 <body>

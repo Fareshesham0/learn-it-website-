@@ -637,19 +637,20 @@ function symptomMatch(query: string, fix: CachedKnowledge["fixes"][number]): num
 
 /** Words that point strongly at one guide: [words, guide, points]. */
 const FIX_HINTS: [string, string, number][] = [
-  ["hot|warm|heat|overheat|loud|fan|gaming", "laptop-shuts-off-when-overheating", 18],
+  ["hot|warm|heat|overheat|loud|fan(?!s? (?:(?:are|is|still) )*spin)|gaming", "laptop-shuts-off-when-overheating", 18],
   ["unplug|unplugged|battery|charge|charger", "laptop-turns-off-immediately-unplugged", 18],
   ["blue screen|bsod|stop code|qr", "blue-screen-bsod-stop-code", 20],
   [SPILL, "liquid-spill-on-laptop-emergency", 26],
   [SWOLLEN, "swollen-laptop-battery-emergency", 28],
   ["clicks? off|psu|power supply|tower|wall", "desktop-turns-off-instantly-no-restart", 18],
-  ["hdmi|displayport|no signal|motherboard|gpu port|fans? spin", "pc-turns-on-no-display-signal", 14],
-  ["no signal|motherboard|gpu port|fans? spin", "pc-turns-on-no-display-signal", 8],
+  ["hdmi|displayport|no signal|motherboard|gpu port|fans? (?:(?:are|is|still) )*spin(?:ning)?", "pc-turns-on-no-display-signal", 14],
+  ["no signal|motherboard|gpu port|fans? (?:(?:are|is|still) )*spin(?:ning)?", "pc-turns-on-no-display-signal", 8],
   ["hdmi|displayport|usb-c|external|second screen|dual monitor|tv|projector", "external-monitor-not-detected-usbc", 14],
   ["external|tv|backlight|flashlight", "laptop-black-screen-external-test", 12],
   ["flicker|60 ?hz|refresh rate", "screen-flickering-or-stuck-60hz", 18],
   ["stuck (?:at|on) 80%?|not charging|(?:won't|doesn't|not|stopped) charg(?:e|ing)|plugged in", "laptop-plugged-in-not-charging", 20],
   ["overnight|bag|sleep", "battery-drains-fast-overnight", 20],
+  ["slower|(?:near|nearer|closer|close|next) (?:to )?(?:the |my )?router|other room|far from", "slow-internet-speed-fix", 14],
   ["dns|169\\.254|no internet", "wifi-connected-no-internet", 20],
   ["disconnect|dropping|drops", "wifi-keeps-disconnecting", 32],
   ["(?:added|adding|new|upgraded|installed|more) (?:my )?(?:ram|memory)|ram upgrade", "ram-upgrade-no-boot-or-wrong-speed", 26],
@@ -732,6 +733,18 @@ function smallTalkReply(text: string): string | null {
   return null;
 }
 
+/** Devices the guides don't cover: say so instead of offering the nearest laptop guide. */
+function notCoveredReply(lower: string): string | null {
+  if (/\b(?:pc|computer|laptop|desktop|macbook|windows|bluetooth|usb|file|transfer|connect)\b/.test(lower)) return null;
+  if (/\bprinters?\b/.test(lower)) {
+    return "I don't have a printer guide yet, but these fix most printer problems:\n\n1. Turn the printer off, wait 30 seconds and turn it back on.\n2. Check for paper, ink and jams, and that it's on the same Wi-Fi as your computer.\n3. On your computer, open the printer list, clear any stuck jobs and make sure the right printer is chosen.\n\nIf it still won't print, remove the printer from the list, add it again, or check the maker's support page.";
+  }
+  if (/\b(?:phone|iphone|android|tablet|ipad|smartwatch)\b/.test(lower)) {
+    return "I only have guides for computers, so I can't walk you through phones and tablets. The maker's support page is the best place for that. If a **laptop or desktop** is giving you trouble, tell me what it's doing!";
+  }
+  return null;
+}
+
 async function handleFixDiagnostic(
   req: AiChatRequest,
   kb: CachedKnowledge,
@@ -757,10 +770,11 @@ async function handleFixDiagnostic(
 
   // Preserve candidates from previous turn when narrowing on follow-up clues or cycling next cause.
   if (prev?.candidateSlugs?.length && turnCount > 1) {
-    const prevSet = new Set(prev.candidateSlugs);
+    // Earlier favourites keep a lead, best first, so a vague new detail doesn't reshuffle them
+    const lead = new Map(prev.candidateSlugs.map((slug, i, all) => [slug, (all.length - i) * 4]));
     ranked = ranked.map((item) => ({
       fix: item.fix,
-      score: item.score + (prevSet.has(item.fix.slug) ? (askingNextCause ? 10 : 6) : 0),
+      score: item.score + (lead.has(item.fix.slug) ? (askingNextCause ? 10 : 4 + lead.get(item.fix.slug)!) : 0),
     }));
   }
 
@@ -1424,7 +1438,7 @@ export async function runLearnItAi(
     }
   }
 
-  const smallTalk = smallTalkReply(text);
+  const smallTalk = smallTalkReply(text) ?? notCoveredReply(normalized);
   if (smallTalk) {
     return {
       reply: smallTalk,
