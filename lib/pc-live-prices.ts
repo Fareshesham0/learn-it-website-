@@ -69,6 +69,8 @@ export type MatchablePart = {
   brand: string;
   model: string;
   price_usd: number;
+  /** How many fans are in the box. */
+  specs?: { fanCount?: number };
 };
 
 export type ShoppingResult = {
@@ -100,11 +102,11 @@ const REJECT_ALWAYS =
   /\b(used|renewed|refurb\w*|pre[\s-]?owned|open[\s-]?box|for parts|bundle|combo|laptops?|notebook|so-?dimm|prebuilt|gaming (pc|desktop|computer)|desktop (pc|computer)|water ?block|backplate|replacement|enclosure)\b/i;
 
 /** Words that make a different, differently priced product when the model lacks them. */
-const VARIANT_WORDS = ["ti", "super", "xt", "xtx", "gre", "pro", "plus", "max", "evo", "mini", "lite"];
+const VARIANT_WORDS = ["ti", "super", "xt", "xtx", "gre", "pro", "plus", "max", "evo", "mini", "lite", "xl", "ii"];
 
 /** Marketing/spec words stores often omit, so their absence proves nothing. */
 const OPTIONAL_WORDS =
-  /^(nvme|pcie|sata|atx|sfx|mini-itx|micro-atx|mid-tower|mesh|compact|full|modular|bronze|gold|platinum|80\+|low|profile|gddr\d\w?|cl\d+|\d(\.\d)?"?)$/i;
+  /^(nvme|pcie|sata|atx|sfx|mini-itx|micro-atx|mid-tower|mesh|compact|full|modular|bronze|platinum|hard|drive|80\+|low|profile|gddr\d\w?|cl\d+|\d(\.\d)?"?)$/i;
 
 function wordPattern(word: string): RegExp {
   const unit = word.match(/^(\d+)(gb|tb|w)$/i);
@@ -128,12 +130,34 @@ function requiredWords(part: MatchablePart): string[] {
     .filter(Boolean);
   // "Pure Rock 2" and "Pure Power 12 M" need their numbers; "PCIe 4.0" does not.
   const keepsNumbers = part.category === "cooler" || part.category === "cpu";
-  const kept = words.filter((w) => (keepsNumbers && /^\d+$/.test(w)) || !OPTIONAL_WORDS.test(w));
+  const kept = words.filter(
+    (w) => (keepsNumbers && /^\d+$/.test(w)) || !(OPTIONAL_WORDS.test(w) || (part.category === "psu" && /^gold$/i.test(w)) || /^\d+-pack$/i.test(w)),
+  );
   // "CX550 550W": the wattage only repeats the model number.
   return kept.filter((w) => {
     const watts = w.match(/^(\d+)W$/i)?.[1];
     return !watts || !kept.some((other) => other !== w && other.includes(watts));
   });
+}
+
+/** Fans in the box: "3-Pack", "3 Pack", "pack of 3" or "(3 PCS)"; one when nothing is said. */
+function packSize(title: string): number {
+  const found = title.match(/(\d+)[\s-]*(?:packs?|pcs|pieces)\b|\bpack of (\d+)/i) ?? title.match(/\b(triple|dual|twin)[\s-]*pack/i);
+  if (!found) return 1;
+  const word = found[1]?.toLowerCase();
+  return word === "triple" ? 3 : word === "dual" || word === "twin" ? 2 : Number(found[1] ?? found[2]);
+}
+
+/** A listing that names more of another part's model ("North XL") belongs to that part, not to this one ("North"). */
+function fitsAnotherPartBetter(part: MatchablePart, title: string, catalog: MatchablePart[]): boolean {
+  const detail = requiredWords(part).join(" ").length;
+  return catalog.some(
+    (other) =>
+      other.category === part.category &&
+      (other.brand !== part.brand || other.model !== part.model) &&
+      requiredWords(other).join(" ").length > detail &&
+      matchTitle(other, title) === "exact",
+  );
 }
 
 function matchTitle(part: MatchablePart, rawTitle: string): "exact" | "near" | null {
@@ -144,11 +168,13 @@ function matchTitle(part: MatchablePart, rawTitle: string): "exact" | "near" | n
 
   const words = requiredWords(part);
   const brand = part.brand.split("/")[0].trim();
-  // WD model names already start with "WD"; stores rarely spell out "Western Digital".
-  const hasBrand = brand === "Western Digital" || has(brand);
+  // Stores rarely spell out "Western Digital"
+  const hasBrand = brand === "Western Digital" ? /\b(?:wd|western digital)/i.test(title) : has(brand);
 
   const modelWords = part.model.toLowerCase().split(/[^a-z0-9]+/);
   if (VARIANT_WORDS.some((v) => !modelWords.includes(v) && has(v))) return null;
+
+  if (part.category === "fan" && packSize(title) !== (part.specs?.fanCount ?? 1)) return null;
 
   if (part.category === "ram") {
     // "64GB (2x32GB)" contains "32GB" too, so the largest size named must be the kit total.
@@ -177,7 +203,11 @@ function median(values: number[]): number {
  * Cheapest new-condition match per trusted store, cheapest first.
  * Returns nothing rather than guessing when no store clearly sells the part.
  */
-export function matchShoppingResults(part: MatchablePart, results: ShoppingResult[]): MatchedOffer[] {
+export function matchShoppingResults(
+  part: MatchablePart,
+  results: ShoppingResult[],
+  catalog: MatchablePart[] = [],
+): MatchedOffer[] {
   const msrp = Number(part.price_usd);
   const candidates: MatchedOffer[] = [];
 
@@ -189,7 +219,7 @@ export function matchShoppingResults(part: MatchablePart, results: ShoppingResul
     if (price < msrp * 0.35 || price > msrp * 8) continue;
     const retailer = TRUSTED_RETAILERS.find((r) => r.pattern.test(result.source!.trim()));
     const match = retailer && matchTitle(part, result.title);
-    if (!retailer || !match) continue;
+    if (!retailer || !match || fitsAnotherPartBetter(part, result.title, catalog)) continue;
     candidates.push({
       retailerSlug: retailer.slug,
       retailerName: retailer.name,

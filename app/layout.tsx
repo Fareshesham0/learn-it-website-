@@ -17,7 +17,12 @@ export const metadata: Metadata = {
     default: "Learn It | Understand your computer",
     template: "%s | Learn It",
   },
+  metadataBase: process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? new URL(`https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`)
+    : undefined,
   description: "Learn practical computer skills across 54 official lessons, explore hardware in 3D/2D, build compatible PCs, practice OS shortcuts, and troubleshoot with AI.",
+  openGraph: { siteName: "Learn It", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
