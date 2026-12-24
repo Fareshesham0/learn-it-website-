@@ -1676,6 +1676,9 @@
   text-align: center;
 }
 
+.viewer-status.is-good { color: var(--color-success); background: var(--color-success-soft); }
+.viewer-status.is-bad { color: var(--color-error); background: var(--color-error-soft); }
+
 .three-viewer-btn.is-power svg { color: #d43c32; }
 .three-viewer-btn.is-power.is-on svg { color: #22a565; }
 

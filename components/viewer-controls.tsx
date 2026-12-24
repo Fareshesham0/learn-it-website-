@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Pause, Play, Power, RotateCcw, Undo2 } from "lucide-react";
-import { checkPowerOn, type MachineKind } from "@/lib/power-on-check";
-import type { PartOffsets } from "@/lib/three/removable-parts";
+import { checkPowerOn, describePlacement, type MachineKind } from "@/lib/power-on-check";
+import type { PartOffsets, PlacementHint } from "@/lib/three/removable-parts";
 
 /** Shared state for switching a 3D machine on and off and taking parts out of it. */
 export function useMachine(machine: MachineKind, emptySlots: string[] = []) {
   const [on, setOn] = useState(true);
   const [removed, setRemoved] = useState<string[]>([]);
+  const [hint, setHint] = useState<PlacementHint | null>(null);
   const offsetsRef = useRef<PartOffsets>(new Map());
   const stutterRef = useRef<() => void>(() => {});
 
@@ -16,6 +17,7 @@ export function useMachine(machine: MachineKind, emptySlots: string[] = []) {
   const running = on && status.canStart;
 
   const togglePower = () => {
+    setHint(null);
     if (!running && !status.canStart) {
       setOn(false);
       stutterRef.current();
@@ -30,6 +32,7 @@ export function useMachine(machine: MachineKind, emptySlots: string[] = []) {
   };
   const putBack = () => {
     offsetsRef.current.clear();
+    setHint(null);
     setRemoved([]);
   };
 
@@ -39,8 +42,20 @@ export function useMachine(machine: MachineKind, emptySlots: string[] = []) {
     live.current = { running, togglePower, changeRemoved };
   });
 
-  const message = status.message ?? (running ? null : "Switched off. Press the power button to start it.");
-  return { running, removed, message, togglePower, putBack, offsetsRef, stutterRef, live };
+  const powerMessage = status.message ?? (running ? null : "Switched off. Press the power button to start it.");
+  // Alongside where a part goes, say what its absence means or what is still needed
+  const placement = hint && describePlacement(machine, hint);
+  const message = placement
+    ? {
+        ...placement,
+        text: [
+          hint.state === "holding" && status.message,
+          placement.text,
+          hint.state === "placed" && powerMessage,
+        ].filter(Boolean).join(" "),
+      }
+    : powerMessage && { tone: "info" as const, text: powerMessage };
+  return { running, removed, message, togglePower, putBack, offsetsRef, stutterRef, live, setHint };
 }
 
 export function ViewerToolbar({

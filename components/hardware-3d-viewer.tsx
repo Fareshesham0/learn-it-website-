@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { Eye, Keyboard } from "lucide-react";
 import { useMachine, ViewerToolbar } from "@/components/viewer-controls";
-import { isRemovable } from "@/lib/power-on-check";
+import { BOARD_PARTS, findBlocker, isRemovable } from "@/lib/power-on-check";
 import {
   ARGB_ACCENT,
   GLASS_PANEL,
@@ -59,7 +59,7 @@ export function Hardware3DViewer({
   const explodedRef = useRef(exploded);
   const onSelectRef = useRef(onSelectZone);
   const machine = useMachine(device);
-  const { offsetsRef, stutterRef, live } = machine;
+  const { offsetsRef, stutterRef, live, setHint } = machine;
   const [webglError, setWebglError] = useState(false);
   const [autoSpin, setAutoSpin] = useState(false);
   const [insideView, setInsideView] = useState(false);
@@ -142,6 +142,7 @@ export function Hardware3DViewer({
     let cablesGroup: THREE.Group | null = null;
     let deck: { group: THREE.Group; mats: THREE.MeshStandardMaterial[] } | null = null;
     let deckOpacity = 1;
+    let explodeFactor = 0;
 
     const addEntry = (
       zone: string,
@@ -298,9 +299,22 @@ export function Hardware3DViewer({
     const gpuCables = root.getObjectsByProperty("name", GPU_CABLE);
     const power = createPowerState(lightMats, fanRotors, live.current.running ? 1 : 0);
     stutterRef.current = power.stutter;
+    const fanHomes = new Map(caseFans.map((f) => [f.key, f.home]));
+    const removable = new Map(entries.filter((e) => isRemovable(device, e.zone)).map((e) => [e.zone, e]));
     const dragger = createPartDragger({
       element: renderer.domElement,
+      scene,
       camera,
+      tracker,
+      parts: [...caseFans, ...[...removable].map(([key, e]) => ({ key, group: e.built.group }))],
+      homeOf: (key, out) => {
+        const entry = removable.get(key);
+        return entry ? out.copy(entry.basePos).addScaledVector(entry.explodeOffset, explodeFactor) : out.copy(fanHomes.get(key)!);
+      },
+      onBoard: BOARD_PARTS,
+      body: entries.find((e) => e.zone === "case")!.built.group,
+      blockedBy: (key) => findBlocker(device, key, (p) => !offsetsRef.current.has(p)),
+      onHint: setHint,
       offsets: offsetsRef.current,
       exit: device === "desktop" ? new THREE.Vector3(2.1, 0, 0) : new THREE.Vector3(0, 0.7, 0),
       pick: (ray) => {
@@ -367,7 +381,6 @@ export function Hardware3DViewer({
 
     let rafId = 0;
     const tempTarget = new THREE.Vector3();
-    let explodeFactor = 0;
     const clock = new THREE.Clock();
 
     const animate = () => {
@@ -377,7 +390,7 @@ export function Hardware3DViewer({
       explodeFactor += (goalExplode - explodeFactor) * 0.09;
 
       if (cablesGroup) {
-        cablesGroup.visible = explodeFactor < 0.25;
+        cablesGroup.visible = explodeFactor < 0.25 && !offsetsRef.current.has("motherboard") && !offsetsRef.current.has("psu");
       }
       tracker.argbTexture.offset.x -= dt * 0.12;
       if (deck) {
@@ -395,22 +408,18 @@ export function Hardware3DViewer({
         thetaRef.current += dt * 0.35;
       }
       power.update(dt, live.current.running);
-      for (const fan of caseFans) {
-        tempTarget.copy(fan.home);
-        dragger.applyOffset(fan.key, tempTarget);
-        fan.group.position.lerp(tempTarget, dragger.isHolding() ? 0.4 : 0.18);
-      }
+      dragger.update(performance.now() / 1000);
       if (glass) glass.visible = offsetsRef.current.size === 0;
-      for (const cable of gpuCables) cable.visible = !offsetsRef.current.has("gpu") && !offsetsRef.current.has("psu");
+      for (const cable of gpuCables) cable.visible = !offsetsRef.current.has("gpu");
 
       for (const entry of entries) {
         tempTarget.copy(entry.basePos).addScaledVector(entry.explodeOffset, explodeFactor);
-        dragger.applyOffset(entry.zone, tempTarget);
-        entry.built.group.position.lerp(tempTarget, dragger.isHolding() ? 0.4 : 0.16);
+        if (!removable.has(entry.zone)) entry.built.group.position.lerp(tempTarget, 0.16);
         const isSelected = entry.zone === selectedRef.current;
         const isHovered = entry.zone === hoveredZone;
         const emHex = isSelected ? 0x2f5bea : isHovered ? 0x4a5f9e : 0x000000;
-        const emInt = isSelected ? 0.42 : isHovered ? 0.22 : 0;
+        // The case is so large that a full-strength glow would wash out all its detail
+        const emInt = (isSelected ? 0.42 : isHovered ? 0.22 : 0) * (entry.zone === "case" ? 0.25 : 1);
         for (const m of entry.built.bodyMats) {
           m.emissive.setHex(emHex);
           m.emissiveIntensity = emInt;
@@ -443,7 +452,7 @@ export function Hardware3DViewer({
       tracker.dispose();
       renderer.dispose();
     };
-  }, [device, live, offsetsRef, stutterRef]);
+  }, [device, live, offsetsRef, stutterRef, setHint]);
 
   if (webglError) {
     return (
@@ -464,11 +473,11 @@ export function Hardware3DViewer({
         )}
       </ViewerToolbar>
       <div ref={containerRef} className="three-canvas-mount" aria-label={`Interactive 3D ${device} viewer`} />
-      {machine.message && <p className="viewer-status" role="status">{machine.message}</p>}
+      {machine.message && <p className={`viewer-status is-${machine.message.tone}`} role="status">{machine.message.text}</p>}
       <p className="viewer-hint">
         {device === "laptop" && !insideView && !exploded
           ? "Tap the keyboard to look inside · Tap the power key to shut down · Drag to rotate"
-          : `Drag a part to pull it out · Drag the ${device === "desktop" ? "case" : "body"} to rotate · Tap a part to inspect`}
+          : `Drag a part out, then fit it back yourself · Drag the ${device === "desktop" ? "case" : "body"} to rotate · Tap a part to inspect`}
       </p>
     </div>
   );
