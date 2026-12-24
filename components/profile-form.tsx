@@ -3,7 +3,10 @@
 import { useActionState, useState } from "react";
 import { updateProfileAction } from "@/app/actions/auth";
 import { Button } from "@/components/site-ui";
+import { keepPageOnFailure } from "@/lib/keep-page";
 import type { LearningMode } from "@/lib/supabase/database.types";
+
+const saveProfile = keepPageOnFailure(updateProfileAction);
 
 export function ProfileForm({
   displayName,
@@ -12,7 +15,7 @@ export function ProfileForm({
   displayName: string;
   learningMode: LearningMode;
 }) {
-  const [state, formAction, pending] = useActionState(updateProfileAction, null);
+  const [state, formAction, pending] = useActionState(saveProfile, null);
   // React resets a form after saving, which would show the old choices again
   const [name, setName] = useState(displayName);
   const [mode, setMode] = useState(learningMode);

@@ -2,7 +2,10 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import { buildCatalog } from "@/lib/catalog";
-import { hasFullSpecs } from "@/lib/pc-compatibility";
+import { hasFullSpecs, type PcPartRecord } from "@/lib/pc-compatibility";
+import { DEFAULT_MARKETS } from "@/lib/data/markets";
+import { estimatePartLocalPrice, formatMoney } from "@/lib/pc-pricing";
+import type { MarketConfig } from "@/lib/pc-tools-types";
 import {
   evaluateCanRun,
   hasHardwareSpecs,
@@ -345,7 +348,31 @@ function escapeRegExp(s: string): string {
 
 type KnownPart = CachedKnowledge["parts"][number];
 
-function partPriceText(p: KnownPart): string {
+const CURRENCY_WORDS: [RegExp, string][] = [
+  [/\b(?:ringgits?|myr|malaysian?)\b|\brm\s?\d|\b(?:in|to) rm\b/, "MY"],
+  [/\b(?:singapore|sgd)\b/, "SG"],
+  [/\b(?:pounds?|gbp|uk)\b|£/, "UK"],
+  [/\b(?:euros?|eur)\b|€/, "EU"],
+  [/\b(?:yen|jpy|japan)\b/, "JP"],
+  [/\b(?:aud|australian?)\b/, "AU"],
+  [/\b(?:cad|canadian?|canada)\b/, "CA"],
+];
+
+/** The country whose money the question is about, when it isn't US dollars. */
+function readMarket(lower: string): MarketConfig | null {
+  const code = CURRENCY_WORDS.find(([words]) => words.test(lower))?.[1];
+  return (code && DEFAULT_MARKETS.find((m) => m.country_code === code)) || null;
+}
+
+const localPrice = (p: KnownPart, market: MarketConfig) => estimatePartLocalPrice(p as unknown as PcPartRecord, market);
+
+function partPriceText(p: KnownPart, market: MarketConfig | null = null): string {
+  const text = usPriceText(p);
+  if (!market || p.sold_out) return text;
+  return `About ${formatMoney(localPrice(p, market), market.currency_code, market.currency_symbol)} in ${market.name}, estimated from the US price. ${text}`;
+}
+
+function usPriceText(p: KnownPart): string {
   if (p.sold_out) return "No US store we checked has it new right now.";
   const price = `$${p.price_usd.toLocaleString("en-US", { minimumFractionDigits: p.price_usd % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
   if (!p.price_checked_at) return `Launch price: ${price}.`;
@@ -370,17 +397,49 @@ const PART_WORDS: [RegExp, PcPartCategory, string][] = [
   [/\b(?:ram|memory)\b/, "ram", "Memory kits"],
 ];
 
-/** "under $500" or "less than 500 dollars"; other currencies are left to the Build page. */
-function readUsdBudget(lower: string): { usd: number; phrase: string } | null {
-  if (/\b(?:rm|myr|ringgit|eur|euros?|gbp|pounds?|yen|jpy|rupees?|inr)\b|[€£¥₹]|\brm\d/.test(lower)) return null;
-  const match = lower.match(/\b(?:under|below|less than|up to|max(?:imum)?|around|about)\s+\$?\s?(\d[\d,]*)(?![\d,a-z])(?!\s*(?:gb|tb|w|watts?|mm|hz|fps|mhz)\b)/);
-  const usd = match ? Number(match[1].replaceAll(",", "")) : 0;
-  return match && usd > 0 ? { usd, phrase: match[0] } : null;
+/** "under $500", "less than 500 dollars" or "below rm 1500", in the currency of the question. */
+function readBudget(lower: string): { amount: number; phrase: string } | null {
+  const match = lower.match(
+    /\b(?:under|below|less than|up to|max(?:imum)?|around|about)\s+(?:rm|[$£€])?\s?(\d[\d,]*)(?![\d,a-z])(?!\s*(?:gb|tb|w|watts?|mm|hz|fps|mhz)\b)/,
+  );
+  const amount = match ? Number(match[1].replaceAll(",", "")) : 0;
+  return match && amount > 0 ? { amount, phrase: match[0] } : null;
+}
+
+/**
+ * "What about under $400?" and "how much in ringgit?" lean on the question before them, so they are
+ * read together with it. Anything that names its own part or topic is left alone.
+ */
+function joinFollowUp(lower: string, topic: string): string {
+  const asksMore = /^(?:and|what about|how about|ok(?:ay)?|but)\b/.test(lower) || /^(?:is there |anything |any |something )?(?:under|below|less than|cheaper)\b/.test(lower);
+  const asksPriceOfIt = /^(?:(?:and )?how much(?: (?:is|are|does|do))?(?: (?:it|that|this|they|those|one))?(?: cost)?|price|cost|convert(?: it| that)?)(?: (?:in|to) [a-z ]+)?\??$|^(?:in|to) (?:rm|ringgits?|myr|[a-z]+ dollars?|pounds?|euros?|yen)\??$/.test(lower);
+  if ((!asksMore && !asksPriceOfIt) || lower.length > 70 || PART_WORDS.some(([words]) => words.test(lower))) return lower;
+
+  if (!PART_WORDS.some(([words]) => words.test(topic)) && !/\b[a-z]*\d{3,5}[a-z0-9]*\b/.test(topic)) return lower;
+
+  const rest = lower.replace(/^(?:and|what about|how about|ok(?:ay)?|but)\s+(?:for (?:the |an? )?)?/, "");
+  const wanted = PART_WORDS.find(([words]) => words.test(topic));
+  // A new budget or processor replaces the old one, so only the kind of part carries over
+  if (wanted && (readBudget(rest) || /\b\d{3,5}[a-z0-9]*\b/.test(rest))) return `which ${topic.match(wanted[0])![0]} for ${rest}`;
+  return `${topic} ${rest}`;
+}
+
+/** Works through the chat in order, so a follow-up can build on another follow-up. */
+function readInContext(lower: string, history: ChatHistoryTurn[]): string {
+  const before = history.filter((turn) => turn.role === "user").slice(-6).map((turn) => normalizeQuery(turn.content).normalized);
+  // The browser may send the new question as the last turn too
+  if (before.at(-1) === lower) before.pop();
+  const topic = before.filter((q) => !smallTalkReply(q)).reduce((soFar, q) => joinFollowUp(q, soFar), "");
+  return joinFollowUp(lower, topic);
 }
 
 /** Answers "recommend a hard drive" and "which cooler for a Ryzen 5 7600" with parts that fit, cheapest first. */
 function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
-  const budget = readUsdBudget(lower);
+  const budget = readBudget(lower);
+  const market = readMarket(lower);
+  // "Under $400, in ringgit" keeps a dollar budget and only shows the prices in ringgit
+  const budgetMarket = budget?.phrase.includes("$") ? null : market;
+  const priceOf = (p: KnownPart) => (budgetMarket ? localPrice(p, budgetMarket) : p.price_usd);
   const wantsParts =
     budget !== null ||
     /\b(?:recommend|suggest|which|cheap|cheapest|best|good|buy|prices?|costs?)\b/.test(lower) ||
@@ -409,18 +468,20 @@ function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
         (p.specs.maxTdpW ?? 0) >= (cpu.specs.maxTurboW ?? cpu.specs.tdpW ?? 0)
       );
     })
-    .filter((p) => !budget || p.price_usd <= budget.usd)
+    .filter((p) => !budget || priceOf(p) <= budget.amount)
     // With a budget, show what it can stretch to; otherwise the cheapest way in
     .sort((a, b) => (budget ? b.price_usd - a.price_usd : a.price_usd - b.price_usd))
     .slice(0, 3);
   if (fits.length === 0) return null;
 
-  const order = budget ? `closest to your $${budget.usd.toLocaleString("en-US")} budget` : "cheapest first";
+  const order = budget
+    ? `closest to your ${formatMoney(budget.amount, budgetMarket?.currency_code ?? "USD", budgetMarket?.currency_symbol ?? "$")} budget`
+    : "cheapest first";
   const heading = cpu
     ? `${label} that fit the **${cpu.brand} ${cpu.model}**, ${order}:`
     : `${label} in our list, ${order}:`;
   return {
-    reply: `${heading}\n\n${fits.map((p) => `- **${p.brand} ${p.model}**: ${p.summary} ${partPriceText(p)}`).join("\n")}\n\nOpen **PC Builder** below to see more and check that everything fits together.`,
+    reply: `${heading}\n\n${fits.map((p) => `- **${p.brand} ${p.model}**: ${p.summary} ${partPriceText(p, market)}`).join("\n")}\n\nOpen **PC Builder** below to see more and check that everything fits together.`,
     recommendations: fits.map((p) => ({
       type: "pc-part",
       title: `${p.brand} ${p.model}`,
@@ -1345,8 +1406,9 @@ export async function runLearnItAi(
   const kb = await getKnowledge();
   const mode = req.mode;
   const text = req.message.trim();
-  const { normalized: lower } = normalizeQuery(text);
   const prev = req.diagnosticState;
+  const { normalized } = normalizeQuery(text);
+  const lower = mode === "fix" || prev?.specCheck ? normalized : readInContext(normalized, req.history ?? []);
 
   if (isOpenAiConfigured() && (await allowPaidAi())) {
     const agentResult = await runOpenAiAgent({
@@ -1778,7 +1840,7 @@ export async function runLearnItAi(
     reply = `**${top.title}** — ${top.learnerLead}\n\nOpen the linked lesson or official docs below for the full walkthrough.`;
   } else if (partHits.length > 0) {
     const p = partHits[0].p;
-    reply = `**${p.brand} ${p.model}** — ${p.summary} ${partPriceText(p)}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances.`;
+    reply = `**${p.brand} ${p.model}** — ${p.summary} ${partPriceText(p, readMarket(lower))}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances.`;
   } else if (fixHits.length > 0) {
     const f = fixHits[0].f;
     reply = `That sounds closest to **${f.title}** (Difficulty ${f.difficulty_level}/5 · ${f.difficulty_label}). Open the guide below and walk through each step!`;
