@@ -2,8 +2,10 @@ import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type { CheckedPrice } from "@/lib/data/checked-prices";
 
 /**
- * Parts added on 24 December 2026. Specs and prices come from planmypc.com product pages, with maker ratings for
- * turbo power, drive speeds, cooler sockets, radiator mounts and power connectors.
+ * Parts added on 24 December 2026. Names, prices and most specs come from planmypc.com product pages.
+ * Not on those pages, so filled in from general knowledge and not checked against the makers' sites: CPU turbo power,
+ * launch prices, GPU power connectors and recommended PSU, most SSD speeds, cooler sockets and wattage, case radiator
+ * and PSU sizes, PSU ATX 3 support, and motherboard PCIe versions.
  */
 export const MORE_PARTS: Omit<PcPartRecord, "id" | "sort_order">[] = [
   {"slug": "amd-ryzen-5-4500", "category": "cpu", "brand": "AMD", "model": "Ryzen 5 4500", "price_usd": 129, "specs": {"socket": "AM4", "cores": 6, "threads": 12, "tdpW": 65, "maxTurboW": 88, "baseClockGhz": 3.6, "boostClockGhz": 4.1, "integratedGraphics": false, "memorySupport": ["DDR4"]}, "official_url": "https://planmypc.com/products/cpu/amd-ryzen-5-4500", "summary": "Cheapest way onto AM4 for a basic PC with a graphics card."},
