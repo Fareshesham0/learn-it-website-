@@ -40,6 +40,13 @@ import type {
 
 const LOCAL_SESSIONS_KEY = "learn-it-ts-sessions";
 
+const SESSION_STATUS_LABEL: Record<string, string> = {
+  in_progress: "In progress",
+  resolved: "Solved",
+  technician_handoff: "Take to a technician",
+  escalated_safety: "Stopped for safety",
+};
+
 function triggerDownload(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -96,6 +103,7 @@ export function GuidedTroubleshooterPanel({
     setCopied(false);
     setSaveMsg(null);
     setXpNotice(null);
+    setDeviceNotes("");
     setEditingSessionId(undefined);
   };
 
@@ -107,7 +115,7 @@ export function GuidedTroubleshooterPanel({
         eventType: "diagnostic_completed",
         eventKey: `diagnostic:${activeFlow.slug}`,
         badgeSlug: "safe-diagnostician",
-      });
+      }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
       setXpNotice(res.message);
     } else {
       setXpNotice("Diagnostic report ready! Sign in to earn +20 XP and the Safe Diagnostician badge.");
@@ -185,13 +193,16 @@ export function GuidedTroubleshooterPanel({
     );
   };
 
+  // A second tap while the first is on its way would save the report twice
+  const [saving, setSaving] = useState(false);
   const handleSaveSession = async () => {
-    if (!flow || !currentNode) return;
+    if (!flow || !currentNode || saving) return;
     const status = currentNode.isTerminal
       ? currentNode.terminalStatus ?? "technician_handoff"
       : "in_progress";
 
     if (authenticated) {
+      setSaving(true);
       const res = await saveTroubleshootingSessionAction({
         id: editingSessionId,
         flowSlug: flow.slug,
@@ -200,7 +211,8 @@ export function GuidedTroubleshooterPanel({
         status,
         answers,
         summary: handoffSummary,
-      });
+      }).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", session: undefined }));
+      setSaving(false);
       setSaveMsg(res.message);
       if (res.ok && res.session) {
         setSessions((prev) => [res.session!, ...prev.filter((s) => s.id !== res.session!.id)]);
@@ -232,7 +244,8 @@ export function GuidedTroubleshooterPanel({
 
   const handleDeleteSession = async (id: string) => {
     if (authenticated && !id.startsWith("local-")) {
-      await deleteTroubleshootingSessionAction(id);
+      const res = await deleteTroubleshootingSessionAction(id).catch(() => ({ ok: false }));
+      if (!res.ok) return;
     }
     setSessions((prev) => {
       const next = prev.filter((s) => s.id !== id);
@@ -289,7 +302,7 @@ export function GuidedTroubleshooterPanel({
                 <div key={s.id} className="pct-finding-card is-compatible" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
                   <div>
                     <strong>{s.category}</strong>
-                    <span className="pct-badge is-muted" style={{ marginLeft: 8 }}>{s.status}</span>
+                    <span className="pct-badge is-muted" style={{ marginLeft: 8 }}>{SESSION_STATUS_LABEL[s.status] ?? s.status}</span>
                     <div className="pc-tools-market-meta">{s.answers.length} step(s) · Updated {s.updated_at.slice(0, 10)}</div>
                   </div>
                   <div style={{ display: "flex", gap: 6 }}>
@@ -299,7 +312,8 @@ export function GuidedTroubleshooterPanel({
                       onClick={() => {
                         const target = getTroubleshootingFlow(s.flow_slug);
                         if (!target) return;
-                        setFlow(target);
+                        // Also clears the safety tick, which must be given again
+                        startFlow(target);
                         setAnswers(s.answers);
                         setDeviceNotes(s.device_notes ?? "");
                         setEditingSessionId(s.id);
@@ -353,11 +367,15 @@ export function GuidedTroubleshooterPanel({
                 <ArrowLeft size={13} aria-hidden="true" /> Back
               </button>
             )}
-            <button type="button" className="pc-tools-handoff-btn" onClick={() => startFlow(flow)}>
+            <button type="button" className="pc-tools-handoff-btn" onClick={() => {
+              const notes = deviceNotes;
+              startFlow(flow);
+              setDeviceNotes(notes);
+            }}>
               <RotateCcw size={13} aria-hidden="true" /> Restart
             </button>
-            <button type="button" className="pc-tools-handoff-btn" onClick={() => void handleSaveSession()}>
-              <Save size={13} aria-hidden="true" /> Save session
+            <button type="button" className="pc-tools-handoff-btn" disabled={saving} onClick={() => void handleSaveSession()}>
+              <Save size={13} aria-hidden="true" /> {saving ? "Saving..." : "Save session"}
             </button>
           </div>
         </div>

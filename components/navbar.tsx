@@ -2,6 +2,7 @@ import Link from "next/link";
 import { UserRound } from "lucide-react";
 import { MobileMenu } from "@/components/mobile-menu";
 import { NavSearchTrigger } from "@/components/nav-search-trigger";
+import { SignInLink } from "@/components/sign-in-link";
 import { IconButton } from "@/components/site-ui";
 import { getCurrentProfile, getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -39,7 +40,6 @@ export async function Navbar() {
     accountLevel = null;
   }
 
-  const accountHref = accountLabel ? "/profile" : "/login";
   const accountText = accountLabel && accountLevel
     ? `${accountLabel} · Lv. ${accountLevel}`
     : accountLabel ?? "Sign in";
@@ -55,17 +55,25 @@ export async function Navbar() {
           {links.map(([label, href]) => (
             <Link key={label} href={href}>{label}</Link>
           ))}
-          <Link className="nav-sign-in" href={accountHref}>{accountText}</Link>
+          {accountLabel
+            ? <Link className="nav-sign-in" href="/profile">{accountText}</Link>
+            : <SignInLink className="nav-sign-in">{accountText}</SignInLink>}
         </nav>
         <div className="nav-actions">
           <NavSearchTrigger />
-          <IconButton icon={UserRound} label={accountLabel ? "Profile" : "Sign in"} href={accountHref} className="profile-button" />
+          {accountLabel ? (
+            <IconButton icon={UserRound} label="Profile" href="/profile" className="profile-button" />
+          ) : (
+            <SignInLink className="icon-button profile-button" aria-label="Sign in" title="Sign in">
+              <UserRound size={19} aria-hidden="true" />
+            </SignInLink>
+          )}
           <ThemeToggle />
           <MobileMenu>
             {links.map(([label, href]) => (
               <Link key={label} href={href}>{label}</Link>
             ))}
-            <Link href={accountHref}>{accountText}</Link>
+            {accountLabel ? <Link href="/profile">{accountText}</Link> : <SignInLink>{accountText}</SignInLink>}
             {!accountLabel && <Link href="/signup">Create account</Link>}
             <Link href="/settings">Settings</Link>
           </MobileMenu>

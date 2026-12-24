@@ -379,12 +379,20 @@ export function Hardware3DViewer({
     });
     resizeObserver.observe(container);
 
+    // Drawing a model nobody can see drains phone batteries
+    let onScreen = true;
+    const viewObserver = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+    });
+    viewObserver.observe(container);
+
     let rafId = 0;
     const tempTarget = new THREE.Vector3();
     const clock = new THREE.Clock();
 
     const animate = () => {
       rafId = requestAnimationFrame(animate);
+      if (!onScreen) return;
       const dt = Math.min(clock.getDelta(), 0.05);
       const goalExplode = explodedRef.current ? 1 : 0;
       explodeFactor += (goalExplode - explodeFactor) * 0.09;
@@ -445,6 +453,7 @@ export function Hardware3DViewer({
     return () => {
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
+      viewObserver.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("pointermove", onHover);
       renderer.domElement.removeEventListener("pointerleave", onLeave);
@@ -472,7 +481,7 @@ export function Hardware3DViewer({
           </button>
         )}
       </ViewerToolbar>
-      <div ref={containerRef} className="three-canvas-mount" aria-label={`Interactive 3D ${device} viewer`} />
+      <div ref={containerRef} className="three-canvas-mount" role="img" aria-label={`Interactive 3D ${device} viewer`} />
       {machine.message && <p className={`viewer-status is-${machine.message.tone}`} role="status">{machine.message.text}</p>}
       <p className="viewer-hint">
         {device === "laptop" && !insideView && !exploded

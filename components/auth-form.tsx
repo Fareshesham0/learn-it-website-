@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   loginAction,
   requestPasswordResetAction,
@@ -42,6 +42,8 @@ function AuthField({
   minLength,
   maxLength,
   required = true,
+  value,
+  onChange,
 }: {
   id: string;
   label: string;
@@ -50,6 +52,8 @@ function AuthField({
   minLength?: number;
   maxLength?: number;
   required?: boolean;
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   return (
     <label className="auth-field" htmlFor={id}>
@@ -60,8 +64,10 @@ function AuthField({
         maxLength={maxLength}
         minLength={minLength}
         name={id}
+        onChange={onChange && ((e) => onChange(e.target.value))}
         required={required}
         type={type}
+        value={value}
       />
     </label>
   );
@@ -70,17 +76,25 @@ function AuthField({
 export function AuthForm({
   variant,
   notice,
+  next,
 }: {
   variant: AuthFormVariant;
+  /** The page to return to after signing in. */
+  next?: string;
   notice?: { status: "error" | "success"; message: string };
 }) {
   const [state, formAction, pending] = useActionState(actionByVariant[variant], null);
+  // React empties a form after every submit, so these are kept here to survive a mistake elsewhere
+  const keepNext = next ? `?next=${encodeURIComponent(next)}` : "";
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
 
   return (
     <form action={formAction} className="auth-form">
-      {variant === "signup" && <AuthField autoComplete="name" id="display_name" label="Display name" maxLength={80} />}
+      {next && <input type="hidden" name="next" value={next} />}
+      {variant === "signup" && <AuthField autoComplete="name" id="display_name" label="Display name" maxLength={80} value={displayName} onChange={setDisplayName} />}
       {variant !== "reset-password" && (
-        <AuthField autoComplete="email" id="email" label="Email address" type="email" />
+        <AuthField autoComplete="email" id="email" label="Email address" type="email" value={email} onChange={setEmail} />
       )}
       {(variant === "signup" || variant === "login" || variant === "reset-password") && (
         <AuthField
@@ -101,8 +115,8 @@ export function AuthForm({
       </Button>
       <nav className="auth-links" aria-label="Account links">
         {variant === "login" && <Link href="/forgot-password">Forgot password?</Link>}
-        {variant === "login" && <span>New to Learn It? <Link href="/signup">Create an account</Link></span>}
-        {variant === "signup" && <span>Already have an account? <Link href="/login">Sign in</Link></span>}
+        {variant === "login" && <span>New to Learn It? <Link href={`/signup${keepNext}`}>Create an account</Link></span>}
+        {variant === "signup" && <span>Already have an account? <Link href={`/login${keepNext}`}>Sign in</Link></span>}
         {(variant === "forgot-password" || variant === "reset-password") && <Link href="/login">Back to sign in</Link>}
       </nav>
     </form>

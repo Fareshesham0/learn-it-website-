@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useLearningMode } from "@/components/learning-mode-context";
 import { LessonMiniGamePlayer } from "@/components/lesson-mini-game";
+import { TextWithCode } from "@/components/text-with-code";
 import { seededShuffle } from "@/lib/shuffle";
 import { LessonVisualDiagram } from "@/components/lesson-visual-diagram";
 import type {
@@ -42,11 +43,13 @@ const SPOT_META: Record<SpotTarget, { label: string; hint: string }> = {
 };
 
 function detectSpotTarget(lessonSlug?: string, pathSlug?: string): SpotTarget | null {
-  const s = `${lessonSlug ?? ""} ${pathSlug ?? ""}`.toLowerCase();
-  if (s.includes("ram") || s.includes("memory")) return "ram";
+  // The lesson decides; recovery drives and driver updates aren't about a part inside the case
+  const s = (lessonSlug ?? "").toLowerCase();
+  if (s.includes("driver") || s.includes("recovery")) return null;
+  if (/\bram\b/.test(s) || s.includes("memory")) return "ram";
   if (s.includes("gpu") || s.includes("graphics")) return "gpu";
   if (s.includes("ssd") || s.includes("storage") || s.includes("drive")) return "ssd";
-  if (s.includes("psu") || s.includes("power")) return "psu";
+  if (s.includes("psu") || s.includes("power-suppl")) return "psu";
   if (s.includes("cpu") || s.includes("processor")) return "cpu";
   if (pathSlug === "computer-basics" || pathSlug === "pc-hardware") return "ram";
   return null;
@@ -64,7 +67,7 @@ function InlineHardwareSpotter({ target }: { target: SpotTarget }) {
         <span className="pct-badge is-info">Click directly on the model</span>
       </div>
       <p style={{ margin: 0, fontSize: "0.88rem", color: "var(--color-text-muted)" }}>Hint: {info.hint}</p>
-      <svg viewBox="0 0 380 220" className="lesson-spotter-svg" role="img" aria-label={`Interactive computer diagram — click the ${info.label}`}>
+      <svg viewBox="0 0 380 220" className="lesson-spotter-svg" role="group" aria-label={`Interactive computer diagram — click the ${info.label}`}>
         <rect x="12" y="10" width="356" height="200" rx="14" fill="var(--color-surface-soft)" stroke="var(--color-control-border)" strokeWidth="2.5" />
         <rect x="30" y="24" width="236" height="128" rx="8" fill="var(--color-surface-subtle)" stroke="var(--color-border)" strokeWidth="1.5" />
         {([
@@ -202,7 +205,7 @@ export function LessonPresentation({
         <article className="lesson-content lesson-content-explorer">
           <p className="eyebrow">{content.explorer.eyebrow}</p>
           <h2>{content.explorer.headline}</h2>
-          <p className="lesson-analogy-banner">{content.explorer.analogy}</p>
+          <p className="lesson-analogy-banner"><TextWithCode text={content.explorer.analogy} /></p>
 
           <LessonVisualDiagram
             type={content.explorer.diagramType}
@@ -214,7 +217,7 @@ export function LessonPresentation({
               <section className="lesson-visual-card is-punchy" key={card.title}>
                 <span className="lesson-card-num">{i + 1}</span>
                 <h3>{card.title}</h3>
-                <p>{card.detail}</p>
+                <p><TextWithCode text={card.detail} /></p>
               </section>
             ))}
           </div>
@@ -242,7 +245,7 @@ export function LessonPresentation({
                         {done ? "Done!" : "Mark tried"}
                       </span>
                     </div>
-                    <p>{ps.step}</p>
+                    <p><TextWithCode text={ps.step} /></p>
                   </label>
                 );
               })}
@@ -255,7 +258,7 @@ export function LessonPresentation({
         <article className="lesson-content">
           <p className="eyebrow">{content.learner.eyebrow}</p>
           <h2>{content.learner.headline}</h2>
-          <p className="lesson-lead">{content.learner.lead}</p>
+          <p className="lesson-lead"><TextWithCode text={content.learner.lead} /></p>
 
           <LessonVisualDiagram
             type={content.explorer.diagramType}
@@ -266,8 +269,8 @@ export function LessonPresentation({
           <div className="lesson-concept-grid">
             {content.learner.concepts.map((concept) => (
               <section className="lesson-concept" key={concept.title}>
-                <h3>{concept.title}</h3>
-                <p>{concept.detail}</p>
+                <h3><TextWithCode text={concept.title} /></h3>
+                <p><TextWithCode text={concept.detail} /></p>
               </section>
             ))}
           </div>
@@ -291,7 +294,7 @@ export function LessonPresentation({
                         {done ? "Done!" : "Mark tried"}
                       </span>
                     </div>
-                    <p>{ps.step}</p>
+                    <p><TextWithCode text={ps.step} /></p>
                   </label>
                 );
               })}
@@ -299,7 +302,7 @@ export function LessonPresentation({
           </section>
 
           <div className="lesson-takeaway-box">
-            <strong>Key takeaway:</strong> {content.learner.keyTakeaway}
+            <strong>Key takeaway:</strong> <TextWithCode text={content.learner.keyTakeaway} />
           </div>
 
           <section className="lesson-subsection">
@@ -319,16 +322,16 @@ export function LessonPresentation({
         <article className="lesson-content lesson-content-technical">
           <p className="eyebrow">{content.technical.eyebrow}</p>
           <h2>{content.technical.headline}</h2>
-          <p className="lesson-lead">{content.technical.lead}</p>
+          <p className="lesson-lead"><TextWithCode text={content.technical.lead} /></p>
 
           <div className="lesson-concept-grid">
             {content.technical.specs.map((spec) => (
               <section className="lesson-concept tech-spec-card" key={spec.title}>
                 <div className="tech-spec-head">
-                  <h3>{spec.title}</h3>
-                  {spec.metric && <span className="tech-metric-pill">{spec.metric}</span>}
+                  <h3><TextWithCode text={spec.title} /></h3>
+                  {spec.metric && <span className="tech-metric-pill"><TextWithCode text={spec.metric} /></span>}
                 </div>
-                <p>{spec.detail}</p>
+                <p><TextWithCode text={spec.detail} /></p>
               </section>
             ))}
           </div>
@@ -358,7 +361,7 @@ export function LessonPresentation({
                       </button>
                     </div>
                     <pre><code>{cli.command}</code></pre>
-                    <p>{cli.explanation}</p>
+                    <p><TextWithCode text={cli.explanation} /></p>
                   </div>
                 ))}
               </div>
@@ -369,7 +372,7 @@ export function LessonPresentation({
             <h3 className="subsection-title">Engineering &amp; edge-case notes</h3>
             <ul className="tech-notes-list">
               {content.technical.deepDiveNotes.map((note) => (
-                <li key={note}>{note}</li>
+                <li key={note}><TextWithCode text={note} /></li>
               ))}
             </ul>
           </section>
@@ -413,7 +416,7 @@ function KnowledgeCheckCard({ question }: { question: LessonCheckQuestion }) {
 
   return (
     <div className="knowledge-check-card">
-      <p className="knowledge-q">{question.question}</p>
+      <p className="knowledge-q"><TextWithCode text={question.question} /></p>
       <div className="knowledge-options">
         {options.map(({ opt, idx }) => (
           <button
@@ -422,14 +425,14 @@ function KnowledgeCheckCard({ question }: { question: LessonCheckQuestion }) {
             className={`knowledge-opt${selected === idx ? (idx === question.correctIndex ? " is-correct" : " is-wrong") : ""}`}
             onClick={() => setSelected(idx)}
           >
-            {opt}
+            <TextWithCode text={opt} />
           </button>
         ))}
       </div>
       {selected !== null && (
         <p className={`knowledge-feedback ${isCorrect ? "is-ok" : "is-hint"}`} role="status">
           <strong>{isCorrect ? "Correct! " : "Not quite — "}</strong>
-          {question.explanation}
+          <TextWithCode text={question.explanation} />
         </p>
       )}
     </div>

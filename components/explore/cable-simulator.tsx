@@ -110,7 +110,7 @@ export function CableSimulator({ authenticated }: { authenticated: boolean }) {
           eventType: "cable_sim_completed",
           eventKey: "cable-simulator:v1",
           badgeSlug: "cable-master",
-        });
+        }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
         setXpNotice(res.message);
       } else {
         setXpNotice("All 7 cables wired accurately! Sign in to claim +40 XP and the Cable Pro badge.");
@@ -185,7 +185,7 @@ export function CableSimulator({ authenticated }: { authenticated: boolean }) {
         </div>
 
         <div className="lab-case-wrap">
-          <svg viewBox="0 0 360 306" className="lab-svg" role="img" aria-label="Interactive motherboard cable header diagram">
+          <svg viewBox="0 0 360 306" className="lab-svg" role="group" aria-label="Interactive motherboard cable header diagram">
             <rect x="20" y="16" width="324" height="278" rx="14" fill="var(--color-surface-soft)" stroke="var(--color-control-border)" strokeWidth="2.5" />
             <rect x="96" y="76" width="76" height="72" rx="8" fill="var(--color-surface-subtle)" stroke="var(--color-border)" strokeWidth="1.5" />
             <text x="134" y="116" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-text-muted)">CPU</text>

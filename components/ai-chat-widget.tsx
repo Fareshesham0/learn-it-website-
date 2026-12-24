@@ -27,6 +27,8 @@ export function AiChatWidget() {
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  // Goes up on reset, so an answer still on its way isn't added to the emptied chat
+  const chatId = useRef(0);
   const [diagState, setDiagState] = useState<DiagnosticState | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -62,9 +64,21 @@ export function AiChatWidget() {
     };
   }, []);
 
+  const resetChat = () => {
+    chatId.current += 1;
+    setLoading(false);
+    setDiagState(null);
+    setMessages((prev) => [prev[0]]);
+  };
+
   const sendMessage = async (raw: string) => {
     const msg = raw.trim();
     if (!msg || loading) return;
+    if (/^start a new problem$/i.test(msg)) {
+      resetChat();
+      return;
+    }
+    const id = chatId.current;
     const history = messages
       .slice(1)
       .slice(-10)
@@ -84,6 +98,7 @@ export function AiChatWidget() {
         }),
       });
       const data = (await res.json()) as AiChatResponse & { error?: string };
+      if (id !== chatId.current) return;
       if (!res.ok || !data.reply) {
         const text = data.error ?? "Something went wrong. Please try again.";
         setMessages((prev) => [...prev, { role: "assistant", text }]);
@@ -101,6 +116,7 @@ export function AiChatWidget() {
         },
       ]);
     } catch {
+      if (id !== chatId.current) return;
       setMessages((prev) => [
         ...prev,
         {
@@ -109,7 +125,7 @@ export function AiChatWidget() {
         },
       ]);
     } finally {
-      setLoading(false);
+      if (id === chatId.current) setLoading(false);
     }
   };
 
@@ -119,7 +135,7 @@ export function AiChatWidget() {
         type="button"
         className="ai-fab"
         onClick={() => setOpen((o) => !o)}
-        aria-label={open ? "Close Learn It AI chat" : "Open Learn It AI chat"}
+        aria-label={open ? "Close AI chat" : "Ask AI: open the chat"}
         aria-expanded={open}
       >
         {open ? <X size={20} aria-hidden="true" /> : <Sparkles size={19} aria-hidden="true" />}
@@ -144,10 +160,7 @@ export function AiChatWidget() {
                 className="icon-mini-btn"
                 title="Reset chat"
                 aria-label="Reset AI chat"
-                onClick={() => {
-                  setDiagState(null);
-                  setMessages([messages[0]]);
-                }}
+                onClick={resetChat}
               >
                 <RotateCcw size={15} aria-hidden="true" />
               </button>

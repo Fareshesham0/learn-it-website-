@@ -78,7 +78,7 @@ async function saveLessonProgress(formData: FormData, status: ProgressStatus): P
       .eq("lesson_id", lesson.id)
       .maybeSingle();
     if (progressReadError) {
-      return { status: "error", message: "Progress could not be loaded. Check that the learning-data migration has been applied." };
+      return { status: "error", message: "Progress could not be loaded. Please try again." };
     }
 
     if (status === "in_progress" && existing?.status === "completed") {
@@ -106,7 +106,7 @@ async function saveLessonProgress(formData: FormData, status: ProgressStatus): P
       }, { onConflict: "user_id,lesson_id" });
 
     if (saveError) {
-      return { status: "error", message: "Progress could not be saved. Check that the learning-data migration has been applied." };
+      return { status: "error", message: "Progress could not be saved. Please try again." };
     }
 
     revalidatePath(`/learn/${pathSlug}`);

@@ -307,9 +307,9 @@ export const computerBasicsPath: SeedLearningPath = {
             { title: "NVMe Submission Queues", detail: "Supports up to 64K queues with 64K commands each, matching multi-core CPU concurrency.", metric: "NVMe 2.x protocol" },
           ],
           cliCommands: [
-            { os: "Windows", label: "Flush & inspect disk queues", command: "Get-PhysicalDisk | Format-Table FriendlyName,MediaType,HealthStatus,Size", explanation: "Shows attached storage drives and health status." },
+            { os: "Windows", label: "List drives and their health", command: "Get-PhysicalDisk | Format-Table FriendlyName,MediaType,HealthStatus,Size", explanation: "Shows attached storage drives and health status." },
             { os: "macOS", label: "Inspect input devices", command: "ioreg -p IOUSB -w0 | head -n 20", explanation: "Shows the USB input/output hierarchy attached to macOS." },
-            { os: "Linux", label: "Monitor live I/O throughput", command: "lsblk -o NAME,SIZE,TYPE,MOUNTPOINT", explanation: "Maps physical storage devices and partitions to mount points." },
+            { os: "Linux", label: "List drives and partitions", command: "lsblk -o NAME,SIZE,TYPE,MOUNTPOINT", explanation: "Maps physical storage devices and partitions to mount points." },
           ],
           deepDiveNotes: [
             "USB flash drives should always be 'Safely Removed' / unmounted so OS dirty buffers finish writing before power is cut.",
@@ -416,7 +416,7 @@ export const computerBasicsPath: SeedLearningPath = {
           cliCommands: [
             { os: "Windows", label: "CPU specs via PowerShell", command: "Get-CimInstance Win32_Processor | Select Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed", explanation: "Reads exact processor name, physical cores, logical threads, and max clock." },
             { os: "macOS", label: "P-core & E-core counts", command: "sysctl -a | grep hw.perflevel", explanation: "Shows Apple Silicon performance vs efficiency core clusters and cache sizes." },
-            { os: "Linux", label: "Cache & vulnerability mitigations", command: "lscpu -C && cat /proc/cpuinfo | grep -m1 'model name'", explanation: "Lists L1/L2/L3 cache line geometry and processor model string." },
+            { os: "Linux", label: "CPU cache and model", command: "lscpu -C && cat /proc/cpuinfo | grep -m1 'model name'", explanation: "Lists L1/L2/L3 cache line geometry and processor model string." },
           ],
           deepDiveNotes: [
             "Branch prediction and out-of-order execution let superscalar CPUs keep execution units busy across memory stalls.",
@@ -731,7 +731,7 @@ export const computerBasicsPath: SeedLearningPath = {
           cliCommands: [
             { os: "Windows", label: "GPU & driver version", command: "Get-CimInstance Win32_VideoController | Select Name,DriverVersion,AdapterRAM", explanation: "Shows installed graphics adapters and driver versions." },
             { os: "macOS", label: "Metal GPU details", command: "system_profiler SPDisplaysDataType", explanation: "Prints GPU core count, Metal support, and connected display resolutions/refresh rates." },
-            { os: "Linux", label: "Display driver & OpenGL", command: "lspci -nnk | grep -A3 -iE 'vga|3d|display'", explanation: "Identifies exact PCI vendor/device IDs and bound DRM/Mesa/NVIDIA driver." },
+            { os: "Linux", label: "Graphics card and driver", command: "lspci -nnk | grep -A3 -iE 'vga|3d|display'", explanation: "Identifies exact PCI vendor/device IDs and bound DRM/Mesa/NVIDIA driver." },
           ],
           deepDiveNotes: [
             "Resizable BAR / Smart Access Memory lets the CPU map all GPU VRAM instead of legacy 256 MB chunks for improved frame pacing.",

@@ -14,5 +14,8 @@ export function hasSupabaseEnvironment() {
 }
 
 export function getPublicSiteUrl() {
-  return process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+  if (process.env.NEXT_PUBLIC_SITE_URL) return process.env.NEXT_PUBLIC_SITE_URL;
+  // Vercel sets this itself, so emails never link to localhost when the setting above is missing
+  const deployed = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  return deployed ? `https://${deployed}` : "http://localhost:3000";
 }

@@ -17,6 +17,7 @@ import {
   Sparkles,
   Wrench,
 } from "lucide-react";
+import { TextWithCode } from "@/components/text-with-code";
 import { ChatMarkdown } from "@/components/chat-markdown";
 import type { AiChatResponse, DiagnosticState } from "@/lib/ai-engine";
 import type { FixStep, OfficialSource } from "@/lib/supabase/database.types";
@@ -249,7 +250,7 @@ export function FixStudio({
             <span className="fix-time-pill"><Clock3 size={14} aria-hidden="true" /> ~{activeGuide.estimated_minutes} min</span>
           </div>
           <h2>{activeGuide.title}</h2>
-          <p>{activeGuide.summary}</p>
+          <p><TextWithCode text={activeGuide.summary} /></p>
         </header>
 
         {activeGuide.safety_notes.length > 0 && (
@@ -258,7 +259,7 @@ export function FixStudio({
             <div>
               <strong>Safety first</strong>
               <ul>
-                {activeGuide.safety_notes.map((n) => <li key={n}>{n}</li>)}
+                {activeGuide.safety_notes.map((n) => <li key={n}><TextWithCode text={n} /></li>)}
               </ul>
             </div>
           </div>
@@ -280,7 +281,7 @@ export function FixStudio({
           <section className="fix-meta-box">
             <h3>Common symptoms</h3>
             <ul className="tech-notes-list">
-              {activeGuide.symptoms.map((sym) => <li key={sym}>{sym}</li>)}
+              {activeGuide.symptoms.map((sym) => <li key={sym}><TextWithCode text={sym} /></li>)}
             </ul>
           </section>
         </div>
@@ -302,8 +303,8 @@ export function FixStudio({
                   </button>
                   <div className="fix-step-copy">
                     <h4>{step.title}</h4>
-                    <p>{step.detail}</p>
-                    {step.tip && <small className="fix-step-tip">Tip: {step.tip}</small>}
+                    <p><TextWithCode text={step.detail} /></p>
+                    {step.tip && <small className="fix-step-tip">Tip: <TextWithCode text={step.tip} /></small>}
                   </div>
                 </li>
               );
@@ -522,7 +523,7 @@ export function FixStudio({
                 </div>
                 {isHighlighted && <span className="ai-match-label"><Sparkles size={12} aria-hidden="true" /> AI Match</span>}
                 <h3>{g.title}</h3>
-                <p>{g.summary}</p>
+                <p><TextWithCode text={g.summary} /></p>
                 <div className="fix-card-meter">
                   <DifficultyMeter level={g.difficulty_level} label={g.difficulty_label} />
                   <span className="fix-time-pill"><Clock3 size={13} aria-hidden="true" /> {g.estimated_minutes} min</span>

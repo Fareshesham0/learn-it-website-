@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { LocalTime } from "@/components/local-time";
 import { ProfileForm } from "@/components/profile-form";
 import { EmptyState, PageHeader, ProgressBar, SectionHeader, StatusBadge, Button } from "@/components/site-ui";
 import { signOutAction } from "@/app/actions/auth";
@@ -27,7 +28,7 @@ export default async function ProfilePage() {
   } catch {
     return (
       <div className="page-main page-width">
-        <PageHeader eyebrow="Profile" title="Connect your account" description="Add your Supabase project URL and public anon key to .env.local to enable account access." />
+        <PageHeader eyebrow="Profile" title="Accounts aren't available right now" description="Please try again later." />
         <p className="inline-note">Copy .env.example to .env.local, add your project values, then restart the development server.</p>
       </div>
     );
@@ -96,7 +97,7 @@ export default async function ProfilePage() {
         ) : (
           <p className="auth-message auth-message-error" role="alert">
             {profileError
-              ? "The profile table is not available yet. Apply the SQL migration in supabase/migrations to enable profile details."
+              ? "Your profile couldn't load right now. Please try again in a minute."
               : "Your profile record is not ready yet. Contact support if this continues."}
           </p>
         )}
@@ -194,7 +195,7 @@ export default async function ProfilePage() {
                 <div>
                   <h3>{badge.title}</h3>
                   <p>{badge.description}</p>
-                  <time dateTime={badge.awardedAt}>Awarded {new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(badge.awardedAt))}</time>
+                  <small>Awarded <LocalTime iso={badge.awardedAt} /></small>
                 </div>
               </article>
             ))}
@@ -213,7 +214,7 @@ export default async function ProfilePage() {
               <li key={`${event.createdAt}-${event.eventType}-${event.eventKey}`}>
                 <strong>+{event.xpAmount} XP</strong>
                 <span>{event.label}</span>
-                <time dateTime={event.createdAt}>{new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(event.createdAt))}</time>
+                <LocalTime iso={event.createdAt} withTime />
               </li>
             ))}
           </ol>
@@ -238,7 +239,7 @@ export default async function ProfilePage() {
                   <div className="saved-build-head">
                     <div>
                       <h3>{build.name}</h3>
-                      <small>Updated {new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(build.updated_at))}</small>
+                      <small>Updated <LocalTime iso={build.updated_at} /></small>
                     </div>
                     <StatusBadge tone={tone}>{build.compatibility_status}</StatusBadge>
                   </div>

@@ -743,7 +743,7 @@
   width: 22px;
   height: 22px;
   border-radius: 999px;
-  background: var(--color-primary);
+  background: var(--color-primary-button);
   color: #fff;
   font-size: 0.74rem;
   font-weight: 800;
@@ -1533,7 +1533,7 @@
   width: 24px;
   height: 24px;
   border-radius: 999px;
-  background: var(--color-primary);
+  background: var(--color-primary-button);
   color: #fff;
   font-size: 0.76rem;
   font-weight: 800;
@@ -1626,11 +1626,12 @@
   .lab-card {
     padding: 14px;
   }
+  .vk-row { gap: 2px; }
   .vk-key {
-    min-width: 18px;
+    min-width: 14px;
     height: 30px;
     font-size: 0.62rem;
-    padding: 0 2px;
+    padding: 0 1px;
   }
   .capstone-head {
     flex-direction: column;
@@ -1719,3 +1720,12 @@
   background: rgba(29, 31, 36, 0.82);
   color: #f0f1f4;
 }
+
+/* Names and notes people type can be one very long word */
+.saved-build-card { min-width: 0; }
+.saved-build-card h3,
+.saved-build-notes,
+.saved-pc-chip,
+.saved-pc-chip button { overflow-wrap: anywhere; }
+.saved-pc-chip { max-width: 100%; white-space: normal; }
+.saved-pc-chip button { white-space: normal; text-align: left; }

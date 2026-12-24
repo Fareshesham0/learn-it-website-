@@ -2,7 +2,7 @@
 export function readGuestItems<T>(key: string): T[] {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter((item) => item !== null && typeof item === "object") : [];
   } catch {
     return [];
   }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { updateProfileAction } from "@/app/actions/auth";
 import { Button } from "@/components/site-ui";
 import type { LearningMode } from "@/lib/supabase/database.types";
@@ -13,16 +13,19 @@ export function ProfileForm({
   learningMode: LearningMode;
 }) {
   const [state, formAction, pending] = useActionState(updateProfileAction, null);
+  // React resets a form after saving, which would show the old choices again
+  const [name, setName] = useState(displayName);
+  const [mode, setMode] = useState(learningMode);
 
   return (
     <form action={formAction} className="profile-form">
       <label className="auth-field" htmlFor="profile-display-name">
         <span>Display name</span>
-        <input id="profile-display-name" name="display_name" defaultValue={displayName} maxLength={80} required />
+        <input id="profile-display-name" name="display_name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
       </label>
       <label className="auth-field" htmlFor="profile-learning-mode">
         <span>Learning mode</span>
-        <select id="profile-learning-mode" name="learning_mode" defaultValue={learningMode}>
+        <select id="profile-learning-mode" name="learning_mode" value={mode} onChange={(e) => setMode(e.target.value as LearningMode)}>
           <option value="Explorer">Explorer · Visual and simple</option>
           <option value="Learner">Learner · Balanced detail</option>
           <option value="Technical">Technical · Deeper explanations</option>

@@ -109,7 +109,7 @@ export function LaptopTeardown({ authenticated }: { authenticated: boolean }) {
           eventType: "laptop_teardown_completed",
           eventKey: "laptop-teardown:v1",
           badgeSlug: "laptop-tech",
-        });
+        }).catch(() => ({ message: "Well done! Your XP couldn\'t be saved. Check your connection, then try again." }));
         setXpNotice(res.message);
       } else {
         setXpNotice("Safe laptop teardown complete! Sign in to claim +35 XP and the Laptop Caretaker badge.");
@@ -193,7 +193,7 @@ export function LaptopTeardown({ authenticated }: { authenticated: boolean }) {
         </div>
 
         <div className="lab-case-wrap">
-          <svg viewBox="0 0 380 260" className="lab-svg" role="img" aria-label="Interactive laptop internal bottom layout diagram">
+          <svg viewBox="0 0 380 260" className="lab-svg" role="group" aria-label="Interactive laptop internal bottom layout diagram">
             <rect x="14" y="14" width="352" height="232" rx="18" fill="var(--color-surface-soft)" stroke={completed.includes("cover") ? "#1b8a6b" : "var(--color-control-border)"} strokeWidth="2.5" />
             <text x="28" y="34" fontSize="10.5" fontWeight="700" fill="var(--color-text-muted)">
               {completed.includes("cover") ? "BOTTOM COVER OFF — INTERNAL CHASSIS" : "LAPTOP UNDERSIDE (STEPS 1 → 2 FIRST)"}

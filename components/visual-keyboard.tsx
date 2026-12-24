@@ -17,6 +17,7 @@ function getModifierLabel(code: string, os: ShortcutOs): string {
 }
 
 function normalizeToken(raw: string): string {
+  if (raw === " ") return " ";
   const s = raw.trim().toLowerCase();
   if (["ctrl", "control", "⌃"].includes(s)) return "control";
   if (["cmd", "command", "win", "windows", "super", "meta", "⌘", "⊞"].includes(s)) return "meta";
@@ -31,7 +32,7 @@ function normalizeToken(raw: string): string {
   if (["arrowdown", "down", "↓"].includes(s)) return "arrowdown";
   if (["arrowleft", "left", "←"].includes(s)) return "arrowleft";
   if (["arrowright", "right", "→"].includes(s)) return "arrowright";
-  if (["printscreen", "prtsc", "prtscr"].includes(s)) return "printscreen";
+  if (["printscreen", "print", "prtsc", "prtscr"].includes(s)) return "printscreen";
   return s;
 }
 
@@ -51,7 +52,7 @@ export function VisualKeyboard({
 
   const rows: KeyDef[][] = [
     [
-      { code: "escape", label: "Esc" },
+      { code: "escape", label: "Esc" }, { code: "`", label: "`" },
       { code: "1", label: "1" }, { code: "2", label: "2" }, { code: "3", label: "3" },
       { code: "4", label: "4" }, { code: "5", label: "5" }, { code: "6", label: "6" },
       { code: "7", label: "7" }, { code: "8", label: "8" }, { code: "9", label: "9" },
@@ -95,7 +96,7 @@ export function VisualKeyboard({
     ],
   ];
 
-  const fnTargets = targetKeys.filter((k) => /^f\d{1,2}$/i.test(k.trim()) || normalizeToken(k) === "printscreen");
+  const fnTargets = targetKeys.filter((k) => /^(?:f\d{1,2}|fn)$/i.test(k.trim()) || normalizeToken(k) === "printscreen");
 
   return (
     <div className="vk-shell" aria-label="Interactive visual keyboard">

@@ -128,7 +128,10 @@ export function UpgradeAssistantPanel({
     [profileName, existingParts, effectiveCustomParts, targetCategory, safeTargetSlug, catalog, market, retailers, dbOffers, fx],
   );
 
+  // A second tap while the first is on its way would save the PC twice
+  const [saving, setSaving] = useState(false);
   const handleSaveProfile = async () => {
+    if (saving) return;
     const clean = profileName.trim();
     if (!clean) {
       setSaveMsg({ ok: false, text: "Enter a name for your existing PC." });
@@ -142,7 +145,9 @@ export function UpgradeAssistantPanel({
     };
 
     if (authenticated) {
-      const res = await saveExistingPcProfileAction(payload);
+      setSaving(true);
+      const res = await saveExistingPcProfileAction(payload).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", profile: undefined }));
+      setSaving(false);
       setSaveMsg({ ok: res.ok, text: res.message });
       if (res.ok && res.profile) {
         setProfiles((prev) => [res.profile!, ...prev.filter((p) => p.id !== res.profile!.id)]);
@@ -168,7 +173,7 @@ export function UpgradeAssistantPanel({
   const handleDeleteProfile = async (id?: string) => {
     if (!id) return;
     if (authenticated && !id.startsWith("local-")) {
-      const res = await deleteExistingPcProfileAction(id);
+      const res = await deleteExistingPcProfileAction(id).catch(() => ({ ok: false }));
       if (!res.ok) return;
     }
     setProfiles((prev) => {
@@ -291,8 +296,8 @@ export function UpgradeAssistantPanel({
               aria-label="Existing PC profile name"
               style={{ flex: 1, minWidth: 180, padding: "8px 11px", borderRadius: 10, border: "1px solid var(--color-control-border)", background: "var(--color-card)", color: "var(--color-text)" }}
             />
-            <button type="button" className="button button-secondary" onClick={() => void handleSaveProfile()}>
-              <Save size={14} aria-hidden="true" /> Save Existing PC
+            <button type="button" className="button button-secondary" disabled={saving} onClick={() => void handleSaveProfile()}>
+              <Save size={14} aria-hidden="true" /> {saving ? "Saving..." : "Save Existing PC"}
             </button>
           </div>
           {saveMsg && (
@@ -303,7 +308,7 @@ export function UpgradeAssistantPanel({
           {profiles.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {profiles.map((prof) => (
-                <span key={prof.id ?? prof.name} className="pct-badge is-muted" style={{ gap: 6 }}>
+                <span key={prof.id ?? prof.name} className="pct-badge is-muted saved-pc-chip" style={{ gap: 6 }}>
                   <button
                     type="button"
                     style={{ border: 0, background: "transparent", cursor: "pointer", fontWeight: 700, color: "inherit" }}
@@ -446,10 +451,15 @@ export function UpgradeAssistantPanel({
             </span>
           </div>
           <span className="upgrade-path-arrow" aria-hidden="true">→</span>
-          <div className={`upgrade-path-step${analysis.dependentUpgrades.length > 0 ? " is-warn" : " is-ok"}`}>
+          <div className={`upgrade-path-step${analysis.dependentUpgrades.length > 0 ? " is-warn" : analysis.overallStatus === "incompatible" ? " is-err" : " is-ok"}`}>
             <span className="upgrade-path-num">3</span>
             <small>Companion Changes</small>
-            {analysis.dependentUpgrades.length === 0 ? (
+            {analysis.dependentUpgrades.length === 0 && analysis.overallStatus === "incompatible" ? (
+              <>
+                <strong>None would help</strong>
+                <span className="pc-tools-market-meta">Pick a different {targetCategory.toUpperCase()}</span>
+              </>
+            ) : analysis.dependentUpgrades.length === 0 ? (
               <>
                 <strong>None required</strong>
                 <span className="pc-tools-market-meta">Drop-in swap — keep existing platform</span>
@@ -466,7 +476,7 @@ export function UpgradeAssistantPanel({
           <span className="upgrade-path-arrow" aria-hidden="true">→</span>
           <div className={`upgrade-path-step is-${analysis.overallStatus === "compatible" ? "ok" : analysis.overallStatus === "incompatible" ? "err" : "warn"}`}>
             <span className="upgrade-path-num">4</span>
-            <small>Final Compatible PC</small>
+            <small>Result</small>
             <strong>{overall.label}</strong>
             <span className="pc-tools-market-meta">
               {analysis.reusableParts.length} part(s) reused · Total est. {formatMoney(analysis.combinedTotalLocal, market.currency_code, market.currency_symbol)}

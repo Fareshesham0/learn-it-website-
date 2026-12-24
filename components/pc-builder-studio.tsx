@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import dynamic from "next/dynamic";
 import {
   Activity,
@@ -26,6 +25,8 @@ import {
   XCircle,
   Zap,
 } from "lucide-react";
+import { LocalTime } from "@/components/local-time";
+import { SignInLink } from "@/components/sign-in-link";
 import { PartArt } from "@/components/site-ui";
 import { useGuestImport } from "@/components/use-guest-import";
 import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
@@ -212,6 +213,8 @@ export function PcBuilderStudio({
     targetBudgetLocal: number;
     actualTotalLocal: number;
     overBudgetByLocal: number;
+    /** The budget result only holds for these exact parts. */
+    parts: PcBuildPartsMap;
   } | null>(null);
   const [savedBuilds, setSavedBuilds] = useState<SavedPcBuildRow[]>(initialBuilds);
   const [buildName, setBuildName] = useState("Sweet-Spot 1440p Gaming");
@@ -421,7 +424,7 @@ export function PcBuilderStudio({
         currencyCode: market.currency_code,
         targetBudget: Number.isFinite(parsedBudget) ? parsedBudget : null,
         selectedOffers,
-      });
+      }).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", build: undefined }));
       setSaving(false);
       setSaveMessage({ ok: res.ok, text: res.message });
       if (res.ok && res.build) {
@@ -462,7 +465,7 @@ export function PcBuilderStudio({
 
   const handleDeleteBuild = async (id: string) => {
     if (authenticated && !id.startsWith("local-")) {
-      const res = await deletePcBuildAction(id);
+      const res = await deletePcBuildAction(id).catch(() => ({ ok: false }));
       if (!res.ok) return;
     }
     setSavedBuilds((prev) => {
@@ -485,7 +488,7 @@ export function PcBuilderStudio({
 
   const activeCategoryMeta = ALL_PART_CATEGORIES.find((c) => c.key === selectedCategory)!;
   const psuWattage = partsMap.psu ? bySlug.get(partsMap.psu)?.specs.wattage ?? 0 : 0;
-  const loadPct = psuWattage > 0 ? Math.min(100, Math.round((report.estimatedWattage / psuWattage) * 100)) : 0;
+  const loadPct = psuWattage > 0 ? Math.round((report.estimatedWattage / psuWattage) * 100) : 0;
   const selectedPartCount = Object.values(partsMap).filter(Boolean).length;
 
   const handleQuickBuild = () => {
@@ -510,6 +513,7 @@ export function PcBuilderStudio({
       targetBudgetLocal: result.targetBudgetLocal,
       actualTotalLocal: result.actualTotalLocal,
       overBudgetByLocal: result.overBudgetByLocal,
+      parts: result.parts,
     });
   };
 
@@ -603,6 +607,8 @@ export function PcBuilderStudio({
                 onClick={() => {
                   setPartsMap(BROKEN_DEMO_PARTS);
                   setBuildName("Broken Build Demo (Try Auto-Fix!)");
+                  setBuildNotes("");
+                  setSelectedOffers({});
                   setEditingBuildId(undefined);
                   setSaveMessage(null);
                   setQuickResultMeta(null);
@@ -682,7 +688,7 @@ export function PcBuilderStudio({
                 <Sparkles size={15} aria-hidden="true" /> Generate Quick Build
               </button>
             </form>
-            {quickResultMeta && (
+            {quickResultMeta && quickResultMeta.parts === partsMap && (
               <div className={`qb-budget-summary${quickResultMeta.withinBudget ? "" : " is-over"}`} role="status">
                 <span className={`pct-badge ${quickResultMeta.withinBudget ? "is-ok" : "is-err"}`}>
                   {quickResultMeta.withinBudget
@@ -830,6 +836,8 @@ export function PcBuilderStudio({
                     onClick={() => {
                       setEditingBuildId(undefined);
                       setBuildName("New Custom Build");
+                      setBuildNotes("");
+                      setSelectedOffers({});
                       setPartsMap({});
                       setSaveMessage(null);
                       setQuickResultMeta(null);
@@ -841,7 +849,7 @@ export function PcBuilderStudio({
                 {saveMessage && (
                   <p className={`auth-message auth-message-${saveMessage.ok ? "success" : "error"}`} role="status">
                     {saveMessage.text}{" "}
-                    {!authenticated && <Link href="/login" style={{ textDecoration: "underline" }}>Sign in</Link>}
+                    {!authenticated && <SignInLink returnTo="/build?tool=my-builds" style={{ textDecoration: "underline" }}>Sign in</SignInLink>}
                   </p>
                 )}
               </div>
@@ -988,6 +996,10 @@ export function PcBuilderStudio({
           onApplyPsu={(cat, slug) => {
             setPartsMap((prev) => ({ ...prev, [cat]: slug }));
           }}
+          onApplySwaps={(parts) => {
+            setPartsMap((prev) => ({ ...prev, ...parts }));
+            switchTab("builder");
+          }}
         />
       )}
 
@@ -1045,7 +1057,7 @@ export function PcBuilderStudio({
                     <div className="saved-build-head">
                       <div>
                         <h3>{b.name}</h3>
-                        <small>Updated {new Date(b.updated_at).toLocaleDateString("en", { month: "short", day: "numeric", year: "numeric" })}</small>
+                        <small>Updated <LocalTime iso={b.updated_at} /></small>
                       </div>
                       <span className={`status-badge status-${tone}`}>{b.compatibility_status}</span>
                     </div>

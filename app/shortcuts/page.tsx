@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "@/app/pc-tools.css";
 import { PageIntro } from "@/components/site-ui";
 import { ShortcutsStudio, type ShortcutProgressMap, type ShortcutRow } from "@/components/shortcuts-studio";
+import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
 export const metadata: Metadata = {
@@ -54,11 +55,15 @@ export default async function ShortcutsPage() {
         title="A quicker way around"
         description="96 verified keyboard shortcuts across Windows, macOS, and Linux — compare equivalents side-by-side and practice inside the Shortcut Trainer."
       />
-      <ShortcutsStudio
-        shortcuts={shortcuts}
-        initialProgress={initialProgress}
-        authenticated={authenticated}
-      />
+      {shortcuts.length > 0 ? (
+        <ShortcutsStudio
+          shortcuts={shortcuts}
+          initialProgress={initialProgress}
+          authenticated={authenticated}
+        />
+      ) : (
+        <LoadProblem what="The shortcuts" />
+      )}
     </div>
   );
 }

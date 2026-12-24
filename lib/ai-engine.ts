@@ -189,7 +189,7 @@ const STOP_WORDS = new Set([
   "got", "help", "please", "just", "still", "into", "from", "this", "that", "these", "those",
   "what", "how", "why", "when", "where", "which", "who", "can", "could", "will", "would", "should",
   "about", "after", "before", "then", "than", "also", "very", "too", "some", "any", "show", "tell",
-  "say", "says", "like", "know", "need", "want", "try", "tried", "turn", "turns", "keeps", "keep",
+  "say", "says", "change", "like", "know", "need", "want", "try", "tried", "turn", "turns", "keeps", "keep",
 ]);
 
 const TYPO_MAP: Record<string, string> = {
@@ -274,7 +274,14 @@ const DOMAIN_VOCAB = [
   "ethernet", "thermal", "cooling", "updates", "restart", "crashing", "signal", "audio", "sound",
 ];
 
-function levenshtein(a: string, b: string): number {
+/** Real words that are one slip away from a word in DOMAIN_VOCAB. */
+const NOT_TYPOS = new Set([
+  "changing", "charming", "cooking", "internal", "interval", "loading", "looking", "booting", "crushing",
+  "shoulder", "sounds", "stage", "scream", "wireless", "projects", "projected",
+]);
+
+/** Edits between two words; two swapped neighbouring letters count as one slip. */
+function typoDistance(a: string, b: string): number {
   if (a === b) return 0;
   if (Math.abs(a.length - b.length) > 2) return 3;
   const dp = Array.from({ length: a.length + 1 }, () => new Array<number>(b.length + 1).fill(0));
@@ -284,6 +291,9 @@ function levenshtein(a: string, b: string): number {
     for (let j = 1; j <= b.length; j++) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
       dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) {
+        dp[i][j] = Math.min(dp[i][j], dp[i - 2][j - 2] + 1);
+      }
     }
   }
   return dp[a.length][b.length];
@@ -299,15 +309,16 @@ function normalizeQuery(text: string): { normalized: string; corrections: [strin
         if (fixed !== raw) corrections.push([raw, fixed]);
         return fixed;
       }
-      if (raw.length < 4 || STOP_WORDS.has(raw) || DOMAIN_VOCAB.includes(raw)) {
+      if (raw.length < 4 || STOP_WORDS.has(raw) || NOT_TYPOS.has(raw) || DOMAIN_VOCAB.includes(raw)) {
         return raw;
       }
-      const maxDist = raw.length >= 6 ? 2 : 1;
+      // Stay strict: "better" must not become "battery", nor "found" become "sound"
+      const maxDist = raw.length >= 8 ? 2 : 1;
       let bestWord = "";
       let bestDist = maxDist + 1;
       for (const word of DOMAIN_VOCAB) {
-        if (Math.abs(word.length - raw.length) > maxDist) continue;
-        const d = levenshtein(raw, word);
+        if (word[0] !== raw[0] || Math.abs(word.length - raw.length) > maxDist) continue;
+        const d = typoDistance(raw, word);
         if (d > 0 && d < bestDist) {
           bestDist = d;
           bestWord = word;
@@ -374,20 +385,29 @@ function expandTerms(normalizedLower: string): string[] {
   return Array.from(terms);
 }
 
+/** Whole words only, so "Steam" isn't "tea" and "update" isn't "date". Common endings are allowed. */
+function hasWord(text: string, words: string): boolean {
+  return new RegExp(`\\b(?:${words})(?:s|es|ed|ing)?\\b`, "i").test(text);
+}
+
+const SPILL = "spill|spilt|water|coffee|tea|soda|juice|liquid|wet";
+const SWOLLEN = "swollen|swelling|bulge|bulg|spicy pillow";
+const SHUTS_OFF = "shuts? ?off|shuts? ?down|turns? off|turned off|powers? off|dies|died|blackout|clicks? off";
+
 function detectCluster(text: string): string | null {
   const l = text.toLowerCase();
-  if (/spill|water|coffee|soda|tea|liquid|wet/.test(l)) return "spill";
-  if (/swollen|bulg|trackpad.*(pop|lift|rais)|spicy pillow/.test(l)) return "swollen";
-  if (/shut\s*off|shut\s*down|shuts\s*down|turns\s*off|powers\s*off|dies|blackout|click off/.test(l)) return "shutdown";
-  if (/won'?t turn on|no power|completely dead|no lights|no fans/.test(l)) return "no-power";
-  if (/hot|overheat|thermal|loud fan|fan.*loud|jet engine/.test(l)) return "overheat";
-  if (/blue screen|bsod|stop code|crash|boot loop|no bootable|bitlocker|windows update/.test(l)) return "bsod";
-  if (/\b(hdmi|displayport|dp|vga|dvi|projector|second screen|dual monitor|external display|display cable|video signal|tv)\b|black screen|no signal|blank screen|flicker|60 ?hz|external monitor|backlight|monitor/.test(l)) return "display";
-  if (/not charging|plugged in.*not|battery|charger|drain|unplugged|0%/.test(l)) return "battery";
-  if (/wi-?fi|no internet|slow internet|disconnect|bluetooth|router|dns/.test(l)) return "wifi";
-  if (/no sound|audio|mic|microphone|speaker|headphone|earbud|keyboard|trackpad|usb/.test(l)) return "peripheral";
-  if (/slow|lag|freeze|frozen|full|storage|clicking|new ssd/.test(l)) return "performance";
-  if (/\bram\b|memory upgrade|xmp|expo|clock reset|cmos/.test(l)) return "hardware";
+  if (hasWord(l, SPILL)) return "spill";
+  if (hasWord(l, SWOLLEN) || /trackpad.*\b(pop|lift|rais)/.test(l)) return "swollen";
+  if (hasWord(l, SHUTS_OFF)) return "shutdown";
+  if (/won'?t turn on|\bno (power|lights|fans)\b|completely dead/.test(l)) return "no-power";
+  if (hasWord(l, "hot|overheat|thermal|loud fans?|jet engine") || /\bfans?\b.*\bloud\b/.test(l)) return "overheat";
+  if (hasWord(l, "blue screen|bsod|stop code|crash|boot loop|no bootable|bitlocker|windows updates?") || /\b(not|won'?t|doesn'?t|can'?t) boot/.test(l)) return "bsod";
+  if (hasWord(l, "hdmi|displayport|dp|vga|dvi|projector|second screen|dual monitor|external display|display cable|video signal|tv|black screen|no signal|blank screen|flicker|60 ?hz|monitor|backlight")) return "display";
+  if (hasWord(l, "not charging|battery|batteries|charger|drain|unplugged") || /plugged in.*\bnot\b|\b0%/.test(l)) return "battery";
+  if (hasWord(l, "wi-?fi|no internet|slow internet|disconnect|bluetooth|airpod|router|dns")) return "wifi";
+  if (hasWord(l, "no sound|audio|mic|microphone|speaker|headphone|earbud|keyboard|trackpad|usb")) return "peripheral";
+  if (hasWord(l, "slow|lag|laggy|lagging|freeze|freezing|frozen|full|storage|clicking|new ssd")) return "performance";
+  if (hasWord(l, "ram|memory upgrade|xmp|expo|cmos") || /\b(clock|time|date)\b.*\b(reset|wrong)/.test(l)) return "hardware";
   return null;
 }
 
@@ -409,6 +429,59 @@ const CLUSTER_CATEGORIES: Record<string, string[]> = {
   "no-power": ["Power & Shutdowns", "Battery & Charging"],
 };
 
+const FILLER_WORDS = new Set([
+  "the", "and", "but", "not", "with", "from", "for", "after", "while", "when", "even", "though", "yet", "only",
+  "just", "has", "have", "are", "was", "its", "all", "any", "out", "off", "into", "than", "then", "that", "this",
+  "laptop", "computer", "desktop", "keeps", "says", "every", "still", "never", "always", "very",
+]);
+
+const meaningfulWords = (text: string) =>
+  [...new Set(text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [])].filter((w) => !FILLER_WORDS.has(w));
+
+/** The share of an action's words found in the message: "undo" against "Undo last action" gives a third. */
+function wordShare(query: string, action: string): number {
+  const asked = new Set(query.match(/[a-z0-9]+/g) ?? []);
+  const words = (action.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !["or", "and", "a", "the", "to", "of", "in", "on", "from", "as"].includes(w));
+  return words.length ? words.filter((w) => asked.has(w)).length / words.length : 0;
+}
+
+/** How closely a message matches one of a guide's listed symptoms, from 0 to 1. Needs two shared words. */
+function symptomMatch(query: string, fix: CachedKnowledge["fixes"][number]): number {
+  const asked = meaningfulWords(query);
+  // "crash" and "crashes" count as the same word
+  const same = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a.startsWith(b) || b.startsWith(a)));
+  let best = 0;
+  for (const symptom of [...fix.symptoms, fix.title]) {
+    const words = meaningfulWords(symptom);
+    const shared = words.filter((w) => asked.some((q) => same(q, w))).length;
+    if (shared >= 2) best = Math.max(best, shared / words.length);
+  }
+  return best;
+}
+
+/** Words that point strongly at one guide: [words, guide, points]. */
+const FIX_HINTS: [string, string, number][] = [
+  ["hot|warm|heat|overheat|loud|fan|gaming", "laptop-shuts-off-when-overheating", 18],
+  ["unplug|unplugged|battery|charge|charger", "laptop-turns-off-immediately-unplugged", 18],
+  ["blue screen|bsod|stop code|qr", "blue-screen-bsod-stop-code", 20],
+  [SPILL, "liquid-spill-on-laptop-emergency", 26],
+  [SWOLLEN, "swollen-laptop-battery-emergency", 28],
+  ["clicks? off|psu|power supply|tower|wall", "desktop-turns-off-instantly-no-restart", 18],
+  ["hdmi|displayport|no signal|motherboard|gpu port|fans? spin", "pc-turns-on-no-display-signal", 14],
+  ["no signal|motherboard|gpu port|fans? spin", "pc-turns-on-no-display-signal", 8],
+  ["hdmi|displayport|usb-c|external|second screen|dual monitor|tv|projector", "external-monitor-not-detected-usbc", 14],
+  ["external|tv|backlight|flashlight", "laptop-black-screen-external-test", 12],
+  ["flicker|60 ?hz|refresh rate", "screen-flickering-or-stuck-60hz", 18],
+  ["stuck (?:at|on) 80%?|not charging|(?:won't|doesn't|not|stopped) charg(?:e|ing)|plugged in", "laptop-plugged-in-not-charging", 20],
+  ["overnight|bag|sleep", "battery-drains-fast-overnight", 20],
+  ["dns|169\\.254|no internet", "wifi-connected-no-internet", 20],
+  ["disconnect|dropping|drops", "wifi-keeps-disconnecting", 32],
+  ["(?:added|adding|new|upgraded|installed|more) (?:my )?(?:ram|memory)|ram upgrade", "ram-upgrade-no-boot-or-wrong-speed", 26],
+  ["bluetooth|headphone|earbud|airpod|muffled", "bluetooth-not-pairing-or-stuttering", 24],
+  ["bitlocker|48.?digit|recovery key", "bitlocker-recovery-key-screen", 26],
+  ["clock|date|year|cmos|cr2032", "cmos-clock-reset-settings-lost", 26],
+];
+
 function scoreFix(
   fix: CachedKnowledge["fixes"][number],
   queryLower: string,
@@ -428,9 +501,11 @@ function scoreFix(
     .toLowerCase();
 
   for (const t of terms) {
-    if (fix.diagnostic_tags.some((tag) => matchesTerm(tag, t))) score += 5;
-    if (matchesTerm(fix.title, t)) score += 4;
-    if (matchesTerm(hay, t)) score += 2;
+    // Words the person typed count far more than related words added for them
+    const weight = matchesTerm(queryLower, t) ? 1 : 0.25;
+    if (fix.diagnostic_tags.some((tag) => matchesTerm(tag, t))) score += 5 * weight;
+    if (matchesTerm(fix.title, t)) score += 4 * weight;
+    if (matchesTerm(hay, t)) score += 2 * weight;
   }
 
   if (cluster && CLUSTER_CATEGORIES[cluster]) {
@@ -449,28 +524,36 @@ function scoreFix(
     if (fix.slug === "blue-screen-bsod-stop-code") score += 6;
     if (fix.slug === "liquid-spill-on-laptop-emergency") score += 4;
   }
-  if (/hot|warm|heat|loud|fan|gaming/.test(queryLower) && fix.slug === "laptop-shuts-off-when-overheating") score += 18;
-  if (/unplug|battery|charge|charger|0%/.test(queryLower) && fix.slug === "laptop-turns-off-immediately-unplugged") score += 18;
-  if (/blue screen|bsod|stop code|qr/.test(queryLower) && fix.slug === "blue-screen-bsod-stop-code") score += 20;
-  if (/spill|water|coffee|tea|soda|wet/.test(queryLower) && fix.slug === "liquid-spill-on-laptop-emergency") score += 26;
-  if (/swollen|bulg|lift|rock/.test(queryLower) && fix.slug === "swollen-laptop-battery-emergency") score += 28;
-  if (/click off|psu|power supply|tower|wall/.test(queryLower) && fix.slug === "desktop-turns-off-instantly-no-restart") score += 18;
-  if (/\bhdmi\b|displayport|no signal|motherboard|gpu port|fans spin/.test(queryLower) && fix.slug === "pc-turns-on-no-display-signal") score += 14;
-  if (/no signal|motherboard|gpu port|fans spin/.test(queryLower) && fix.slug === "pc-turns-on-no-display-signal") score += 8;
-  if (/\bhdmi\b|displayport|usb-c|external|second screen|dual monitor|tv|projector/.test(queryLower) && fix.slug === "external-monitor-not-detected-usbc") score += 14;
-  if (/external|tv|backlight|flashlight/.test(queryLower) && fix.slug === "laptop-black-screen-external-test") score += 12;
-  if (/flicker|60 ?hz|refresh rate/.test(queryLower) && fix.slug === "screen-flickering-or-stuck-60hz") score += 18;
-  if (/stuck.*80|not charging|plugged in/.test(queryLower) && fix.slug === "laptop-plugged-in-not-charging") score += 20;
-  if (/overnight|bag|sleep/.test(queryLower) && fix.slug === "battery-drains-fast-overnight") score += 20;
-  if (/dns|169\.254|connected.*no internet|no internet/.test(queryLower) && fix.slug === "wifi-connected-no-internet") score += 20;
-  if (/bluetooth|headphone|earbud|muffled/.test(queryLower) && fix.slug === "bluetooth-not-pairing-or-stuttering") score += 24;
-  if (/bitlocker|48.?digit|recovery key/.test(queryLower) && fix.slug === "bitlocker-recovery-key-screen") score += 26;
-  if (/clock|date|year|cmos|cr2032/.test(queryLower) && fix.slug === "cmos-clock-reset-settings-lost") score += 26;
+  for (const [words, slug, points] of FIX_HINTS) {
+    if (fix.slug === slug && hasWord(queryLower, words)) score += points;
+  }
+
+  const match = symptomMatch(queryLower, fix);
+  if (match >= 0.5) score += Math.round(match * 24);
 
   if (device && fix.device_type !== "both") {
     score += fix.device_type === device ? 5 : -4;
   }
   return score;
+}
+
+function countOf(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** Greetings and thanks, which would otherwise be searched for like a problem. */
+function smallTalkReply(text: string): string | null {
+  const t = text.toLowerCase().replace(/[^a-z' ]/g, "").trim();
+  if (/^(?:hi+|hey+|hello+|yo|hiya|good (?:morning|afternoon|evening)|salam|hi there|hello there)$/.test(t)) {
+    return "Hi! What can I help you with? Tell me about a problem with your computer, ask if it can run a game, or ask how something works.";
+  }
+  if (/^(?:thanks?|thank you|thx|ty|cheers|great|perfect|awesome|nice|cool)(?: (?:so much|a lot|very much|you|man|it works|it worked))*$|^(?:that|it) (?:worked|works|fixed it|helped)(?: thanks?| thank you)?$/.test(t)) {
+    return "You're welcome! Come back any time something else comes up.";
+  }
+  if (/^(?:help|help me|can you help me|can you help|i need help|what can you do|who are you|what are you|what is this)$/.test(t)) {
+    return "I'm the Learn It helper. I can:\n\n- **Fix problems:** describe what's wrong, like \"my laptop shut off\"\n- **Check games and apps:** \"can my laptop run Valorant?\"\n- **Find shortcuts:** \"how do I take a screenshot on Mac?\"\n- **Explain things:** \"what is RAM?\"";
+  }
+  return null;
 }
 
 async function handleFixDiagnostic(
@@ -506,6 +589,35 @@ async function handleFixDiagnostic(
   }
 
   ranked = ranked.filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
+
+  // "That didn't fix it" carries no new symptom, so work through the causes already found, in order
+  if (askingNextCause && (prev?.candidateSlugs?.length || excluded.size > 0)) {
+    const left = (prev?.candidateSlugs ?? []).filter((slug) => !excluded.has(slug));
+    ranked = left.flatMap((slug, i) => {
+      const fix = kb.fixes.find((f) => f.slug === slug);
+      return fix && (!device || fix.device_type === "both" || fix.device_type === device) ? [{ fix, score: 100 - i }] : [];
+    });
+    if (ranked.length === 0) {
+      return {
+        reply:
+          "Those are all the likely causes I know for this problem. The next step is to **write down what you tried** and have a technician look at it: the guided check below makes a report you can hand over.\n\nIf you've noticed something else, like a sound, a light or an error message, tell me and I'll look again.",
+        recommendations: [
+          {
+            type: "fix",
+            title: "Guided check with a report for a technician",
+            subtitle: "Step by step, with safety checks",
+            href: "/build?tool=troubleshoot",
+            badge: "Guided check",
+          },
+        ],
+        sources: [],
+        followUpChips: ["Start a new problem"],
+        diagnosticState: { deviceType: device, symptomCluster: cluster, candidateSlugs: [], excludedSlugs: Array.from(excluded), turnCount },
+        highlightFixSlugs: [],
+        resolved: false,
+      };
+    }
+  }
 
   const topScore = ranked[0]?.score ?? 0;
   const threshold = Math.max(6, Math.floor(topScore * 0.45));
@@ -568,6 +680,7 @@ async function handleFixDiagnostic(
   const secondScore = ranked[1]?.score ?? 0;
   const clearlyNarrowed =
     askingNextCause ||
+    (cluster === "overheat" && topMatches.length === 1) ||
     (turnCount >= 2 && (topScore >= 18 || topScore - secondScore >= 6 || topMatches.length === 1));
   const emergency = top.slug === "liquid-spill-on-laptop-emergency" || top.slug === "swollen-laptop-battery-emergency";
 
@@ -600,7 +713,7 @@ async function handleFixDiagnostic(
       ? `Okay, let's try the next most likely cause: **${top.title}** (Difficulty **${top.difficulty_level}/5 · ${top.difficulty_label}**, ~${top.estimated_minutes} min).`
       : emergency
         ? `Stop immediately — this sounds like **${top.title}** (Difficulty ${top.difficulty_level}/5 — ${top.difficulty_label}).`
-        : `Based on your answers, the most likely match is **${top.title}** (Difficulty **${top.difficulty_level}/5 · ${top.difficulty_label}**, ~${top.estimated_minutes} min).`;
+        : `From what you've told me, the most likely match is **${top.title}** (Difficulty **${top.difficulty_level}/5 · ${top.difficulty_label}**, ~${top.estimated_minutes} min).`;
     const reply = `${leadLine}${toolsLine}${safetyLine}\n\nClick **"${top.title}"** below to walk through the checklist step by step — or tell me if a different symptom shows up and we'll keep narrowing it down!`;
 
     return {
@@ -625,7 +738,7 @@ async function handleFixDiagnostic(
   }
 
   // Ask targeted narrowing question based on cluster!
-  let reply = `I found **${topMatches.length} related troubleshooting topics** covering your issue below so you can browse any of them right away.\n\nTo pinpoint the exact fix, tell me which area matches best:`;
+  let reply = `I found **${countOf(topMatches.length, "related troubleshooting topic")}** for this below, so you can start reading right away.\n\nTo pinpoint the exact fix, tell me which area matches best:`;
   let chips: string[] = [
     "Display / HDMI or monitor issue",
     "PC or laptop shuts off / won't turn on",
@@ -634,7 +747,7 @@ async function handleFixDiagnostic(
   ];
 
   if (cluster === "shutdown") {
-    reply = `There are **${topMatches.length} common reasons** a ${device ?? "computer"} shuts off — I've highlighted all of them below (thermal shutoff, degraded battery, PSU/power strip, BSOD crash, or spill).\n\nLet's narrow it down: **what do you notice right before it shuts off?**`;
+    reply = `There ${topMatches.length === 1 ? "is" : "are"} **${countOf(topMatches.length, "common reason")}** a ${device ?? "computer"} shuts off — shown below.\n\nLet's narrow it down: **what do you notice right before it shuts off?**`;
     chips =
       device === "desktop"
         ? [
@@ -650,7 +763,7 @@ async function handleFixDiagnostic(
             "Something spilled on the keyboard",
           ];
   } else if (cluster === "display") {
-    reply = `Looks like an **HDMI / display connection** issue — I pulled up the **${topMatches.length} most relevant display guides** below.\n\nTo pinpoint the exact fix: **what are you plugging the cable into, and what shows on the screen?**`;
+    reply = `Looks like an **HDMI / display connection** issue — I pulled up the **${countOf(topMatches.length, "most relevant display guide")}** below.\n\nTo pinpoint the exact fix: **what are you plugging the cable into, and what shows on the screen?**`;
     chips = [
       "Desktop PC — monitor says No Signal on HDMI",
       "Laptop — external HDMI / USB-C monitor isn't detected",
@@ -658,7 +771,7 @@ async function handleFixDiagnostic(
       "Laptop built-in screen stays black with power on",
     ];
   } else if (cluster === "wifi") {
-    reply = `Found **${topMatches.length} networking guides**. Which symptom matches yours best?`;
+    reply = `Found **${countOf(topMatches.length, "networking guide")}**. Which symptom matches yours best?`;
     chips = [
       "Wi-Fi says Connected, no internet",
       "Wi-Fi keeps disconnecting after sleep",
@@ -666,7 +779,7 @@ async function handleFixDiagnostic(
       "Bluetooth headphones won't pair / stutter",
     ];
   } else if (cluster === "battery") {
-    reply = `Found **${topMatches.length} battery & charging guides**. Which one sounds like your laptop?`;
+    reply = `Found **${countOf(topMatches.length, "battery & charging guide")}**. Which one sounds like your laptop?`;
     chips = [
       "Says Plugged in, not charging (or stuck at 80%)",
       "Dies immediately when unplugged",
@@ -674,7 +787,7 @@ async function handleFixDiagnostic(
       "Bottom cover or trackpad is bulging!",
     ];
   } else if (cluster === "peripheral") {
-    reply = `Found **${topMatches.length} audio, keyboard & USB guides**. Which device isn't behaving properly?`;
+    reply = `Found **${countOf(topMatches.length, "audio, keyboard & USB guide")}**. Which device isn't behaving properly?`;
     chips = [
       "No sound or microphone isn't working",
       "Laptop keyboard or trackpad stopped working",
@@ -682,7 +795,7 @@ async function handleFixDiagnostic(
       "Bluetooth headphones won't pair / stutter",
     ];
   } else if (cluster === "performance") {
-    reply = `Found **${topMatches.length} performance & storage guides**. Which symptom fits best?`;
+    reply = `Found **${countOf(topMatches.length, "performance & storage guide")}**. Which symptom fits best?`;
     chips = [
       "Computer feels very slow or keeps freezing",
       "Storage drive is almost completely full",
@@ -690,7 +803,7 @@ async function handleFixDiagnostic(
       "Installed a new SSD and it doesn't show up",
     ];
   } else if (cluster === "no-power") {
-    reply = `Found **${topMatches.length} power & startup guides**. Are there any lights or fan sounds when you press the power button?`;
+    reply = `Found **${countOf(topMatches.length, "power & startup guide")}**. Are there any lights or fan sounds when you press the power button?`;
     chips = [
       "Desktop PC shows zero lights or fan spin",
       "Fans spin, but monitor says No Signal",
@@ -698,7 +811,7 @@ async function handleFixDiagnostic(
       "Laptop dies immediately when unplugged",
     ];
   } else if (cluster === "bsod") {
-    reply = `Found **${topMatches.length} boot & Windows error guides**. What message appears on screen?`;
+    reply = `Found **${countOf(topMatches.length, "boot & Windows error guide")}**. What message appears on screen?`;
     chips = [
       "Blue screen (BSOD) with a stop code",
       "Stuck in boot loop or No Bootable Device",
@@ -706,7 +819,7 @@ async function handleFixDiagnostic(
       "Windows Update stuck or keeps failing",
     ];
   } else if (cluster === "hardware") {
-    reply = `Found **${topMatches.length} memory & motherboard guides**. What changed right before this started?`;
+    reply = `Found **${countOf(topMatches.length, "memory & motherboard guide")}**. What changed right before this started?`;
     chips = [
       "Upgraded RAM — won't boot or wrong speed",
       "Clock and BIOS settings keep resetting",
@@ -743,7 +856,8 @@ const GENERIC_CONTEXT_WORDS = new Set([
 ]);
 
 function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string | null {
-  const trimmed = raw.trim();
+  // "What are the Valorant requirements?" asks about Valorant
+  const trimmed = raw.trim().replace(/^what(?:'s|\s+is|\s+are)\s+(?:the\s+)?(?=.*\b(?:requirements?|specs?)\b)/i, "");
   const cleanTitle = (segment: string) =>
     segment
       .replace(/[?!.,;:]+$/g, "")
@@ -776,7 +890,7 @@ function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string |
       const candidate = cleanTitle(m[1]);
       if (
         candidate.length >= 2 &&
-        !/^(?:a|any|all|heavy|modern|most|my|your|the|this|that)?\s*(?:games?|apps?|programs?|software|it|this|that|laptop|pc|desktop|computer|system|hardware|minimum|recommended|pc\s+system)$/i.test(
+        !/^(?:a|any|all|heavy|modern|most|my|your|the|this|that)?\s*(?:games?|apps?|programs?|software|it|this|that|my|your|laptop|pc|desktop|computer|system|hardware|minimum|recommended|pc\s+system)$/i.test(
           candidate,
         )
       ) {
@@ -787,15 +901,28 @@ function extractCanRunTarget(raw: string, hasActiveSpecCheck: boolean): string |
   return null;
 }
 
-function isTroubleshootIntent(lower: string, fixCluster: string | null): boolean {
+function isTroubleshootIntent(lower: string, fixCluster: string | null, fixes: CachedKnowledge["fixes"]): boolean {
+  // Someone asking to learn, compare or buy isn't reporting a fault
+  const isQuestion =
+    /^(?:what|which|who|explain|compare|define|tell me about|teach|show me|how (?:much|many|does|do i (?:choose|pick|take))|should|best|is it worth)\b/.test(lower) ||
+    /\b(?:shortcut|hotkey|screenshot|lesson|course|learn about|difference|versus|vs|price|cost|buy|recommend\w*)\b/.test(lower);
+  // "How do I upgrade my RAM" is a task; "how do I get my sound back" is a fault
+  const isTask =
+    /^how (?:do|can|to|would|should)\b/.test(lower) &&
+    !/\b(?:fix|stop|solve|repair|recover|restore|get rid|back|again|work|won'?t|not|can'?t)\b/.test(lower);
+  if (isTask) return false;
+  if (!isQuestion) {
+    if (fixes.some((fix) => symptomMatch(lower, fix) >= 0.6)) return true;
+    if (fixCluster && lower.split(/\s+/).length >= 3 && !hasHardwareSpecs(lower)) return true;
+  }
   if (
-    /\b(error\s*(?:0x[0-9a-f]+|\d{3,5}|code)|van\s*\d+|bsod|blue\s*screen|crash|crashes|crashing|shut\s*off|shut\s*down|turns?\s*off|won'?t\s*(?:turn on|boot|start|charge|connect|pair|open)|doesn'?t\s*work|not\s*working|no\s*signal|black\s*screen|blank\s*screen|no\s*sound|no\s*internet|overheat|flicker|freeze|freezing|slow|laggy|spill|spilled|swollen|bulg|broken|fix\b|troubleshoot|diagnose|hdmi|displayport|bitlocker|boot\s*loop)\b/i.test(
+    /\b(error\s*(?:0x[0-9a-f]+|\d{3,5}|code)|van\s*\d+|bsod|blue\s*screen|crash|crashes|crashing|shut\s*off|shut\s*down|turns?\s*off|(?:won'?t|not|doesn'?t)\s*(?:turn on|boot\w*|start|charge|connect|pair|open)|doesn'?t\s*work|not\s*working|no\s*signal|black\s*screen|blank\s*screen|no\s*sound|no\s*internet|overheat\w*|flicker\w*|freez\w*|slow|laggy|spill\w*|swollen|bulg\w*|broken|fix\b|troubleshoot|diagnose|hdmi|displayport|bitlocker|boot\s*loop)\b/i.test(
       lower,
     )
   ) {
     return true;
   }
-  return Boolean(fixCluster && /my |help |issue|problem|error|dead|stuck/.test(lower));
+  return Boolean(fixCluster && /my |help |issue|problem|error|dead|stuck|keeps? \w+ing/.test(lower));
 }
 
 function formatTierLines(tier: { os?: string; cpu?: string; ramGb?: number; gpu?: string; storage?: string; rawLines: string[] }): string {
@@ -1120,6 +1247,22 @@ export async function runLearnItAi(
     }
   }
 
+  const smallTalk = smallTalkReply(text);
+  if (smallTalk) {
+    return {
+      reply: smallTalk,
+      recommendations: [],
+      sources: [],
+      followUpChips: mode === "fix"
+        ? ["My laptop shut off", "Wi-Fi says Connected, no internet", "Computer feels very slow or keeps freezing"]
+        : ["My laptop shut off", "Can my laptop run Valorant?", "Screenshot shortcut on Mac"],
+      diagnosticState: prev ?? { candidateSlugs: [], turnCount: 0 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
+  }
+
   if (mode === "fix") {
     const fixRes = await handleFixDiagnostic(req, kb);
     return { ...fixRes, provider: "fallback" };
@@ -1143,7 +1286,7 @@ export async function runLearnItAi(
   const canRunTarget = extractCanRunTarget(text, hasActiveSpecCheck);
 
   // A. Active spec-check follow-up (merge specs across multiple turns before giving verdict)
-  if (hasActiveSpecCheck && prev?.specCheck && !canRunTarget && !isTroubleshootIntent(lower, fixCluster) && hasHardwareSpecs(text)) {
+  if (hasActiveSpecCheck && prev?.specCheck && !canRunTarget && !isTroubleshootIntent(lower, fixCluster, kb.fixes) && hasHardwareSpecs(text)) {
     const mergedSpecs = mergeUserSpecs(prev.userSpecs, parseUserHardwareSpecs(text));
     const hasGpuOrMac = Boolean(mergedSpecs.gpuLabel || mergedSpecs.isAppleSilicon || mergedSpecs.os === "macos");
     if (!hasGpuOrMac) {
@@ -1230,10 +1373,10 @@ export async function runLearnItAi(
   }
 
   // C. Troubleshooting / Fix routing (in global mode too!)
-  if (isTroubleshootIntent(lower, fixCluster)) {
+  if (isTroubleshootIntent(lower, fixCluster, kb.fixes)) {
     return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
   }
-  if (prev?.symptomCluster && prev.symptomCluster !== "general" && !/shortcut|hotkey|what is|who is|explain/i.test(lower)) {
+  if (prev?.symptomCluster && prev.symptomCluster !== "general" && (fixCluster || !/shortcut|hotkey|explain|^(?:who|which|what(?:'s| is| are| does)|how (?:much|many)|should i|is it|difference)\b/i.test(lower))) {
     return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
   }
 
@@ -1285,7 +1428,12 @@ export async function runLearnItAi(
   const pathById = new Map(kb.paths.map((p) => [p.id, p]));
 
   // Shortcut intent
-  const shortcutIntent = /shortcut|hotkey|key|press|screenshot|lock screen|close tab|new folder|rename|task manager|force quit|spotlight/.test(lower);
+  // "How do I undo?" asks for a shortcut even though it never says so
+  const asksHow = /^how (?:do|can|to|would)\b/.test(lower) && !/\bthermal\b/.test(lower);
+  const shortcutIntent =
+    hasWord(lower, "shortcut|hotkey|key|press|screenshot|lock screen|close tab|new folder|rename|task manager|force quit|spotlight") ||
+    (asksHow && /\b(?:copy|cut|paste|undo|redo|select all|minimi[sz]e|maximi[sz]e|snap|lock (?:my |the )?(?:screen|pc|computer|laptop|mac)|switch between)\b/.test(lower)) ||
+    (asksHow && kb.shortcuts.some((s) => wordShare(lower, s.action) >= 0.65));
   const osHint = /\b(mac|macos|macbook|apple)\b/.test(lower)
     ? "macos"
     : /\b(linux|ubuntu|gnome)\b/.test(lower)
@@ -1302,7 +1450,9 @@ export async function runLearnItAi(
         if (matchesTerm(s.action, t)) score += 5;
         else if (matchesTerm(hay, t)) score += 2;
       }
+      score += Math.round(wordShare(lower, s.action) * 12);
       if (osHint && s.os === osHint) score += 6;
+      else if (!osHint && s.os === "windows") score += 5;
       if (shortcutIntent) score += 2;
       return { s, score };
     })

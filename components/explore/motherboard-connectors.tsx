@@ -95,7 +95,7 @@ export function MotherboardConnectors() {
 
       <div className="lab-assembly-grid">
         <div className="lab-case-wrap" style={{ gridColumn: "auto" }}>
-          <svg viewBox="0 0 352 292" className="lab-svg" role="img" aria-label="Interactive ATX motherboard connector blueprint">
+          <svg viewBox="0 0 352 292" className="lab-svg" role="group" aria-label="Interactive ATX motherboard connector blueprint">
             <rect x="14" y="14" width="324" height="268" rx="14" fill="var(--color-surface-soft)" stroke="var(--color-control-border)" strokeWidth="2.5" />
             <text x="292" y="34" textAnchor="end" fontSize="9.5" fontWeight="700" fill="var(--color-text-muted)">ATX PCB</text>
             {HOTSPOTS.map((h) => {

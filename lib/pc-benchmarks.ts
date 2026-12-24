@@ -185,6 +185,7 @@ export function estimatePerformance(
   const adjustmentsApplied: string[] = [];
   let factor = 1.0;
   let confidence: PerformanceConfidence = "measured_reference";
+  let ceiling = Infinity;
 
   if (!isBlender) {
     // 1. Graphics preset scaling relative to the record's baseline preset
@@ -219,11 +220,21 @@ export function estimatePerformance(
     // 3. CPU sensitivity adjustment at lower resolutions
     const cpuIdx = getCpuGamingIndex(cpu?.slug);
     const isEsports = input.title === "Counter-Strike 2" || input.title === "Valorant";
+    const cpuFactorAt = (res: BenchmarkResolution) => {
+      const sensitivity = isEsports
+        ? res === "1080p" ? 0.85 : res === "1440p" ? 0.55 : 0.25
+        : res === "1080p" ? 0.42 : res === "1440p" ? 0.2 : 0.08;
+      return cpu && cpuIdx < 0.96 ? 1 - (1 - cpuIdx) * sensitivity : 1;
+    };
+    // More pixels never make a game faster, so no resolution may beat a lower one
+    const lowerResolutions: BenchmarkResolution[] = targetRes === "4K" ? ["1080p", "1440p"] : targetRes === "1440p" ? ["1080p"] : [];
+    for (const res of lowerResolutions) {
+      const fps = findRecord(res)?.avg_fps;
+      if (fps) ceiling = Math.min(ceiling, Number(fps) * factor * cpuFactorAt(res));
+    }
+
     if (cpu && cpuIdx < 0.96) {
-      const cpuSensitivity = isEsports
-        ? targetRes === "1080p" ? 0.85 : targetRes === "1440p" ? 0.55 : 0.25
-        : targetRes === "1080p" ? 0.42 : targetRes === "1440p" ? 0.2 : 0.08;
-      const cpuFactor = 1 - (1 - cpuIdx) * cpuSensitivity;
+      const cpuFactor = cpuFactorAt(targetRes);
       if (cpuFactor < 0.985) {
         factor *= cpuFactor;
         adjustmentsApplied.push(`CPU scaling vs reference ${record.test_cpu} (${Math.round(cpuFactor * 100)}% at ${targetRes})`);
@@ -234,12 +245,19 @@ export function estimatePerformance(
     // 4. Low RAM advisory
     if (ram && (ram.specs.capacityGb ?? 16) < 16) {
       factor *= 0.88;
+      ceiling *= 0.88;
       adjustmentsApplied.push("Under 16 GB system RAM penalty (-12%)");
       confidence = "modelled_estimate";
     }
   }
 
   let estMid = Number(record.avg_fps) * factor;
+  if (estMid > ceiling) {
+    factor *= ceiling / estMid;
+    estMid = ceiling;
+    adjustmentsApplied.push("Held at the frame rate this PC reaches at a lower resolution");
+    confidence = "modelled_estimate";
+  }
   if (input.title === "Elden Ring" && input.upscaling !== "Frame Generation") {
     estMid = Math.min(60, estMid);
   }

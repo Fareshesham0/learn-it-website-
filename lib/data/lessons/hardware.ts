@@ -87,7 +87,7 @@ export const hardwarePath: SeedLearningPath = {
             { title: "Expansion Buses", detail: "Desktop exposes multiple PCIe x16/x4 slots & M.2 bays; laptops lean on Thunderbolt/USB4 tunneling.", metric: "eGPU over USB4/TB" },
           ],
           cliCommands: [
-            { os: "Windows", label: "Check chassis type & battery", command: "Get-CimInstance Win32_SystemEnclosure | Select ChassisTypes", explanation: "Reports form factor code (3=Desktop, 9/10=Laptop/Notebook)." },
+            { os: "Windows", label: "Check chassis type", command: "Get-CimInstance Win32_SystemEnclosure | Select ChassisTypes", explanation: "Reports form factor code (3=Desktop, 9/10=Laptop/Notebook)." },
             { os: "macOS", label: "Check battery cycle count", command: "system_profiler SPPowerDataType | grep -E 'Cycle Count|Condition|Maximum Capacity'", explanation: "Reads battery health metrics on Mac laptops." },
             { os: "Linux", label: "Check DMI chassis type", command: "cat /sys/class/dmi/id/chassis_type", explanation: "Outputs SMBIOS chassis code (3=Desktop, 9/10=Laptop)." },
           ],
@@ -194,7 +194,7 @@ export const hardwarePath: SeedLearningPath = {
           cliCommands: [
             { os: "Windows", label: "Core count & L2/L3 cache", command: "Get-CimInstance Win32_Processor | Select Name,L2CacheSize,L3CacheSize,ThreadCount", explanation: "Reads processor cache sizes (in KB) and logical thread counts." },
             { os: "macOS", label: "Inspect cache geometry", command: "sysctl hw.l1dcachesize hw.l2cachesize hw.cachelinesize", explanation: "Displays byte sizes for L1/L2 caches and cache lines." },
-            { os: "Linux", label: "Detailed cache & flags", command: "lscpu -e=CPU,CORE,SOCKET,MAXMHZ,MINMHZ", explanation: "Prints per-CPU core mapping and min/max frequency scaling." },
+            { os: "Linux", label: "Cores and clock speeds", command: "lscpu -e=CPU,CORE,SOCKET,MAXMHZ,MINMHZ", explanation: "Prints per-CPU core mapping and min/max frequency scaling." },
           ],
           deepDiveNotes: [
             "Cache line size is typically 64 bytes on x86-64 and 128 bytes on Apple Silicon — false sharing happens when two threads write adjacent variables on one line.",
@@ -399,7 +399,7 @@ export const hardwarePath: SeedLearningPath = {
           cliCommands: [
             { os: "Windows", label: "Verify disk partition style", command: "Get-Disk | Format-Table Number,FriendlyName,PartitionStyle,Size,OperationalStatus", explanation: "Shows GPT vs MBR and disk operational status." },
             { os: "macOS", label: "APFS container overview", command: "diskutil apfs list | head -n 25", explanation: "Inspects APFS volumes, snapshots, and encryption status." },
-            { os: "Linux", label: "NVMe SMART details", command: "lsblk -d -o NAME,MODEL,SIZE,ROTA,TRAN", explanation: "ROTA=0 confirms SSD; TRAN shows nvme vs sata vs usb." },
+            { os: "Linux", label: "Drive type and connection", command: "lsblk -d -o NAME,MODEL,SIZE,ROTA,TRAN", explanation: "ROTA=0 confirms SSD; TRAN shows nvme vs sata vs usb." },
           ],
           deepDiveNotes: [
             "Samsung Magician, WD Dashboard, and Crucial Storage Executive check firmware updates that resolve SSD power/compatibility bugs.",

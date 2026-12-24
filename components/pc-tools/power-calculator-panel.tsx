@@ -18,11 +18,14 @@ export function PowerCalculatorPanel({
   partsMap,
   market,
   onApplyPsu,
+  onApplySwaps,
 }: {
   catalog: PcPartRecord[];
   partsMap: PcBuildPartsMap;
   market: MarketConfig;
   onApplyPsu: (cat: PcPartCategory, slug: string) => void;
+  /** Sets the three parts at once; undefined takes that part out. */
+  onApplySwaps: (parts: Pick<PcBuildPartsMap, "cpu" | "gpu" | "psu">) => void;
 }) {
   const [cpuOverride, setCpuOverride] = useState<string>(partsMap.cpu ?? "");
   const [gpuOverride, setGpuOverride] = useState<string>(partsMap.gpu ?? "");
@@ -185,9 +188,7 @@ export function PowerCalculatorPanel({
               type="button"
               className="pc-tools-handoff-btn"
               onClick={() => {
-                if (cpuOverride) onApplyPsu("cpu", cpuOverride);
-                if (gpuOverride) onApplyPsu("gpu", gpuOverride);
-                if (psuOverride) onApplyPsu("psu", psuOverride);
+                onApplySwaps({ cpu: cpuOverride || undefined, gpu: gpuOverride || undefined, psu: psuOverride || undefined });
               }}
             >
               Apply Swapped Parts to PC Builder
@@ -269,7 +270,7 @@ export function PowerCalculatorPanel({
           <div style={{ display: "grid", gap: 6 }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: "0.84rem" }}>
               <span>Peak load vs selected {result.selectedPsuW}W PSU</span>
-              <strong>{Math.min(100, loadPct)}%</strong>
+              <strong>{loadPct}%</strong>
             </div>
             <div className="pct-meter-track">
               <div className={`pct-meter-fill ${meterClass}`} style={{ width: `${Math.min(100, loadPct)}%` }} />
