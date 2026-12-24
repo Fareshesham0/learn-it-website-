@@ -195,7 +195,7 @@ export const maintenancePath: SeedLearningPath = {
             { title: "Docker/WSL/VM Bloat", detail: "Developer caches (`vhdx`, container images, `node_modules`) frequently hide 50+ GB.", metric: "Inspect periodically" },
           ],
           cliCommands: [
-            { os: "Windows", label: "Check SSD health & wear", command: "Get-PhysicalDisk | Select FriendlyName,MediaType,HealthStatus,OperationalStatus", explanation: "Reports overall disk health across internal and external drives." },
+            { os: "Windows", label: "Check drive health", command: "Get-PhysicalDisk | Select FriendlyName,MediaType,HealthStatus,OperationalStatus", explanation: "Reports overall disk health across internal and external drives." },
             { os: "macOS", label: "Verify SSD SMART status", command: "diskutil info disk0 | grep 'SMART Status'", explanation: "Shows Verified vs Failing SMART status." },
             { os: "Linux", label: "Check TRIM & space", command: "systemctl status fstrim.timer --no-pager && df -h /", explanation: "Confirms periodic SSD TRIM timer and root free capacity." },
           ],
@@ -404,7 +404,7 @@ export const maintenancePath: SeedLearningPath = {
             { title: "Linux Power Daemons", detail: "power-profiles-daemon / tuned / TLP tune CPU governors (EPP) and PCIe ASPM on battery.", metric: "powerprofilesctl" },
           ],
           cliCommands: [
-            { os: "Windows", label: "Check available sleep states", command: "powercfg /a && powercfg /lastwake", explanation: "Shows supported standby states and what last woke your PC." },
+            { os: "Windows", label: "Check available sleep states", command: "powercfg /a; powercfg /lastwake", explanation: "Shows supported standby states and what last woke your PC." },
             { os: "macOS", label: "See apps preventing sleep", command: "pmset -g assertions | head -n 25", explanation: "Reveals exact process holding PreventUserIdleSystemSleep locks." },
             { os: "Linux", label: "Slowest boot services", command: "systemd-analyze blame | head -n 12", explanation: "Lists the top services slowing Linux startup time." },
           ],
@@ -608,7 +608,7 @@ export const maintenancePath: SeedLearningPath = {
             { title: "Ventoy / Official Media", detail: "Official MS Media Creation Tool / BalenaEtcher / Fedora Media Writer write verified bootable USBs.", metric: "Verify SHA-256" },
           ],
           cliCommands: [
-            { os: "Windows", label: "Repair system files (Admin)", command: "DISM /Online /Cleanup-Image /RestoreHealth && sfc /scannow", explanation: "Official Microsoft two-step system integrity repair." },
+            { os: "Windows", label: "Repair system files (Admin)", command: "DISM /Online /Cleanup-Image /RestoreHealth; sfc /scannow", explanation: "Official Microsoft two-step system integrity repair." },
             { os: "macOS", label: "Check recovery/disk health", command: "diskutil verifyVolume /", explanation: "Runs live read-only APFS structure verification." },
             { os: "Linux", label: "Check systemd boot errors", command: "systemctl --failed && journalctl -p 3 -xb | tail -n 15", explanation: "Identifies exact failing services or filesystem errors." },
           ],

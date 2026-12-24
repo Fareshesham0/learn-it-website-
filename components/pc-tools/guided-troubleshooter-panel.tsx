@@ -193,13 +193,16 @@ export function GuidedTroubleshooterPanel({
     );
   };
 
+  // A second tap while the first is on its way would save the report twice
+  const [saving, setSaving] = useState(false);
   const handleSaveSession = async () => {
-    if (!flow || !currentNode) return;
+    if (!flow || !currentNode || saving) return;
     const status = currentNode.isTerminal
       ? currentNode.terminalStatus ?? "technician_handoff"
       : "in_progress";
 
     if (authenticated) {
+      setSaving(true);
       const res = await saveTroubleshootingSessionAction({
         id: editingSessionId,
         flowSlug: flow.slug,
@@ -209,6 +212,7 @@ export function GuidedTroubleshooterPanel({
         answers,
         summary: handoffSummary,
       }).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", session: undefined }));
+      setSaving(false);
       setSaveMsg(res.message);
       if (res.ok && res.session) {
         setSessions((prev) => [res.session!, ...prev.filter((s) => s.id !== res.session!.id)]);
@@ -370,8 +374,8 @@ export function GuidedTroubleshooterPanel({
             }}>
               <RotateCcw size={13} aria-hidden="true" /> Restart
             </button>
-            <button type="button" className="pc-tools-handoff-btn" onClick={() => void handleSaveSession()}>
-              <Save size={13} aria-hidden="true" /> Save session
+            <button type="button" className="pc-tools-handoff-btn" disabled={saving} onClick={() => void handleSaveSession()}>
+              <Save size={13} aria-hidden="true" /> {saving ? "Saving..." : "Save session"}
             </button>
           </div>
         </div>

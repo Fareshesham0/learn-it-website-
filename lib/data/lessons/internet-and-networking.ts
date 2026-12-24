@@ -193,7 +193,7 @@ export const internetAndNetworkingPath: SeedLearningPath = {
           ],
           cliCommands: [
             { os: "Windows", label: "Live Wi-Fi link telemetry", command: "netsh wlan show interfaces", explanation: "Shows radio type (802.11ax/be), signal %, channel, and Tx/Rx link rates." },
-            { os: "macOS", label: "Option-click or wdutil", command: "networksetup -getairportnetwork en0", explanation: "Reports active Wi-Fi interface SSID; Option-click Wi-Fi icon shows full RSSI/noise dBm." },
+            { os: "macOS", label: "Wi-Fi link details", command: "system_profiler SPAirPortDataType | head -n 30", explanation: "Shows the connected network, band, channel and signal. Option-click the Wi-Fi icon for a live view." },
             { os: "Linux", label: "Check Wi-Fi link & bitrate", command: "iw dev | awk '/Interface/{print $2}' | xargs -r -I{} iw dev {} link", explanation: "Prints connected AP frequency, dBm RSSI, and MCS bitrate." },
           ],
           deepDiveNotes: [
@@ -295,7 +295,7 @@ export const internetAndNetworkingPath: SeedLearningPath = {
           cliCommands: [
             { os: "Windows", label: "Check NIC link speed", command: "Get-NetAdapter | Format-Table Name,Status,LinkSpeed", explanation: "Shows exact wired/wireless link speed to spot degraded 100 Mbps cables." },
             { os: "macOS", label: "Active interface IP & speed", command: "ifconfig en0 | grep -E 'status|media|inet '", explanation: "Checks negotiated Ethernet media rate and IPv4 assignment." },
-            { os: "Linux", label: "Wired speed check", command: "ip -br link && ip -br addr", explanation: "Lists active interfaces, UP/DOWN states, and local LAN IP addresses." },
+            { os: "Linux", label: "Network adapters and addresses", command: "ip -br link && ip -br addr", explanation: "Lists active interfaces, UP/DOWN states, and local LAN IP addresses." },
           ],
           deepDiveNotes: [
             "Keep router firmware auto-updated — CISA regularly warns about botnets targeting unpatched home/SOHO routers.",
@@ -501,7 +501,7 @@ export const internetAndNetworkingPath: SeedLearningPath = {
             { title: "SameSite Cookies", detail: "Lax/Strict SameSite + HttpOnly + Secure flags mitigate CSRF and XSS session theft.", metric: "OWASP baseline" },
           ],
           cliCommands: [
-            { os: "Windows", label: "Check TLS cert via curl", command: "curl.exe -sI https://example.com | Select-Object -First 8", explanation: "Verifies live HTTPS response headers cleanly." },
+            { os: "Windows", label: "Check the site answers over HTTPS", command: "curl.exe -sI https://example.com | Select-Object -First 8", explanation: "Verifies live HTTPS response headers cleanly." },
             { os: "macOS", label: "Inspect server certificate dates", command: "echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null | openssl x509 -noout -dates -subject", explanation: "Prints certificate subject and exact valid date window." },
             { os: "Linux", label: "Check NTP clock sync", command: "timedatectl status && date -u", explanation: "Confirms accurate UTC time required for X.509 validation." },
           ],
@@ -707,7 +707,7 @@ export const internetAndNetworkingPath: SeedLearningPath = {
           cliCommands: [
             { os: "Windows", label: "Test gateway vs DNS vs IP", command: "$gw=(Get-NetRoute -DestinationPrefix 0.0.0.0/0).NextHop; Test-Connection $gw -Count 4; Test-Connection 1.1.1.1 -Count 4", explanation: "Pings both your router and Cloudflare DNS in one step." },
             { os: "macOS", label: "Check Wi-Fi & bufferbloat", command: "networkQuality -c | head -n 20", explanation: "Outputs machine-readable throughput and idle/loaded latency." },
-            { os: "Linux", label: "Ping gateway + tracepath", command: "ip r | awk '/default/{print $3}' | xargs -I{} ping -c 5 {}", explanation: "Measures local hop stability directly to your default gateway." },
+            { os: "Linux", label: "Ping your router", command: "ip r | awk '/default/{print $3}' | xargs -I{} ping -c 5 {}", explanation: "Measures local hop stability directly to your default gateway." },
           ],
           deepDiveNotes: [
             "Note that some intermediate ISP routers rate-limit ICMP pings — packet loss ONLY counts if it persists to the FINAL destination hop!",

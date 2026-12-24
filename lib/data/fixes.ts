@@ -455,7 +455,7 @@ export const ALL_TROUBLESHOOTING_GUIDES: SeedTroubleshootingGuide[] = [
     steps: [
       { title: "Check a second device (phone vs laptop)", detail: "If every device in the house is offline, reboot Modem (unplug 30s → plug in → wait 2 min) THEN Router." },
       { title: "Test IP vs DNS in 5 seconds", detail: "Run `ping 1.1.1.1` (Windows: `-n 4`, Mac/Linux: `-c 4`). Replies succeed while sites fail? Flush DNS (`ipconfig /flushdns`) or test DNS 1.1.1.1 / 8.8.8.8!" },
-      { title: "Check for 169.254.x.x IP address", detail: "If your IP starts with 169.254, click Forget network → reconnect, or run `ipconfig /release && ipconfig /renew`." },
+      { title: "Check for 169.254.x.x IP address", detail: "If your IP starts with 169.254, click Forget network → reconnect, or run `ipconfig /release`, then `ipconfig /renew`." },
       { title: "Pause VPN or check hotel login portal", detail: "Disable any active VPN momentarily, or visit `http://neverssl.com` to trigger hotel/airport captive portal logins." },
     ],
     diagnostic_tags: ["wifi", "wi-fi", "no internet", "connected", "dns", "router", "network", "offline"],
@@ -631,7 +631,7 @@ export const ALL_TROUBLESHOOTING_GUIDES: SeedTroubleshootingGuide[] = [
     steps: [
       { title: "Confirm at least 25–40 GB free disk space", detail: "Major Windows/macOS upgrades fail silently or roll back if the OS drive is tight." },
       { title: "Unplug extra USB hubs & docks", detail: "Detach external drives, printers, and docks temporarily so old drivers don't interrupt upgrade reboot." },
-      { title: "Run OS Update Troubleshooter & DISM/SFC", detail: "Windows: Settings → System → Troubleshoot → Windows Update, then run `DISM /Online /Cleanup-Image /RestoreHealth && sfc /scannow`." },
+      { title: "Run OS Update Troubleshooter & DISM/SFC", detail: "Windows: Settings → System → Troubleshoot → Windows Update, then run `DISM /Online /Cleanup-Image /RestoreHealth`, then `sfc /scannow`." },
       { title: "Reset update cache only if still stuck", detail: "Linux: `sudo dpkg --configure -a && sudo apt -f install`. Windows: download official Installation Assistant." },
     ],
     diagnostic_tags: ["update stuck", "windows update", "rolling back", "undoing changes", "error", "software"],

@@ -128,7 +128,10 @@ export function UpgradeAssistantPanel({
     [profileName, existingParts, effectiveCustomParts, targetCategory, safeTargetSlug, catalog, market, retailers, dbOffers, fx],
   );
 
+  // A second tap while the first is on its way would save the PC twice
+  const [saving, setSaving] = useState(false);
   const handleSaveProfile = async () => {
+    if (saving) return;
     const clean = profileName.trim();
     if (!clean) {
       setSaveMsg({ ok: false, text: "Enter a name for your existing PC." });
@@ -142,7 +145,9 @@ export function UpgradeAssistantPanel({
     };
 
     if (authenticated) {
+      setSaving(true);
       const res = await saveExistingPcProfileAction(payload).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", profile: undefined }));
+      setSaving(false);
       setSaveMsg({ ok: res.ok, text: res.message });
       if (res.ok && res.profile) {
         setProfiles((prev) => [res.profile!, ...prev.filter((p) => p.id !== res.profile!.id)]);
@@ -291,8 +296,8 @@ export function UpgradeAssistantPanel({
               aria-label="Existing PC profile name"
               style={{ flex: 1, minWidth: 180, padding: "8px 11px", borderRadius: 10, border: "1px solid var(--color-control-border)", background: "var(--color-card)", color: "var(--color-text)" }}
             />
-            <button type="button" className="button button-secondary" onClick={() => void handleSaveProfile()}>
-              <Save size={14} aria-hidden="true" /> Save Existing PC
+            <button type="button" className="button button-secondary" disabled={saving} onClick={() => void handleSaveProfile()}>
+              <Save size={14} aria-hidden="true" /> {saving ? "Saving..." : "Save Existing PC"}
             </button>
           </div>
           {saveMsg && (

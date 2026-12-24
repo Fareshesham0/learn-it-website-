@@ -22,6 +22,8 @@ In Supabase **Authentication → URL Configuration**, set the local Site URL to 
 
 Run [`supabase/migrations/20260927000000_create_profiles.sql`](supabase/migrations/20260927000000_create_profiles.sql) in the Supabase SQL Editor (or apply it with your Supabase migration workflow). It creates only `public.profiles`, its signup trigger, and the policies/grants required for users to select and update their own profile. The trigger creates a profile row when Supabase Auth creates a user. Passwords remain managed by Supabase Auth.
 
+Run [`supabase/migrations/20261224020000_fix_lesson_commands.sql`](supabase/migrations/20261224020000_fix_lesson_commands.sql) too: it corrects commands in the Technical lessons and two repair guides.
+
 ## Live PC part prices
 
 A daily Vercel cron job (`/api/cron/refresh-prices`) looks up part prices at Newegg, Amazon, Best Buy, B&H and Micro Center through SerpApi's Google Shopping search. Each run checks a slice of the catalog; at the default 8 a day, all 79 parts are refreshed about every 10 days. Without the keys below, the app uses launch MSRPs. Other countries are estimated from the US price.
