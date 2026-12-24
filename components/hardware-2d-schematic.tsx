@@ -104,7 +104,7 @@ export function Hardware2DSchematic({
         <text x="118" y="46" className="schematic-sub">Desktop Case &amp; Airflow</text>
 
         <rect x="128" y="58" width="290" height="218" rx="12" className={cls("motherboard")} onClick={() => onSelectZone("motherboard")} />
-        <text x="142" y="78" className="schematic-sub">Motherboard (ATX)</text>
+        <text x="406" y="268" textAnchor="end" className="schematic-sub">Motherboard (ATX)</text>
 
         <g className={cls("ethernet")} onClick={() => onSelectZone("ethernet")}>
           <rect x="108" y="88" width="32" height="44" rx="4" className="schematic-part" />
