@@ -1,9 +1,9 @@
 "use server";
 
-import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { applyLivePrices } from "@/lib/pc-live-prices";
+import { cleanText, importedItemId, MAX_GUEST_ITEMS, pastDate, type GuestImportResult } from "@/lib/guest-import";
 import { SAVED_BUILD_COLUMNS } from "@/lib/saved-builds";
 import { ALL_PART_CATEGORIES, evaluatePcBuild, type PcPartRecord } from "@/lib/pc-compatibility";
 import type { Json, PcBuildPartsMap, PcBuildStatus, PcPartCategory } from "@/lib/supabase/database.types";
@@ -130,27 +130,14 @@ export async function deletePcBuildAction(id: string): Promise<{ ok: boolean; me
   }
 }
 
-const MAX_GUEST_BUILDS = 30;
-
-/** Same guest build and account always give the same id, so importing twice can't make copies. */
-function importedBuildId(userId: string, localId: string): string {
-  const hex = createHash("sha256").update(`${userId}:${localId}`).digest("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
-}
-
-function pastDate(value: unknown): string {
-  const time = typeof value === "string" ? Date.parse(value) : NaN;
-  return new Date(Number.isFinite(time) ? Math.min(time, Date.now()) : Date.now()).toISOString();
-}
-
 /**
  * Moves builds saved in the browser before signing in to the account. The input comes from
  * browser storage, so nothing in it is trusted.
  */
 export async function importGuestBuildsAction(
   guestBuilds: SavedPcBuildRow[],
-): Promise<{ ok: boolean; builds: SavedPcBuildRow[]; importedLocalIds: string[] }> {
-  const failed = { ok: false, builds: [], importedLocalIds: [] };
+): Promise<GuestImportResult<SavedPcBuildRow>> {
+  const failed = { ok: false, items: [], importedLocalIds: [] };
   if (!Array.isArray(guestBuilds)) return failed;
 
   try {
@@ -171,7 +158,7 @@ export async function importGuestBuildsAction(
     const currencyByMarket = new Map((marketRows ?? []).map((m) => [m.country_code, m.currency_code]));
 
     const importedLocalIds: string[] = [];
-    const rows = guestBuilds.slice(0, MAX_GUEST_BUILDS).flatMap((guest) => {
+    const rows = guestBuilds.slice(0, MAX_GUEST_ITEMS).flatMap((guest) => {
       const localId = guest?.id;
       if (typeof localId !== "string" || !localId) return [];
       const parts: PcBuildPartsMap = {};
@@ -187,10 +174,10 @@ export async function importGuestBuildsAction(
       const budget = Number(guest.target_budget);
       importedLocalIds.push(localId);
       return [{
-        id: importedBuildId(user.id, localId),
+        id: importedItemId(user.id, localId),
         user_id: user.id,
-        name: (typeof guest.name === "string" && guest.name.trim().slice(0, 120)) || "My PC build",
-        notes: typeof guest.notes === "string" ? guest.notes.trim().slice(0, 2000) || null : null,
+        name: cleanText(guest.name, 120) ?? "My PC build",
+        notes: cleanText(guest.notes, 2000),
         parts: parts as unknown as Json,
         compatibility_status: report.status,
         estimated_wattage: report.estimatedWattage,
@@ -213,8 +200,9 @@ export async function importGuestBuildsAction(
       .select(SAVED_BUILD_COLUMNS)
       .eq("user_id", user.id)
       .order("updated_at", { ascending: false });
+    revalidatePath("/build");
     revalidatePath("/profile");
-    return { ok: true, builds: (data ?? []) as unknown as SavedPcBuildRow[], importedLocalIds };
+    return { ok: true, items: (data ?? []) as unknown as SavedPcBuildRow[], importedLocalIds };
   } catch {
     return failed;
   }

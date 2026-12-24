@@ -19,8 +19,11 @@ import {
 import { awardActivityXpAction } from "@/app/actions/gamification";
 import {
   deleteTroubleshootingSessionAction,
+  importGuestSessionsAction,
   saveTroubleshootingSessionAction,
 } from "@/app/actions/pc-tools";
+import { useGuestImport } from "@/components/use-guest-import";
+import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { TroubleshootingStepDiagram } from "@/components/pc-tools/troubleshooting-step-diagram";
 import {
@@ -63,6 +66,7 @@ export function GuidedTroubleshooterPanel({
   const [deviceNotes, setDeviceNotes] = useState("");
   const [copied, setCopied] = useState(false);
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
+  const [importNotice, setImportNotice] = useState<string | null>(null);
   const [xpNotice, setXpNotice] = useState<string | null>(null);
   const [sessions, setSessions] = useState<TroubleshootingSessionRecord[]>(initialSessions);
   const [editingSessionId, setEditingSessionId] = useState<string | undefined>(undefined);
@@ -70,14 +74,19 @@ export function GuidedTroubleshooterPanel({
   useEffect(() => {
     if (authenticated) return;
     queueMicrotask(() => {
-      try {
-        const raw = window.localStorage.getItem(LOCAL_SESSIONS_KEY);
-        if (raw) setSessions(JSON.parse(raw) as TroubleshootingSessionRecord[]);
-      } catch {
-        // Ignore.
-      }
+      setSessions(readGuestItems<TroubleshootingSessionRecord>(LOCAL_SESSIONS_KEY));
     });
   }, [authenticated]);
+
+  useGuestImport<TroubleshootingSessionRecord>({
+    storageKey: LOCAL_SESSIONS_KEY,
+    authenticated,
+    importItems: importGuestSessionsAction,
+    onImported: (items, count) => {
+      setSessions(items);
+      setImportNotice(`${count === 1 ? "The report" : `The ${count} reports`} you saved before signing in ${count === 1 ? "is" : "are"} now in your account.`);
+    },
+  });
 
   const startFlow = (f: TroubleshootingFlow) => {
     setFlow(f);
@@ -214,11 +223,7 @@ export function GuidedTroubleshooterPanel({
     };
     setSessions((prev) => {
       const next = [rec, ...prev.filter((s) => s.id !== rec.id)];
-      try {
-        window.localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore.
-      }
+      writeGuestItems(LOCAL_SESSIONS_KEY, next);
       return next;
     });
     setEditingSessionId(rec.id);
@@ -232,11 +237,7 @@ export function GuidedTroubleshooterPanel({
     setSessions((prev) => {
       const next = prev.filter((s) => s.id !== id);
       if (!authenticated) {
-        try {
-          window.localStorage.setItem(LOCAL_SESSIONS_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore.
-        }
+        writeGuestItems(LOCAL_SESSIONS_KEY, next);
       }
       return next;
     });
@@ -282,6 +283,7 @@ export function GuidedTroubleshooterPanel({
         {sessions.length > 0 && (
           <div className="pc-tools-card">
             <h3>Saved Diagnostic Sessions ({sessions.length})</h3>
+            {importNotice && <p className="auth-message auth-message-success" role="status">{importNotice}</p>}
             <div style={{ display: "grid", gap: 8 }}>
               {sessions.map((s) => (
                 <div key={s.id} className="pct-finding-card is-compatible" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>

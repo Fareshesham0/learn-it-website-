@@ -11,11 +11,11 @@ import {
   FALLBACK_FX_SOURCE,
 } from "@/lib/data/markets";
 import { applyLivePrices } from "@/lib/pc-live-prices";
+import { PC_PROFILE_COLUMNS, toExistingPcProfile } from "@/lib/existing-pc-profile";
 import { SAVED_BUILD_COLUMNS } from "@/lib/saved-builds";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type {
   BenchmarkRecord,
-  CustomPartSpec,
   ExchangeRateInfo,
   ExistingPcProfileData,
   MarketConfig,
@@ -24,7 +24,6 @@ import type {
   RetailerConfig,
   TroubleshootingSessionRecord,
 } from "@/lib/pc-tools-types";
-import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import type { SavedPcBuildRow } from "@/app/actions/builds";
 
@@ -131,7 +130,7 @@ export default async function BuildPage({
           .order("updated_at", { ascending: false }),
         supabase
           .from("existing_pc_profiles")
-          .select("id, name, parts, notes, updated_at")
+          .select(PC_PROFILE_COLUMNS)
           .eq("user_id", user.id)
           .order("updated_at", { ascending: false }),
         supabase
@@ -142,24 +141,7 @@ export default async function BuildPage({
       ]);
 
       savedBuilds = (buildsData ?? []) as unknown as SavedPcBuildRow[];
-      existingProfiles = (profileData ?? []).map((row) => {
-        const raw = (row.parts ?? {}) as Record<string, unknown>;
-        const customParts = (raw.__customParts ?? {}) as Partial<Record<PcPartCategory, CustomPartSpec>>;
-        const cleanParts: PcBuildPartsMap = {};
-        for (const [k, v] of Object.entries(raw)) {
-          if (k !== "__customParts" && typeof v === "string") {
-            cleanParts[k as PcPartCategory] = v;
-          }
-        }
-        return {
-          id: row.id,
-          name: row.name,
-          parts: cleanParts,
-          customParts,
-          notes: row.notes,
-          updatedAt: row.updated_at,
-        };
-      });
+      existingProfiles = (profileData ?? []).map(toExistingPcProfile);
       sessions = (sessionData ?? []) as unknown as TroubleshootingSessionRecord[];
     }
   } catch {

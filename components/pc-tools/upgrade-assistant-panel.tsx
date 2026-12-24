@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, HelpCircle, Save, Trash2, Wrench, XCircle } from "lucide-react";
-import { deleteExistingPcProfileAction, saveExistingPcProfileAction } from "@/app/actions/pc-tools";
+import { deleteExistingPcProfileAction, importGuestPcProfilesAction, saveExistingPcProfileAction } from "@/app/actions/pc-tools";
+import { useGuestImport } from "@/components/use-guest-import";
+import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { ExplodedCaseDiagram } from "@/components/pc-tools/exploded-case-diagram";
 import { ALL_PART_CATEGORIES, type PcPartRecord } from "@/lib/pc-compatibility";
@@ -73,14 +75,19 @@ export function UpgradeAssistantPanel({
   useEffect(() => {
     if (authenticated) return;
     queueMicrotask(() => {
-      try {
-        const raw = window.localStorage.getItem(LOCAL_PROFILES_KEY);
-        if (raw) setProfiles(JSON.parse(raw) as ExistingPcProfileData[]);
-      } catch {
-        // Ignore storage errors.
-      }
+      setProfiles(readGuestItems<ExistingPcProfileData>(LOCAL_PROFILES_KEY));
     });
   }, [authenticated]);
+
+  useGuestImport<ExistingPcProfileData>({
+    storageKey: LOCAL_PROFILES_KEY,
+    authenticated,
+    importItems: importGuestPcProfilesAction,
+    onImported: (items, count) => {
+      setProfiles(items);
+      setSaveMsg({ ok: true, text: `${count === 1 ? "The PC" : `The ${count} PCs`} you saved before signing in ${count === 1 ? "is" : "are"} now in your account.` });
+    },
+  });
 
   const effectiveCustomParts = useMemo(() => {
     const next: Partial<Record<PcPartCategory, CustomPartSpec>> = { ...customParts };
@@ -151,11 +158,7 @@ export function UpgradeAssistantPanel({
     };
     setProfiles((prev) => {
       const next = [saved, ...prev.filter((p) => p.id !== saved.id)];
-      try {
-        window.localStorage.setItem(LOCAL_PROFILES_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore.
-      }
+      writeGuestItems(LOCAL_PROFILES_KEY, next);
       return next;
     });
     setEditingProfileId(saved.id);
@@ -171,11 +174,7 @@ export function UpgradeAssistantPanel({
     setProfiles((prev) => {
       const next = prev.filter((p) => p.id !== id);
       if (!authenticated) {
-        try {
-          window.localStorage.setItem(LOCAL_PROFILES_KEY, JSON.stringify(next));
-        } catch {
-          // Ignore.
-        }
+        writeGuestItems(LOCAL_PROFILES_KEY, next);
       }
       return next;
     });
@@ -312,6 +311,12 @@ export function UpgradeAssistantPanel({
                       setProfileName(prof.name);
                       setExistingParts(prof.parts);
                       setCustomParts(prof.customParts ?? {});
+                      const savedCase = prof.customParts?.case;
+                      setUseCustomCase(Boolean(savedCase));
+                      if (savedCase) {
+                        setCustomCaseName(savedCase.label);
+                        setCustomCaseMaxGpu(String(savedCase.specs.maxGpuLengthMm ?? ""));
+                      }
                       setEditingProfileId(prof.id);
                     }}
                   >

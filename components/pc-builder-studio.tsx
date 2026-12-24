@@ -27,6 +27,8 @@ import {
   Zap,
 } from "lucide-react";
 import { PartArt } from "@/components/site-ui";
+import { useGuestImport } from "@/components/use-guest-import";
+import { readGuestItems, writeGuestItems } from "@/lib/guest-storage";
 import { ZONE_ART } from "@/lib/part-art";
 import { deletePcBuildAction, importGuestBuildsAction, savePcBuildAction, type SavedPcBuildRow } from "@/app/actions/builds";
 import { BottleneckAnalyzerPanel } from "@/components/pc-tools/bottleneck-analyzer-panel";
@@ -144,24 +146,6 @@ function formatSpecsLine(part: PcPartRecord): string {
   if (part.category === "cooler") return `${s.coolerType} · ${s.coolerType === "Air" ? `${s.heightMm}mm tall` : `${s.radiatorMm}mm AIO`} · Up to ${s.maxTdpW}W`;
   if (part.category === "case") return `${s.formFactor} · GPU ≤${s.maxGpuLengthMm}mm · Cooler ≤${s.maxCoolerHeightMm}mm · PSU: ${(s.supportedPsuFormFactors ?? []).join("/")}`;
   return "";
-}
-
-function readGuestBuilds(): SavedPcBuildRow[] {
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem(LOCAL_BUILDS_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeGuestBuilds(builds: SavedPcBuildRow[]) {
-  try {
-    if (builds.length > 0) window.localStorage.setItem(LOCAL_BUILDS_KEY, JSON.stringify(builds));
-    else window.localStorage.removeItem(LOCAL_BUILDS_KEY);
-  } catch {
-    // Storage is full or blocked; the builds still work until the page closes.
-  }
 }
 
 export function PcBuilderStudio({
@@ -318,7 +302,7 @@ export function PcBuilderStudio({
   const openedFromUrl = useRef(false);
   useEffect(() => {
     queueMicrotask(() => {
-      const builds = authenticated ? initialBuilds : readGuestBuilds();
+      const builds = authenticated ? initialBuilds : readGuestItems<SavedPcBuildRow>(LOCAL_BUILDS_KEY);
       if (!authenticated) setSavedBuilds(builds);
       const match = loadBuildId && !openedFromUrl.current && builds.find((b) => b.id === loadBuildId);
       if (match) {
@@ -328,30 +312,17 @@ export function PcBuilderStudio({
     });
   }, [authenticated, initialBuilds, loadBuildId, openBuild]);
 
-  // After signing in, move builds saved as a guest into the account
-  const importing = useRef(false);
-  useEffect(() => {
-    if (!authenticated || importing.current) return;
-    const guestBuilds = readGuestBuilds();
-    if (guestBuilds.length === 0) return;
-    importing.current = true;
-    void importGuestBuildsAction(guestBuilds)
-      .then((res) => {
-        if (!res.ok) return;
-        const moved = new Set(res.importedLocalIds);
-        writeGuestBuilds(readGuestBuilds().filter((b) => !moved.has(b.id)));
-        setSavedBuilds(res.builds);
-        setImportNotice(
-          `${moved.size === 1 ? "The build" : `The ${moved.size} builds`} you saved before signing in ${moved.size === 1 ? "is" : "are"} now in your account.`,
-        );
-      })
-      .catch(() => {
-        // Still in this browser, so the next visit tries again.
-      })
-      .finally(() => {
-        importing.current = false;
-      });
-  }, [authenticated]);
+  useGuestImport<SavedPcBuildRow>({
+    storageKey: LOCAL_BUILDS_KEY,
+    authenticated,
+    importItems: importGuestBuildsAction,
+    onImported: (builds, count) => {
+      setSavedBuilds(builds);
+      setImportNotice(
+        `${count === 1 ? "The build" : `The ${count} builds`} you saved before signing in ${count === 1 ? "is" : "are"} now in your account.`,
+      );
+    },
+  });
 
   const bySlug = useMemo(() => new Map(catalog.map((p) => [p.slug, p])), [catalog]);
   const report = useMemo(() => evaluatePcBuild(partsMap, catalog), [partsMap, catalog]);
@@ -478,7 +449,7 @@ export function PcBuilderStudio({
     };
     setSavedBuilds((prev) => {
       const next = [localBuild, ...prev.filter((b) => b.id !== localBuild.id)];
-      writeGuestBuilds(next);
+      writeGuestItems(LOCAL_BUILDS_KEY, next);
       return next;
     });
     setEditingBuildId(localBuild.id);
@@ -496,7 +467,7 @@ export function PcBuilderStudio({
     }
     setSavedBuilds((prev) => {
       const next = prev.filter((b) => b.id !== id);
-      if (!authenticated) writeGuestBuilds(next);
+      if (!authenticated) writeGuestItems(LOCAL_BUILDS_KEY, next);
       return next;
     });
     if (editingBuildId === id) setEditingBuildId(undefined);
