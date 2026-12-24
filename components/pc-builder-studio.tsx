@@ -791,6 +791,7 @@ export function PcBuilderStudio({
                   onSelectCategory={(cat) => {
                     setSelectedCategory(cat);
                     setBrandFilter("All");
+                      setPartSearch("");
                   }}
                 />
               ) : (
@@ -804,6 +805,7 @@ export function PcBuilderStudio({
                   onSelectCategory={(cat) => {
                     setSelectedCategory(cat);
                     setBrandFilter("All");
+                      setPartSearch("");
                   }}
                 />
               )}
@@ -871,6 +873,7 @@ export function PcBuilderStudio({
                       onClick={() => {
                         setSelectedCategory(c.key);
                         setBrandFilter("All");
+                      setPartSearch("");
                       }}
                     >
                       <span className="slot-tab-cat">{c.short}</span>
