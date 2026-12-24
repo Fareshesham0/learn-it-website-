@@ -404,10 +404,10 @@ function detectCluster(text: string): string | null {
   if (hasWord(l, "blue screen|bsod|stop code|crash|boot loop|no bootable|bitlocker|windows updates?") || /\b(not|won'?t|doesn'?t|can'?t) boot/.test(l)) return "bsod";
   if (hasWord(l, "hdmi|displayport|dp|vga|dvi|projector|second screen|dual monitor|external display|display cable|video signal|tv|black screen|no signal|blank screen|flicker|60 ?hz|monitor|backlight")) return "display";
   if (hasWord(l, "not charging|battery|batteries|charger|drain|unplugged") || /plugged in.*\bnot\b|\b0%/.test(l)) return "battery";
-  if (hasWord(l, "wi-?fi|no internet|slow internet|disconnect|bluetooth|router|dns")) return "wifi";
+  if (hasWord(l, "wi-?fi|no internet|slow internet|disconnect|bluetooth|airpod|router|dns")) return "wifi";
   if (hasWord(l, "no sound|audio|mic|microphone|speaker|headphone|earbud|keyboard|trackpad|usb")) return "peripheral";
   if (hasWord(l, "slow|lag|laggy|lagging|freeze|freezing|frozen|full|storage|clicking|new ssd")) return "performance";
-  if (hasWord(l, "ram|memory upgrade|xmp|expo|cmos") || /\bclock\b.*\b(reset|wrong)/.test(l)) return "hardware";
+  if (hasWord(l, "ram|memory upgrade|xmp|expo|cmos") || /\b(clock|time|date)\b.*\b(reset|wrong)/.test(l)) return "hardware";
   return null;
 }
 
@@ -472,11 +472,12 @@ const FIX_HINTS: [string, string, number][] = [
   ["hdmi|displayport|usb-c|external|second screen|dual monitor|tv|projector", "external-monitor-not-detected-usbc", 14],
   ["external|tv|backlight|flashlight", "laptop-black-screen-external-test", 12],
   ["flicker|60 ?hz|refresh rate", "screen-flickering-or-stuck-60hz", 18],
-  ["stuck (?:at|on) 80%?|not charging|plugged in", "laptop-plugged-in-not-charging", 20],
+  ["stuck (?:at|on) 80%?|not charging|(?:won't|doesn't|not|stopped) charg(?:e|ing)|plugged in", "laptop-plugged-in-not-charging", 20],
   ["overnight|bag|sleep", "battery-drains-fast-overnight", 20],
   ["dns|169\\.254|no internet", "wifi-connected-no-internet", 20],
   ["disconnect|dropping|drops", "wifi-keeps-disconnecting", 32],
-  ["bluetooth|headphone|earbud|muffled", "bluetooth-not-pairing-or-stuttering", 24],
+  ["(?:added|adding|new|upgraded|installed|more) (?:my )?(?:ram|memory)|ram upgrade", "ram-upgrade-no-boot-or-wrong-speed", 26],
+  ["bluetooth|headphone|earbud|airpod|muffled", "bluetooth-not-pairing-or-stuttering", 24],
   ["bitlocker|48.?digit|recovery key", "bitlocker-recovery-key-screen", 26],
   ["clock|date|year|cmos|cr2032", "cmos-clock-reset-settings-lost", 26],
 ];
@@ -500,9 +501,11 @@ function scoreFix(
     .toLowerCase();
 
   for (const t of terms) {
-    if (fix.diagnostic_tags.some((tag) => matchesTerm(tag, t))) score += 5;
-    if (matchesTerm(fix.title, t)) score += 4;
-    if (matchesTerm(hay, t)) score += 2;
+    // Words the person typed count far more than related words added for them
+    const weight = matchesTerm(queryLower, t) ? 1 : 0.25;
+    if (fix.diagnostic_tags.some((tag) => matchesTerm(tag, t))) score += 5 * weight;
+    if (matchesTerm(fix.title, t)) score += 4 * weight;
+    if (matchesTerm(hay, t)) score += 2 * weight;
   }
 
   if (cluster && CLUSTER_CATEGORIES[cluster]) {
