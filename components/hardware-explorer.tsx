@@ -21,6 +21,7 @@ import { MotherboardConnectors } from "@/components/explore/motherboard-connecto
 import { VirtualPcAssembly } from "@/components/explore/virtual-pc-assembly";
 import { Hardware2DSchematic } from "@/components/hardware-2d-schematic";
 import dynamic from "next/dynamic";
+import { useUrlTab } from "@/components/use-url-tab";
 
 import { PartArt } from "@/components/site-ui";
 import { ZONE_ART } from "@/lib/part-art";
@@ -77,14 +78,12 @@ const LAB_TABS: { id: ExploreLabMode; label: string; badge?: string; icon: typeo
 export function HardwareExplorer({
   components,
   authenticated = false,
-  initialMode = "explorer",
 }: {
   components: HardwareRow[];
   authenticated?: boolean;
-  initialMode?: ExploreLabMode;
 }) {
   const { mode, setMode } = useLearningMode();
-  const [labMode, setLabMode] = useState<ExploreLabMode>(initialMode);
+  const [labMode, switchLabMode] = useUrlTab<ExploreLabMode>("mode", LAB_TABS.map((t) => t.id));
   const [device, setDevice] = useState<"desktop" | "laptop" | "ports">("desktop");
   const [viewMode, setViewMode] = useState<"3d" | "2d">("3d");
   const [exploded, setExploded] = useState(false);
@@ -92,16 +91,6 @@ export function HardwareExplorer({
   const [gameActive, setGameActive] = useState(false);
   const [gameIdx, setGameIdx] = useState(0);
   const [gameMsg, setGameMsg] = useState<string | null>(null);
-
-  const switchLabMode = (next: ExploreLabMode) => {
-    setLabMode(next);
-    if (typeof window !== "undefined") {
-      const url = new URL(window.location.href);
-      if (next === "explorer") url.searchParams.delete("mode");
-      else url.searchParams.set("mode", next);
-      window.history.replaceState({}, "", url.toString());
-    }
-  };
 
   const visibleComponents = useMemo(() => {
     if (device === "ports") {

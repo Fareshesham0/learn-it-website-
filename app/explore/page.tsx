@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import "@/app/pc-tools.css";
-import { HardwareExplorer, type ExploreLabMode, type HardwareRow } from "@/components/hardware-explorer";
+import { HardwareExplorer, type HardwareRow } from "@/components/hardware-explorer";
 import { PageIntro } from "@/components/site-ui";
 import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
@@ -11,25 +11,7 @@ export const metadata: Metadata = {
 };
 export const dynamic = "force-dynamic";
 
-const VALID_MODES = new Set<ExploreLabMode>([
-  "explorer",
-  "assembly",
-  "id-game",
-  "cables",
-  "laptop-teardown",
-  "motherboard",
-]);
-
-export default async function ExplorePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ mode?: string }>;
-}) {
-  const { mode } = await searchParams;
-  const initialMode: ExploreLabMode = mode && VALID_MODES.has(mode as ExploreLabMode)
-    ? (mode as ExploreLabMode)
-    : "explorer";
-
+export default async function ExplorePage() {
   let components: HardwareRow[] = [];
   let authenticated = false;
 
@@ -56,7 +38,7 @@ export default async function ExplorePage({
         description="Rotate 3D/2D models, build a virtual desktop PC from scratch, identify mystery parts, wire PSU/motherboard cables, practice safe laptop disassembly, and inspect motherboard headers."
       />
       {components.length > 0 ? (
-        <HardwareExplorer components={components} authenticated={authenticated} initialMode={initialMode} />
+        <HardwareExplorer components={components} authenticated={authenticated} />
       ) : (
         <LoadProblem what="The hardware models" />
       )}

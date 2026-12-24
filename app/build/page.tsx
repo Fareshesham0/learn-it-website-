@@ -19,7 +19,6 @@ import type {
   ExchangeRateInfo,
   ExistingPcProfileData,
   MarketConfig,
-  PcToolsTab,
   ProductOfferRecord,
   RetailerConfig,
   TroubleshootingSessionRecord,
@@ -34,26 +33,12 @@ export const metadata: Metadata = {
 };
 export const dynamic = "force-dynamic";
 
-const VALID_TABS = new Set<PcToolsTab>([
-  "builder",
-  "prices",
-  "upgrade",
-  "power",
-  "performance",
-  "bottleneck",
-  "troubleshoot",
-  "my-builds",
-]);
-
 export default async function BuildPage({
   searchParams,
 }: {
-  searchParams: Promise<{ build?: string; tool?: string; market?: string }>;
+  searchParams: Promise<{ build?: string; market?: string }>;
 }) {
-  const { build: loadBuildId, tool, market: initialMarketParam } = await searchParams;
-  const initialTab: PcToolsTab = tool && VALID_TABS.has(tool as PcToolsTab)
-    ? (tool as PcToolsTab)
-    : "builder";
+  const { build: loadBuildId, market: initialMarketParam } = await searchParams;
 
   let catalog: PcPartRecord[] = [];
   let savedBuilds: SavedPcBuildRow[] = [];
@@ -163,7 +148,6 @@ export default async function BuildPage({
           initialBuilds={savedBuilds}
           authenticated={authenticated}
           loadBuildId={loadBuildId}
-          initialTab={initialTab}
           initialMarketCode={initialMarketParam?.toUpperCase()}
           markets={markets}
           retailers={retailers}

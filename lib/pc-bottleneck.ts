@@ -447,7 +447,7 @@ export function analyzeBottleneck(
       resolution: spec.resolution,
       limiter: res.limiter,
       limiterTitle: LIMITER_TITLES[res.limiter],
-      shortReason: res.summary.split(/(?<=\.)\s/)[0],
+      shortReason: res.summary.match(/^.*?\.(?=\s|$)/)?.[0] ?? res.summary,
     };
   });
 
