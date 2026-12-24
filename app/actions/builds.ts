@@ -3,8 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { applyLivePrices } from "@/lib/pc-live-prices";
-import { evaluatePcBuild, type PcPartRecord } from "@/lib/pc-compatibility";
-import type { Json, PcBuildPartsMap, PcBuildStatus } from "@/lib/supabase/database.types";
+import { cleanText, importedItemId, MAX_GUEST_ITEMS, pastDate, type GuestImportResult } from "@/lib/guest-import";
+import { SAVED_BUILD_COLUMNS } from "@/lib/saved-builds";
+import { ALL_PART_CATEGORIES, evaluatePcBuild, type PcPartRecord } from "@/lib/pc-compatibility";
+import type { Json, PcBuildPartsMap, PcBuildStatus, PcPartCategory } from "@/lib/supabase/database.types";
 
 export type SavedPcBuildRow = {
   id: string;
@@ -16,6 +18,11 @@ export type SavedPcBuildRow = {
   total_price_usd: number;
   created_at: string;
   updated_at: string;
+  /** Missing on guest builds saved by older versions of the site. */
+  market_code?: string;
+  currency_code?: string;
+  target_budget?: number | null;
+  selected_offers?: Partial<Record<PcPartCategory, string>>;
 };
 
 export async function savePcBuildAction(input: {
@@ -67,7 +74,7 @@ export async function savePcBuildAction(input: {
         })
         .eq("id", input.id)
         .eq("user_id", user.id)
-        .select("id, name, notes, parts, compatibility_status, estimated_wattage, total_price_usd, created_at, updated_at")
+        .select(SAVED_BUILD_COLUMNS)
         .single();
       if (error || !data) return { ok: false, message: error?.message ?? "Could not update build." };
       revalidatePath("/build");
@@ -90,7 +97,7 @@ export async function savePcBuildAction(input: {
         target_budget: typeof input.targetBudget === "number" ? input.targetBudget : null,
         selected_offers: (input.selectedOffers ?? {}) as unknown as Json,
       })
-      .select("id, name, notes, parts, compatibility_status, estimated_wattage, total_price_usd, created_at, updated_at")
+      .select(SAVED_BUILD_COLUMNS)
       .single();
 
     if (error || !data) return { ok: false, message: error?.message ?? "Could not save build." };
@@ -120,5 +127,83 @@ export async function deletePcBuildAction(id: string): Promise<{ ok: boolean; me
     return { ok: true, message: "Build removed from My Builds." };
   } catch {
     return { ok: false, message: "Could not delete build right now." };
+  }
+}
+
+/**
+ * Moves builds saved in the browser before signing in to the account. The input comes from
+ * browser storage, so nothing in it is trusted.
+ */
+export async function importGuestBuildsAction(
+  guestBuilds: SavedPcBuildRow[],
+): Promise<GuestImportResult<SavedPcBuildRow>> {
+  const failed = { ok: false, items: [], importedLocalIds: [] };
+  if (!Array.isArray(guestBuilds)) return failed;
+
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return failed;
+
+    const [{ data: catalogRows }, { data: priceRows }, { data: marketRows }] = await Promise.all([
+      supabase
+        .from("pc_parts")
+        .select("id, slug, category, brand, model, price_usd, specs, official_url, summary, sort_order"),
+      supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
+      supabase.from("markets").select("country_code, currency_code"),
+    ]);
+    if (!catalogRows?.length) return failed;
+    const catalog = applyLivePrices(catalogRows as unknown as PcPartRecord[], priceRows);
+    const categoryBySlug = new Map(catalog.map((p) => [p.slug, p.category]));
+    const currencyByMarket = new Map((marketRows ?? []).map((m) => [m.country_code, m.currency_code]));
+
+    const importedLocalIds: string[] = [];
+    const rows = guestBuilds.slice(0, MAX_GUEST_ITEMS).flatMap((guest) => {
+      const localId = guest?.id;
+      if (typeof localId !== "string" || !localId) return [];
+      const parts: PcBuildPartsMap = {};
+      const offers: Partial<Record<PcPartCategory, string>> = {};
+      for (const { key } of ALL_PART_CATEGORIES) {
+        const slug = guest.parts?.[key];
+        if (typeof slug === "string" && categoryBySlug.get(slug) === key) parts[key] = slug;
+        const offer = guest.selected_offers?.[key];
+        if (typeof offer === "string" && offer.length <= 200) offers[key] = offer;
+      }
+      const report = evaluatePcBuild(parts, catalog);
+      const market = guest.market_code && currencyByMarket.has(guest.market_code) ? guest.market_code : "US";
+      const budget = Number(guest.target_budget);
+      importedLocalIds.push(localId);
+      return [{
+        id: importedItemId(user.id, localId),
+        user_id: user.id,
+        name: cleanText(guest.name, 120) ?? "My PC build",
+        notes: cleanText(guest.notes, 2000),
+        parts: parts as unknown as Json,
+        compatibility_status: report.status,
+        estimated_wattage: report.estimatedWattage,
+        total_price_usd: report.totalPriceUsd,
+        market_code: market,
+        currency_code: currencyByMarket.get(market) ?? "USD",
+        target_budget: guest.target_budget != null && budget > 0 && budget < 1e9 ? budget : null,
+        selected_offers: offers as unknown as Json,
+        created_at: pastDate(guest.created_at),
+        updated_at: pastDate(guest.updated_at),
+      }];
+    });
+    if (rows.length === 0) return failed;
+
+    const { error } = await supabase.from("pc_builds").upsert(rows, { onConflict: "id", ignoreDuplicates: true });
+    if (error) return failed;
+
+    const { data } = await supabase
+      .from("pc_builds")
+      .select(SAVED_BUILD_COLUMNS)
+      .eq("user_id", user.id)
+      .order("updated_at", { ascending: false });
+    revalidatePath("/build");
+    revalidatePath("/profile");
+    return { ok: true, items: (data ?? []) as unknown as SavedPcBuildRow[], importedLocalIds };
+  } catch {
+    return failed;
   }
 }

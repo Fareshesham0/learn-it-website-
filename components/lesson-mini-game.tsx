@@ -2,16 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, CheckCircle2, Gamepad2, RotateCcw, Sparkles } from "lucide-react";
+import { scrambledIndexes, seededShuffle } from "@/lib/shuffle";
 import type { LessonMiniGame } from "@/lib/supabase/database.types";
-
-function deterministicShuffle<T>(items: T[], seedOffset = 1): T[] {
-  const arr = [...items];
-  for (let i = arr.length - 1; i > 0; i -= 1) {
-    const j = (i * 3 + seedOffset) % (i + 1);
-    [arr[i], arr[j]] = [arr[j], arr[i]];
-  }
-  return arr;
-}
 
 export function LessonMiniGamePlayer({ game }: { game: LessonMiniGame }) {
   const [resetTick, setResetTick] = useState(0);
@@ -109,8 +101,8 @@ function SortGame({ game }: { game: Extract<LessonMiniGame, { type: "sort" }> })
 
 function MatchGame({ game }: { game: Extract<LessonMiniGame, { type: "match" }> }) {
   const rightChoices = useMemo(
-    () => deterministicShuffle(game.pairs.map((p, idx) => ({ idx, text: p.right })), 2),
-    [game.pairs],
+    () => scrambledIndexes(game.pairs.length, game.title).map((idx) => ({ idx, text: game.pairs[idx].right })),
+    [game.pairs, game.title],
   );
   const [selectedLeft, setSelectedLeft] = useState<number | null>(null);
   const [matched, setMatched] = useState<number[]>([]);
@@ -188,14 +180,7 @@ function MatchGame({ game }: { game: Extract<LessonMiniGame, { type: "match" }> 
 }
 
 function SequenceGame({ game }: { game: Extract<LessonMiniGame, { type: "sequence" }> }) {
-  const initialOrder = useMemo(() => {
-    const indexes = game.steps.map((_, i) => i);
-    const shuffled = deterministicShuffle(indexes, 1);
-    if (shuffled.every((v, i) => v === i) && shuffled.length >= 2) {
-      [shuffled[0], shuffled[1]] = [shuffled[1], shuffled[0]];
-    }
-    return shuffled;
-  }, [game.steps]);
+  const initialOrder = useMemo(() => scrambledIndexes(game.steps.length, game.title), [game.steps, game.title]);
 
   const [order, setOrder] = useState<number[]>(initialOrder);
   const [checked, setChecked] = useState<boolean | null>(null);
@@ -269,12 +254,16 @@ function SequenceGame({ game }: { game: Extract<LessonMiniGame, { type: "sequenc
 
 function ScenarioGame({ game }: { game: Extract<LessonMiniGame, { type: "scenario" }> }) {
   const [picked, setPicked] = useState<number | null>(null);
+  const options = useMemo(
+    () => seededShuffle(game.options.map((opt, idx) => ({ opt, idx })), game.title),
+    [game.options, game.title],
+  );
   const chosen = picked !== null ? game.options[picked] : null;
 
   return (
     <div className="mini-game-body">
       <div className="scenario-options">
-        {game.options.map((opt, idx) => (
+        {options.map(({ opt, idx }) => (
           <button
             key={opt.label}
             type="button"

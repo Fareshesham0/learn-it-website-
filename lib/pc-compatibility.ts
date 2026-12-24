@@ -469,6 +469,33 @@ export function evaluatePcBuild(
     mark(["cooler"], "warning");
   }
 
+  // Small cases take small power supplies, which only go up to 750 W. When none is strong
+  // enough, the case has to change, or the two PSU rules would keep undoing each other's fix.
+  const strongPsuFits = (types: string[]) =>
+    byCat("psu").some((p) => (p.specs.wattage ?? 0) >= recommendedPsuW && types.includes(p.specs.psuFormFactor ?? "ATX"));
+  const roomierCase = () =>
+    byCat("case").find(
+      (c) =>
+        strongPsuFits(c.specs.supportedPsuFormFactors ?? ["ATX"]) &&
+        (!mobo || (c.specs.supportedMoboFormFactors ?? []).includes(mobo.specs.formFactor as "ATX" | "Micro-ATX" | "Mini-ITX")) &&
+        (!gpu || (gpu.specs.lengthMm ?? 0) <= (c.specs.maxGpuLengthMm ?? 999)) &&
+        (!cooler ||
+          (cooler.specs.coolerType === "Air"
+            ? (cooler.specs.heightMm ?? 0) <= (c.specs.maxCoolerHeightMm ?? 999)
+            : (c.specs.supportedRadiatorsMm ?? []).includes(cooler.specs.radiatorMm ?? 240))),
+    );
+  const caseFix = (): AutoFixSuggestion | undefined => {
+    const roomy = roomierCase();
+    return roomy && {
+      actionLabel: `Switch case to ${roomy.brand} ${roomy.model}`,
+      category: "case",
+      replacementSlug: roomy.slug,
+      replacementName: `${roomy.brand} ${roomy.model}`,
+      brand: roomy.brand,
+      reason: `Has room for the ${recommendedPsuW} W power supply this build needs.`,
+    };
+  };
+
   // Rule 11: PSU form factor ↔ Case + Wattage + ATX 3.x / 12V-2x6
   if (psu && pcCase) {
     const supportedPsu = pcCase.specs.supportedPsuFormFactors ?? ["ATX"];
@@ -477,7 +504,7 @@ export function evaluatePcBuild(
         (p) =>
           supportedPsu.includes(p.specs.psuFormFactor ?? "ATX") &&
           (p.specs.wattage ?? 0) >= recommendedPsuW,
-      ) ?? byCat("psu").find((p) => supportedPsu.includes(p.specs.psuFormFactor ?? "ATX"));
+      );
       issues.push({
         id: "psu-form-factor",
         severity: "error",
@@ -493,7 +520,7 @@ export function evaluatePcBuild(
               brand: fixPsu.brand,
               reason: `Fits ${supportedPsu.join("/")} PSU bays cleanly.`,
             }
-          : undefined,
+          : caseFix(),
       });
       mark(["psu", "case"], "error");
     }
@@ -506,7 +533,9 @@ export function evaluatePcBuild(
         (p.specs.wattage ?? 0) >= recommendedPsuW &&
         allowedPsuTypes.includes(p.specs.psuFormFactor ?? "ATX") &&
         (gpu?.specs.powerConnector !== "12V-2x6" || p.specs.atx3),
-    ) ?? byCat("psu").find((p) => (p.specs.wattage ?? 0) >= recommendedPsuW);
+    ) ?? byCat("psu").find(
+      (p) => (p.specs.wattage ?? 0) >= recommendedPsuW && allowedPsuTypes.includes(p.specs.psuFormFactor ?? "ATX"),
+    );
     issues.push({
       id: "psu-wattage-low",
       severity: "error",
@@ -522,7 +551,7 @@ export function evaluatePcBuild(
             brand: fixPsu.brand,
             reason: `Provides ${fixPsu.specs.wattage} W with safe headroom.`,
           }
-        : undefined,
+        : caseFix(),
     });
     mark(["psu"], "error");
   }

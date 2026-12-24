@@ -1,9 +1,10 @@
 "use client";
 
 import Image from "next/image";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Award, CheckCircle2, HelpCircle, RotateCcw, XCircle } from "lucide-react";
 import { awardActivityXpAction } from "@/app/actions/gamification";
+import { seededShuffle } from "@/lib/shuffle";
 import { PART_ART_SIZE, quizArtSrc } from "@/lib/part-art";
 
 type IdRound = {
@@ -154,6 +155,14 @@ export function HardwareIdGame({ authenticated }: { authenticated: boolean }) {
   const [xpNotice, setXpNotice] = useState<string | null>(null);
 
   const round = ROUNDS[idx];
+  const choices = useMemo(
+    () => ({
+      names: seededShuffle(round.nameOptions, `${round.id}-name`),
+      purposes: seededShuffle(round.purposeOptions, `${round.id}-purpose`),
+      locations: seededShuffle(round.locationOptions, `${round.id}-location`),
+    }),
+    [round],
+  );
   const maxScore = ROUNDS.length * 3;
   const canCheck = Boolean(pickedName && pickedPurpose && pickedLocation && !submitted);
 
@@ -248,7 +257,7 @@ export function HardwareIdGame({ authenticated }: { authenticated: boolean }) {
           <fieldset className="hid-group">
             <legend>1. What component is this?</legend>
             <div className="hid-opts">
-              {round.nameOptions.map((opt) => (
+              {choices.names.map((opt) => (
                 <button
                   key={opt}
                   type="button"
@@ -265,7 +274,7 @@ export function HardwareIdGame({ authenticated }: { authenticated: boolean }) {
           <fieldset className="hid-group">
             <legend>2. What is its main job?</legend>
             <div className="hid-opts">
-              {round.purposeOptions.map((opt) => (
+              {choices.purposes.map((opt) => (
                 <button
                   key={opt}
                   type="button"
@@ -282,7 +291,7 @@ export function HardwareIdGame({ authenticated }: { authenticated: boolean }) {
           <fieldset className="hid-group">
             <legend>3. Where does it connect?</legend>
             <div className="hid-opts">
-              {round.locationOptions.map((opt) => (
+              {choices.locations.map((opt) => (
                 <button
                   key={opt}
                   type="button"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Sparkles, Stethoscope } from "lucide-react";
 import { FixStudio, type FixGuideRow } from "@/components/fix-studio";
 import { GuidedTroubleshooterPanel } from "@/components/pc-tools/guided-troubleshooter-panel";
@@ -8,18 +9,24 @@ import type { TroubleshootingSessionRecord } from "@/lib/pc-tools-types";
 
 export function FixHubTabs({
   guides,
-  initialGuideSlug,
   initialQuery,
   initialSessions,
   authenticated,
 }: {
   guides: FixGuideRow[];
-  initialGuideSlug?: string;
   initialQuery?: string;
   initialSessions: TroubleshootingSessionRecord[];
   authenticated: boolean;
 }) {
   const [tab, setTab] = useState<"ai-guides" | "decision-tree">("ai-guides");
+
+  // Opening a guide from the AI chat brings its tab to the front
+  const guide = useSearchParams().get("guide");
+  const [seenGuide, setSeenGuide] = useState(guide);
+  if (seenGuide !== guide) {
+    setSeenGuide(guide);
+    if (guide) setTab("ai-guides");
+  }
 
   return (
     <div>
@@ -52,7 +59,6 @@ export function FixHubTabs({
       ) : (
         <FixStudio
           guides={guides}
-          initialGuideSlug={initialGuideSlug}
           initialQuery={initialQuery}
         />
       )}

@@ -73,7 +73,7 @@
   /* One colour per area of the site, used for page banners and cards */
   --area-learn: #2b50d8;
   --area-explore: #c8440f;
-  --area-fix: #c9304a;
+  --area-fix: #c02a44;
   --area-build: #6a3fd1;
   --area-shortcuts: #ffc433;
   --radius-panel: 18px;
@@ -345,7 +345,7 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
 .explorer-steps p { margin: 0; color: var(--muted); font-size: var(--type-caption); }
 .lesson-signin-note { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; padding: 15px 18px; border: 1px solid var(--color-notice-border); border-radius: var(--radius-card); background: var(--color-notice-background); }
 .lesson-signin-note p { margin: 0; color: var(--color-notice-text); font-size: var(--type-label); }
-.lesson-signin-note a { color: var(--green-dark); font-size: var(--type-label); font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.lesson-signin-note a:not(.button-primary) { color: var(--green-dark); font-size: var(--type-label); font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
 .lesson-progress-controls { display: grid; justify-items: start; gap: 12px; margin-top: 18px; padding: 18px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); }
 .lesson-completed-state { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--muted); font-size: var(--type-label); }
 .lesson-progress-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
@@ -601,6 +601,11 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
 .feature-card .card-copy > span { color: inherit; font-size: 14px; }
 .feature-card .card-arrow, .feature-card:hover .card-arrow { color: inherit; }
 
+/* Keeps a scrolled-to section clear of the sticky header */
+.page-anchor { scroll-margin-top: 96px; }
+.message-actions { display: flex; flex-wrap: wrap; gap: 11px; }
+.message-code { margin-top: 18px; color: var(--muted); font-size: 13px; }
+
 /* Repeating lists of cards cycle through the section colours */
 :is(.path-catalog-card, .pc-tools-home-card):nth-child(6n + 1) { --area: var(--area-learn); --on-area: #fff; }
 :is(.path-catalog-card, .pc-tools-home-card):nth-child(6n + 2) { --area: var(--area-explore); --on-area: #fff; }
@@ -767,7 +772,7 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
 .chip-filter-row { display: flex; flex-wrap: wrap; gap: 7px; }
 .filter-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--color-chip-text); font-size: 12px; font-weight: 700; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
 .filter-chip:hover { border-color: var(--green); }
-.filter-chip.is-active { background: var(--mint); border-color: var(--green); color: var(--green-dark); }
+.filter-chip.is-active { background: var(--color-input-selected); border-color: var(--green); color: var(--green-dark); }
 .filter-chip.is-demo-chip { border-color: var(--color-warning); color: var(--color-warning); background: var(--color-warning-soft); }
 .source-inline-link { display: inline-flex; align-items: center; gap: 5px; color: var(--green); font-size: 12px; font-weight: 700; }
 .source-inline-link:hover { text-decoration: underline; }
@@ -979,8 +984,8 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
 .saved-build-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* ================= Troubleshooting Hub & Diagnostic AI ================= */
-.fix-studio { display: grid; gap: 26px; }
-.diag-ai-panel { display: grid; gap: 14px; padding: 20px; border: 1px solid var(--color-note-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-card); }
+.fix-studio { display: grid; grid-template-columns: minmax(0, 1fr); gap: 26px; }
+.diag-ai-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 20px; border: 1px solid var(--color-note-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-card); }
 .diag-ai-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .diag-ai-title { display: flex; align-items: center; gap: 12px; }
 .diag-ai-title .eyebrow { margin-bottom: 2px; }
@@ -1011,7 +1016,8 @@ rect.schematic-zone { fill: var(--color-surface-soft); stroke: var(--color-contr
 .diag-input-row textarea { max-height: 120px; padding: 8px 0; resize: none; overflow-y: auto; }
 @media (max-width: 680px) { .diag-rec-grid { grid-template-columns: 1fr; } }
 
-.fix-library-section { display: grid; gap: 14px; }
+.fix-library-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.fix-library-section .filter-select { min-width: 0; max-width: 100%; }
 .fix-filter-bars { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .fixes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .fix-card { display: grid; align-content: start; gap: 9px; padding: 17px; border: 1px solid var(--line); border-radius: var(--radius-card); background: var(--surface); text-align: left; cursor: pointer; transition: transform .16s ease, border-color .16s ease, box-shadow .16s ease; }

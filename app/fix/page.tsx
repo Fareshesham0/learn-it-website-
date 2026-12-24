@@ -15,9 +15,9 @@ export const dynamic = "force-dynamic";
 export default async function FixPage({
   searchParams,
 }: {
-  searchParams: Promise<{ guide?: string; q?: string }>;
+  searchParams: Promise<{ q?: string }>;
 }) {
-  const { guide, q } = await searchParams;
+  const { q } = await searchParams;
   let guides: FixGuideRow[] = [];
   let sessions: TroubleshootingSessionRecord[] = [];
   let authenticated = false;
@@ -55,7 +55,6 @@ export default async function FixPage({
       />
       <FixHubTabs
         guides={guides}
-        initialGuideSlug={guide}
         initialQuery={q}
         initialSessions={sessions}
         authenticated={authenticated}

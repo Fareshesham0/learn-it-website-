@@ -99,92 +99,84 @@ export function analyzePcUpgrade(
     });
   }
 
-  // Deterministic dependent upgrades from auto-fixable incompatibilities
+  // Work out what else has to change. The chosen part stays put; every clash is settled by swapping
+  // another part, until the whole PC works together or nothing sensible is left to swap.
   const dependentMap = new Map<PcPartCategory, DependentUpgradeItem>();
-  for (const finding of report.byStatus.incompatible) {
-    if (!finding.fix) continue;
-    // Do not suggest replacing the target part the user specifically picked
-    if (finding.fix.category === proposal.category) {
-      // Find the other affected category if we can recommend replacing the old component instead
-      const otherCat = finding.affectedCategories.find((c) => c !== proposal.category);
-      if (!otherCat || dependentMap.has(otherCat)) continue;
-      // Search catalog for a replacement of otherCat that fixes this rule
-      const targetPart = bySlug.get(proposal.targetSlug);
-      let alt: PcPartRecord | undefined;
-      if (otherCat === "motherboard" && targetPart?.category === "cpu") {
-        alt = catalog
-          .filter((p) => p.category === "motherboard" && p.specs.socket === targetPart.specs.socket)
-          .sort((a, b) => a.price_usd - b.price_usd)[0];
-      } else if (otherCat === "psu" && targetPart?.category === "gpu") {
-        alt = catalog
-          .filter(
-            (p) =>
-              p.category === "psu" &&
-              (p.specs.wattage ?? 0) >= (targetPart.specs.recommendedPsuW ?? 650),
-          )
-          .sort((a, b) => a.price_usd - b.price_usd)[0];
-      } else if (otherCat === "case" && targetPart?.category === "gpu") {
-        alt = catalog
-          .filter(
-            (p) =>
-              p.category === "case" &&
-              (p.specs.maxGpuLengthMm ?? 0) >= (targetPart.specs.lengthMm ?? 0),
-          )
-          .sort((a, b) => a.price_usd - b.price_usd)[0];
-      }
-      if (alt) {
-        const priceInfo = getPartPrice(alt, market, retailers, dbOffers, fx);
-        dependentMap.set(otherCat, {
-          category: otherCat,
-          currentLabel: prevLabelFor(otherCat),
-          recommendedSlug: alt.slug,
-          recommendedLabel: `${alt.brand} ${alt.model}`,
+  const planParts: PcBuildPartsMap = { ...mergedParts };
+  const planCustom = { ...mergedCustomParts };
+  const incompatibleIn = (parts: PcBuildPartsMap, custom: typeof planCustom) =>
+    evaluateStructuredCompatibility(parts, catalog, custom).byStatus.incompatible;
+
+  const maySwap = (cat: PcPartCategory) => {
+    if (cat === proposal.category || cat === "gpu" || cat === "storage") return false;
+    // A new processor only makes sense when the motherboard changes, never to suit a cooler or power supply
+    if (cat === "cpu") return proposal.category === "motherboard" || dependentMap.has("motherboard");
+    return true;
+  };
+
+  const pickReplacement = (cat: PcPartCategory): PcPartRecord | undefined => {
+    const custom = { ...planCustom };
+    delete custom[cat];
+    const settled = new Set<PcPartCategory>([proposal.category, ...dependentMap.keys()]);
+    const current = existingPc.parts[cat] ? bySlug.get(existingPc.parts[cat]) : undefined;
+    return catalog
+      .filter((p) => p.category === cat)
+      .map((part) => {
+        const { incompatible, conditional } = evaluateStructuredCompatibility({ ...planParts, [cat]: part.slug }, catalog, custom).byStatus;
+        const clashes = incompatible.filter((f) => f.affectedCategories.includes(cat));
+        return {
+          part,
+          withSettled: clashes.filter((f) => f.affectedCategories.some((c) => c !== cat && settled.has(c))).length,
+          clashes: clashes.length,
+          // Such as needing an adapter for the new graphics card's power plug
+          caveats: conditional.filter((f) => f.affectedCategories.includes(cat) && f.affectedCategories.includes(proposal.category)).length,
+          // Don't suggest less memory, or a much weaker processor, than the PC has now
+          downgrade: cat === "ram" && (part.specs.capacityGb ?? 0) < (current?.specs.capacityGb ?? 0) ? 1 : 0,
+          cost: cat === "cpu" && current ? Math.abs(part.price_usd - current.price_usd) : part.price_usd,
+        };
+      })
+      .filter((c) => c.withSettled === 0)
+      .sort((a, b) => a.clashes - b.clashes || a.downgrade - b.downgrade || a.caveats - b.caveats || a.cost - b.cost)[0]?.part;
+  };
+
+  for (let step = 0; step < 12; step += 1) {
+    const before = incompatibleIn(planParts, planCustom);
+    let swapped = false;
+    for (const finding of before) {
+      // Parts not yet touched first, so one swap isn't undone by the next
+      const options = finding.affectedCategories
+        .filter(maySwap)
+        .sort((a, b) => Number(dependentMap.has(a)) - Number(dependentMap.has(b)));
+      for (const cat of options) {
+        const part = pickReplacement(cat);
+        if (!part || part.slug === planParts[cat]) continue;
+        const nextCustom = { ...planCustom };
+        delete nextCustom[cat];
+        const stillThere = incompatibleIn({ ...planParts, [cat]: part.slug }, nextCustom).some((f) => f.rule_id === finding.rule_id);
+        if (stillThere) continue;
+        planParts[cat] = part.slug;
+        delete planCustom[cat];
+        const priceInfo = getPartPrice(part, market, retailers, dbOffers, fx);
+        dependentMap.set(cat, {
+          category: cat,
+          currentLabel: prevLabelFor(cat),
+          recommendedSlug: part.slug,
+          recommendedLabel: `${part.brand} ${part.model}`,
           reason: finding.title,
           estimatedPriceLocal: priceInfo.priceLocal,
           priceStatus: priceInfo.status,
         });
+        swapped = true;
+        break;
       }
-      continue;
+      if (swapped) break;
     }
-
-    if (dependentMap.has(finding.fix.category)) continue;
-    const rep = bySlug.get(finding.fix.replacementSlug);
-    const priceInfo = rep
-      ? getPartPrice(rep, market, retailers, dbOffers, fx)
-      : { priceLocal: null, status: "unavailable" as PriceStatus };
-    dependentMap.set(finding.fix.category, {
-      category: finding.fix.category,
-      currentLabel: prevLabelFor(finding.fix.category),
-      recommendedSlug: finding.fix.replacementSlug,
-      recommendedLabel: finding.fix.replacementName,
-      reason: finding.fix.reason,
-      estimatedPriceLocal: priceInfo.priceLocal,
-      priceStatus: priceInfo.status,
-    });
+    if (!swapped) break;
   }
-
-  // Secondary cascade: if we added a dependent motherboard upgrade with a different DDR type, suggest RAM too!
-  const depMobo = dependentMap.get("motherboard");
-  if (depMobo) {
-    const newMobo = bySlug.get(depMobo.recommendedSlug);
-    const curRam = existingPc.parts.ram ? bySlug.get(existingPc.parts.ram) : undefined;
-    if (newMobo && curRam && curRam.specs.ramType !== newMobo.specs.ramType && !dependentMap.has("ram")) {
-      const fixRam = catalog
-        .filter((p) => p.category === "ram" && p.specs.ramType === newMobo.specs.ramType)
-        .sort((a, b) => a.price_usd - b.price_usd)[0];
-      if (fixRam) {
-        const priceInfo = getPartPrice(fixRam, market, retailers, dbOffers, fx);
-        dependentMap.set("ram", {
-          category: "ram",
-          currentLabel: prevLabelFor("ram"),
-          recommendedSlug: fixRam.slug,
-          recommendedLabel: `${fixRam.brand} ${fixRam.model}`,
-          reason: `Required because ${newMobo.brand} ${newMobo.model} uses ${newMobo.specs.ramType} slots.`,
-          estimatedPriceLocal: priceInfo.priceLocal,
-          priceStatus: priceInfo.status,
-        });
-      }
-    }
+  const unsolved = incompatibleIn(planParts, planCustom);
+  if (unsolved.some((f) => f.affectedCategories.includes(proposal.category))) {
+    // The chosen part itself can't work here, so a shopping list would only mislead
+    dependentMap.clear();
   }
 
   const dependentUpgrades = Array.from(dependentMap.values());
@@ -232,11 +224,11 @@ export function analyzePcUpgrade(
   let headline = `Drop-in upgrade: ${targetName} fits!`;
   let summary = `${reusableParts.length} existing part(s) can be reused cleanly without extra replacements.`;
   if (report.overallStatus === "incompatible") {
-    headline = `Extra part(s) needed for ${targetName}`;
+    headline = dependentUpgrades.length > 0 ? `Extra part(s) needed for ${targetName}` : `${targetName} won't work in this PC`;
     summary =
       dependentUpgrades.length > 0
         ? `This upgrade triggers ${report.byStatus.incompatible.length} conflict(s). See the ${dependentUpgrades.length} required companion upgrade(s) below.`
-        : `This upgrade has ${report.byStatus.incompatible.length} compatibility conflict(s) to resolve before purchasing.`;
+        : `${targetName} doesn't suit the rest of your PC, and swapping other parts won't fix it. Pick a different ${proposal.category.toUpperCase()}.`;
   } else if (report.overallStatus === "needs_verification") {
     headline = `Verify missing specs before ordering ${targetName}`;
     summary = `${report.byStatus.needs_verification.length} check(s) could not be confirmed automatically because part dimensions or connectors are missing.`;

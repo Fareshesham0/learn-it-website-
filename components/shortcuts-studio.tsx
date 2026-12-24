@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Apple,
   ArrowRightLeft,
@@ -19,7 +19,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { awardActivityXpAction } from "@/app/actions/gamification";
-import { recordShortcutAttemptAction } from "@/app/actions/shortcuts";
+import { importGuestShortcutProgressAction, recordShortcutAttemptAction } from "@/app/actions/shortcuts";
 import { VisualKeyboard } from "@/components/visual-keyboard";
 import type { DifficultyLabel, ShortcutOs } from "@/lib/supabase/database.types";
 
@@ -54,6 +54,8 @@ const OS_META: Record<ShortcutOs, { label: string; badge: string; icon: typeof M
 const STORAGE_OS_KEY = "learn-it-preferred-os";
 const STORAGE_PROGRESS_KEY = "learn-it-shortcut-progress";
 const STORAGE_DAILY_KEY = "learn-it-daily-shortcut-done";
+/** Skipping through every card must not earn the daily reward. */
+const DAILY_PASS_SCORE = 3;
 
 function getUtcDateKey(): string {
   return new Date().toISOString().slice(0, 10);
@@ -81,6 +83,26 @@ function normalizeKey(e: KeyboardEvent): string | null {
   if (/^F\d{1,2}$/i.test(e.key)) return e.key.toUpperCase();
   if (e.key.length === 1) return e.key.toLowerCase();
   return null;
+}
+
+const KEY_BY_CODE: Record<string, string> = {
+  Period: ".",
+  Comma: ",",
+  Slash: "/",
+  Backquote: "`",
+  Minus: "-",
+  Equal: "=",
+  Semicolon: ";",
+  Quote: "'",
+  BracketLeft: "[",
+  BracketRight: "]",
+  Backslash: "\\",
+};
+
+/** Shift and Option change the typed character ("." becomes ">"), so also go by the key itself. */
+function physicalKey(e: KeyboardEvent): string | null {
+  const plain = e.code.match(/^(?:Key|Digit)(.)$/)?.[1];
+  return plain ? plain.toLowerCase() : KEY_BY_CODE[e.code] ?? null;
 }
 
 export function ShortcutsStudio({
@@ -190,31 +212,49 @@ export function ShortcutsStudio({
     [osShortcuts, progress],
   );
 
+  const progressRef = useRef(progress);
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+
+  // After signing in, add what was practised as a guest to the account
+  const importing = useRef(false);
+  useEffect(() => {
+    if (!authenticated || importing.current) return;
+    let guestProgress: ShortcutProgressMap;
+    try {
+      guestProgress = JSON.parse(window.localStorage.getItem(STORAGE_PROGRESS_KEY) ?? "{}");
+    } catch {
+      return;
+    }
+    if (!guestProgress || Object.keys(guestProgress).length === 0) return;
+    importing.current = true;
+    importGuestShortcutProgressAction(guestProgress)
+      .then((res) => {
+        if (!res.ok) return;
+        window.localStorage.removeItem(STORAGE_PROGRESS_KEY);
+        setProgress((prev) => ({ ...prev, ...res.progress }));
+        setXpToast(`Your practice from before signing in is saved.${res.xpAwarded > 0 ? ` +${res.xpAwarded} XP` : ""}`);
+      })
+      .catch(() => {
+        // Still in this browser, so the next visit tries again.
+      })
+      .finally(() => {
+        importing.current = false;
+      });
+  }, [authenticated]);
+
   const saveAttempt = useCallback(
     async (shortcutId: string, correct: boolean) => {
-      let becameMastered = false;
-      setProgress((prev) => {
-        const cur = prev[shortcutId] ?? { correct_count: 0, attempts: 0, mastered: false };
-        const nextCorrect = cur.correct_count + (correct ? 1 : 0);
-        const nowMastered = nextCorrect >= 2;
-        if (nowMastered && !cur.mastered) becameMastered = true;
-        const nextState = {
-          ...prev,
-          [shortcutId]: {
-            correct_count: nextCorrect,
-            attempts: cur.attempts + 1,
-            mastered: nowMastered,
-          },
-        };
-        if (!authenticated) {
-          try {
-            window.localStorage.setItem(STORAGE_PROGRESS_KEY, JSON.stringify(nextState));
-          } catch {
-            // Ignore.
-          }
-        }
-        return nextState;
-      });
+      const before = progressRef.current[shortcutId] ?? { correct_count: 0, attempts: 0, mastered: false };
+      const correctCount = before.correct_count + (correct ? 1 : 0);
+      const next = {
+        ...progressRef.current,
+        [shortcutId]: { correct_count: correctCount, attempts: before.attempts + 1, mastered: correctCount >= 2 },
+      };
+      progressRef.current = next;
+      setProgress(next);
+
       if (authenticated) {
         const res = await recordShortcutAttemptAction({ shortcutId, correct });
         if (res.xpAwarded && res.xpAwarded > 0) {
@@ -222,14 +262,25 @@ export function ShortcutsStudio({
             `Shortcut mastered! +${res.xpAwarded} XP${res.badgeAwarded ? ` · Badge unlocked: ${res.badgeAwarded}` : ""}`,
           );
         }
-      } else if (becameMastered) {
+        return;
+      }
+      try {
+        window.localStorage.setItem(STORAGE_PROGRESS_KEY, JSON.stringify(next));
+      } catch {
+        // Storage is full or blocked; progress still counts until the page closes.
+      }
+      if (next[shortcutId].mastered && !before.mastered) {
         setXpToast("Shortcut mastered! Sign in to earn +10 XP per mastered shortcut.");
       }
     },
     [authenticated],
   );
 
-  const handleDailyComplete = useCallback(async () => {
+  const handleDailyComplete = useCallback(async (correctCount: number) => {
+    if (correctCount < DAILY_PASS_SCORE) {
+      setXpToast(`${correctCount} right this time. Get at least ${DAILY_PASS_SCORE} of 5 without skipping to finish today's challenge.`);
+      return;
+    }
     setDailyDoneDate(todayKey);
     try {
       window.localStorage.setItem(STORAGE_DAILY_KEY, todayKey);
@@ -510,7 +561,7 @@ function ShortcutTrainer({
   modeLabel: string;
   dailyCompleted?: boolean;
   onAttempt: (shortcutId: string, correct: boolean) => Promise<void>;
-  onCompleteRound?: () => Promise<void>;
+  onCompleteRound?: (correctCount: number) => Promise<void>;
 }) {
   const [roundSize, setRoundSize] = useState(fixedDeck ? pool.length : 8);
   const [randomized, setRandomized] = useState(true);
@@ -538,9 +589,17 @@ function ShortcutTrainer({
   const current = deck[index];
   const finished = index >= deck.length;
 
+  // Set while an answer is being shown, so fast repeated clicks can't skip several cards
+  const advanceTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const cancelAdvance = () => {
+    clearTimeout(advanceTimer.current);
+    advanceTimer.current = undefined;
+  };
+  useEffect(() => cancelAdvance, []);
+
   const advance = useCallback(
     (ok: boolean, msg: string) => {
-      if (!current) return;
+      if (!current || advanceTimer.current) return;
       setFeedback({ ok, msg });
       setAttemptsCount((a) => a + 1);
       if (ok) {
@@ -555,18 +614,21 @@ function ShortcutTrainer({
       }
       void onAttempt(current.id, ok);
       const isLast = index + 1 >= deck.length;
-      setTimeout(() => {
+      const correctCount = score + (ok ? 1 : 0);
+      advanceTimer.current = setTimeout(() => {
+        advanceTimer.current = undefined;
         setFeedback(null);
         setShowHint(false);
         setPressedLabels([]);
         setIndex((i) => i + 1);
         if (isLast && onCompleteRound) {
-          void onCompleteRound();
+          void onCompleteRound(correctCount);
         }
       }, 900);
     },
-    [current, onAttempt, index, deck.length, onCompleteRound],
+    [current, score, onAttempt, index, deck.length, onCompleteRound],
   );
+
 
   useEffect(() => {
     if (finished || !current || feedback) return;
@@ -581,7 +643,9 @@ function ShortcutTrainer({
       if (e.altKey) { pressedSet.add("Alt"); labels.push(osLabel === "macOS" ? "Option" : "Alt"); }
       if (e.shiftKey) { pressedSet.add("Shift"); labels.push("Shift"); }
 
-      const main = normalizeKey(e);
+      const typed = normalizeKey(e);
+      const physical = physicalKey(e);
+      const main = physical && current.key_codes.includes(physical) ? physical : typed;
       if (main && !["Control", "Meta", "Alt", "Shift"].includes(main)) {
         pressedSet.add(main);
         labels.push(main === " " ? "Space" : main.length === 1 ? main.toUpperCase() : main);
@@ -624,6 +688,7 @@ function ShortcutTrainer({
   };
 
   const restart = () => {
+    cancelAdvance();
     setSessionId((s) => s + 1);
     setIndex(0);
     setScore(0);
@@ -662,9 +727,7 @@ function ShortcutTrainer({
                 value={roundSize}
                 onChange={(e) => {
                   setRoundSize(Number(e.target.value));
-                  setIndex(0);
-                  setScore(0);
-                  setAttemptsCount(0);
+                  restart();
                 }}
               >
                 <option value={5}>5 cards</option>
@@ -706,7 +769,7 @@ function ShortcutTrainer({
             os={os}
             targetKeys={showHint ? current.keys : []}
             pressedKeys={pressedLabels}
-            caption={showHint ? `Hint highlighted: ${current.keys.join(" + ")}` : "Keys light up emerald live as you press or tap them"}
+            caption={showHint ? `Hint highlighted: ${current.keys.join(" + ")}` : "Keys light up as you press or tap them"}
           />
 
           <div className="trainer-keys-preview" aria-live="polite">
@@ -760,6 +823,7 @@ function ShortcutTrainer({
             <button
               type="button"
               className="button button-secondary"
+              disabled={feedback !== null}
               onClick={() => advance(false, `Answer was ${current.keys.join(" + ")}`)}
             >
               Skip &amp; reveal
