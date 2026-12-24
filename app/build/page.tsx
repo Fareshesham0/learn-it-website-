@@ -10,6 +10,7 @@ import {
   FALLBACK_FX_OBSERVED_AT,
   FALLBACK_FX_SOURCE,
 } from "@/lib/data/markets";
+import { applyLivePrices } from "@/lib/pc-live-prices";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type {
   BenchmarkRecord,
@@ -81,6 +82,7 @@ export default async function BuildPage({
       { data: offersData },
       { data: fxData },
       { data: benchData },
+      { data: priceData },
     ] = await Promise.all([
       supabase
         .from("pc_parts")
@@ -97,9 +99,10 @@ export default async function BuildPage({
         .from("benchmark_results")
         .select("slug, title, workload_type, app_version, gpu_slug, test_cpu, test_ram, resolution, preset, upscaling, avg_fps, low_1pct_fps, metric_unit, vram_usage_gb, driver_version, source_publisher, source_url, tested_at, sample_count, notes")
         .limit(2000),
+      supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
     ]);
 
-    catalog = (partsData ?? []) as unknown as PcPartRecord[];
+    catalog = applyLivePrices((partsData ?? []) as unknown as PcPartRecord[], priceData);
     if (marketsData?.length) markets = marketsData as MarketConfig[];
     if (retailersData?.length) retailers = retailersData as RetailerConfig[];
     if (offersData?.length) dbOffers = offersData as ProductOfferRecord[];

@@ -10,7 +10,7 @@ Learn It is a Next.js App Router project for learning practical computer skills.
 4. Apply the profile migration described below.
 5. Start the app with `npm run dev`.
 
-Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are used by the app. The publishable key is public; never place a service-role key or other secret in client code or a `NEXT_PUBLIC_` variable.
+Only `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` are required to run the app. The publishable key is public; never place a service-role key or other secret in client code or a `NEXT_PUBLIC_` variable.
 
 ## Supabase setup
 
@@ -21,3 +21,21 @@ In Supabase **Authentication → URL Configuration**, set the local Site URL to 
 ## Database migration
 
 Run [`supabase/migrations/20260927000000_create_profiles.sql`](supabase/migrations/20260927000000_create_profiles.sql) in the Supabase SQL Editor (or apply it with your Supabase migration workflow). It creates only `public.profiles`, its signup trigger, and the policies/grants required for users to select and update their own profile. The trigger creates a profile row when Supabase Auth creates a user. Passwords remain managed by Supabase Auth.
+
+## Live PC part prices
+
+A daily Vercel cron job (`/api/cron/refresh-prices`) looks up part prices at Newegg, Amazon, Best Buy, B&H and Micro Center through SerpApi's Google Shopping search. Each run checks a slice of the catalog; at the default 8 a day, all 79 parts are refreshed about every 10 days. Without the keys below, the app uses launch MSRPs. Other countries are estimated from the US price.
+
+1. Run [`supabase/migrations/20261224000000_live_part_prices.sql`](supabase/migrations/20261224000000_live_part_prices.sql).
+2. In Vercel, set `SERPAPI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` (a long random value), then redeploy. These are server-only secrets.
+3. Optionally fill every price now. This uses 79 searches, so on the free plan the last daily runs of that month may be skipped:
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" "https://your-site/api/cron/refresh-prices?offset=0&limit=40"
+```
+
+```bash
+curl -H "Authorization: Bearer $CRON_SECRET" "https://your-site/api/cron/refresh-prices?offset=40&limit=40"
+```
+
+Raise `PRICE_SEARCHES_PER_DAY` (up to 40) on a paid SerpApi plan for fresher prices.

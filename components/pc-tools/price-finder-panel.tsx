@@ -9,6 +9,7 @@ import {
   formatMoney,
   getOffersForPart,
   getPartPriceReferenceHistory,
+  STALE_OFFER_DAYS,
 } from "@/lib/pc-pricing";
 import type {
   ExchangeRateInfo,
@@ -20,11 +21,23 @@ import type {
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 
 function priceBadge(status: PriceStatus, isStale: boolean) {
-  if (isStale) return { cls: "is-warn", label: "Stale cached" };
+  if (isStale) return { cls: "is-warn", label: "Old price" };
   if (status === "verified_offer") return { cls: "is-ok", label: "Verified offer" };
-  if (status === "cached_offer") return { cls: "is-info", label: "Cached offer" };
+  if (status === "cached_offer") return { cls: "is-info", label: "Store price" };
   if (status === "unavailable") return { cls: "is-err", label: "Unavailable" };
-  return { cls: "is-warn", label: "Estimate (MSRP ref)" };
+  return { cls: "is-warn", label: "Estimate" };
+}
+
+function PriceTrend({ part }: { part: PcPartRecord }) {
+  if (!part.price_checked_at) return null;
+  const previous = part.previous_price_usd;
+  const change = previous ? Math.round(((part.price_usd - previous) / previous) * 1000) / 10 : 0;
+  return (
+    <p className="pc-tools-market-meta">
+      <strong>{formatMoney(part.price_usd, "USD", "$")}</strong> at {part.price_retailer} on {part.price_checked_at.slice(0, 10)}
+      {change !== 0 && ` · ${change > 0 ? "▲ up" : "▼ down"} ${Math.abs(change)}% since the last check`}
+    </p>
+  );
 }
 
 export function PriceFinderPanel({
@@ -114,6 +127,10 @@ export function PriceFinderPanel({
   const partA = comparePool.find((p) => p.slug === compareA) ?? comparePool[0];
   const partB = comparePool.find((p) => p.slug === compareB) ?? comparePool[1] ?? comparePool[0];
 
+  const livePricedCount = buildSummary.lines.filter(
+    (line) => catalog.find((p) => p.slug === line.partSlug)?.price_checked_at,
+  ).length;
+
   const openPartOffers = (slug: string) => {
     setFocusedSlug(slug);
     setView("search");
@@ -127,7 +144,7 @@ export function PriceFinderPanel({
             <h2><Tag size={18} style={{ display: "inline", marginRight: 6 }} aria-hidden="true" />Regional Price Finder</h2>
             <p>
               Compare components across trusted stores in <strong>{market.name}</strong> ({market.currency_code}).
-              MSRP references and cached snapshots are always labeled separately from live verified offers.
+              Real store prices and estimates are always labeled separately.
             </p>
           </div>
           <span className="pct-badge is-info">{market.name} · {market.currency_code}</span>
@@ -158,9 +175,9 @@ export function PriceFinderPanel({
         </div>
 
         <ExplainPopover
-          label="Why are prices labeled Estimate or Cached instead of Live?"
-          beginner="Retailer sites change prices and stock every minute and restrict automated scraping. Learn-It shows honest manufacturer MSRP references converted using official ECB exchange rates, plus direct links to check live prices safely at trusted stores."
-          technical={`FX rate source: ${fx.source} (${fx.observedAt.slice(0, 10)}). ${market.tax_label}. Offers older than 7 days are flagged Stale.`}
+          label="Where do these prices come from?"
+          beginner="Learn-It re-checks real US store prices for a few parts every day, so each price carries the date it was last seen. Parts we haven't found in a store yet show the manufacturer's launch price (MSRP). Other countries are estimated from the US price and official exchange rates. Always confirm at the store before buying."
+          technical={`FX rate source: ${fx.source} (${fx.observedAt.slice(0, 10)}). ${market.tax_label}. Offers older than ${STALE_OFFER_DAYS} days are flagged Stale.`}
         />
       </div>
 
@@ -168,9 +185,9 @@ export function PriceFinderPanel({
         <div className="pc-tools-card">
           <div className="pc-tools-grid-4">
             <div className="pc-tools-stat">
-              <span>Est. Reference Total</span>
+              <span>Est. Total</span>
               <strong>{formatMoney(buildSummary.subtotalLocal, market.currency_code, market.currency_symbol)}</strong>
-              <small>MSRP-based · NOT live checkout (≈ {formatMoney(buildSummary.totalUsd, "USD", "$")})</small>
+              <small>{livePricedCount} of {buildSummary.lines.length} parts from real store prices (≈ {formatMoney(buildSummary.totalUsd, "USD", "$")})</small>
             </div>
             <div className="pc-tools-stat">
               <span>Retailer Shipping</span>
@@ -221,7 +238,7 @@ export function PriceFinderPanel({
                   <th>Part</th>
                   <th>Chosen Store</th>
                   <th>Status</th>
-                  <th>MSRP Ref</th>
+                  <th>Reference</th>
                   <th>Store Offer</th>
                   <th>Shipping</th>
                   <th>Last Checked</th>
@@ -342,6 +359,7 @@ export function PriceFinderPanel({
                     <small className="pct-badge is-muted">{focusedPart.category.toUpperCase()}</small>
                     <h3 style={{ marginTop: 6 }}>{focusedPart.brand} {focusedPart.model}</h3>
                     <p>{focusedPart.summary}</p>
+                    <PriceTrend part={focusedPart} />
                   </div>
                   <a href={focusedPart.official_url} target="_blank" rel="noopener noreferrer" className="pc-tools-handoff-btn">
                     Official specs <ExternalLink size={12} aria-hidden="true" />
@@ -366,7 +384,7 @@ export function PriceFinderPanel({
                   >
                     <option value="all">All statuses</option>
                     <option value="estimate">Estimate</option>
-                    <option value="cached_offer">Cached</option>
+                    <option value="cached_offer">Store price</option>
                     <option value="unavailable">Unavailable</option>
                   </select>
                 </div>
@@ -383,7 +401,7 @@ export function PriceFinderPanel({
                         <div>
                           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                             <strong>{offer.retailerName}</strong>
-                            {offer.isBestValue && <span className="pct-badge is-ok">Lowest Est.</span>}
+                            {offer.isBestValue && <span className="pct-badge is-ok">Lowest</span>}
                             <span className={`pct-badge ${badge.cls}`}>{badge.label}</span>
                             {!offer.isExactMatch && <span className="pct-badge is-info">Near match</span>}
                           </div>
@@ -404,7 +422,7 @@ export function PriceFinderPanel({
                         </div>
                         <div className="pc-tools-market-meta">
                           <div>
-                            <strong>{offer.priceStatus === "estimate" ? "MSRP Ref:" : "Total:"}</strong>{" "}
+                            <strong>{offer.priceStatus === "estimate" ? "Estimate:" : "Total:"}</strong>{" "}
                             {formatMoney(offer.deliveredTotalLocal, offer.currencyCode, offer.currencySymbol)}
                           </div>
                           <div>Last checked: {offer.checkedAt.slice(0, 10)}</div>
@@ -433,7 +451,7 @@ export function PriceFinderPanel({
 
                 {priceHistory.length === 2 && (
                   <div style={{ paddingTop: 6 }}>
-                    <strong style={{ fontSize: "0.86rem" }}>Reference Price Checkpoints (no fabricated daily noise)</strong>
+                    <strong style={{ fontSize: "0.86rem" }}>Launch price vs now</strong>
                     <svg viewBox="0 0 420 110" className="price-history-svg" role="img" aria-label="Reference price comparison">
                       <line x1="40" y1="80" x2="380" y2="80" stroke="var(--color-border)" strokeWidth="1" />
                       {(() => {

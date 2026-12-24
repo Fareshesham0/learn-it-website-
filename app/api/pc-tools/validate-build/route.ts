@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { evaluateStructuredCompatibility, type PcPartRecord } from "@/lib/pc-compatibility";
+import { applyLivePrices } from "@/lib/pc-live-prices";
 import { estimateSystemPower } from "@/lib/pc-power";
 import {
   calculateAuthoritativeBuildTotal,
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const supabase = await createSupabaseServerClient();
-    const [{ data: catalogRows }, { data: marketRows }, { data: retailerRows }, { data: fxRows }] =
+    const [{ data: catalogRows }, { data: marketRows }, { data: retailerRows }, { data: fxRows }, { data: priceRows }] =
       await Promise.all([
         supabase
           .from("pc_parts")
@@ -45,9 +46,10 @@ export async function POST(req: NextRequest) {
         supabase.from("markets").select("*").eq("enabled", true).order("sort_order", { ascending: true }),
         supabase.from("retailers").select("*").eq("enabled", true).eq("market_code", marketCode),
         supabase.from("exchange_rates").select("quote_currency, rate, source, observed_at").eq("base_currency", "USD"),
+        supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
       ]);
 
-    const catalog = (catalogRows ?? []) as unknown as PcPartRecord[];
+    const catalog = applyLivePrices((catalogRows ?? []) as unknown as PcPartRecord[], priceRows);
     const markets = ((marketRows ?? []) as MarketConfig[]).length > 0
       ? (marketRows as MarketConfig[])
       : DEFAULT_MARKETS;

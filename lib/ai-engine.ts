@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
+import { applyLivePrices } from "@/lib/pc-live-prices";
 import {
   evaluateCanRun,
   hasHardwareSpecs,
@@ -137,13 +138,14 @@ async function getKnowledge(): Promise<CachedKnowledge> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const [pathsRes, lessonsRes, shortcutsRes, hwRes, partsRes, fixesRes] = await Promise.all([
+  const [pathsRes, lessonsRes, shortcutsRes, hwRes, partsRes, fixesRes, pricesRes] = await Promise.all([
     supabase.from("learning_paths").select("id, slug, title").eq("is_published", true),
     supabase.from("lessons").select("id, path_id, slug, title, summary, content_json, sources").eq("is_published", true),
     supabase.from("shortcuts").select("slug, os, category, action, keys, description, source_title, source_url"),
     supabase.from("hardware_components").select("slug, name, short_name, device_type, summary, sources"),
-    supabase.from("pc_parts").select("slug, category, brand, model, price_usd, summary, official_url"),
+    supabase.from("pc_parts").select("id, slug, category, brand, model, price_usd, summary, official_url"),
     supabase.from("troubleshooting_guides").select("slug, title, device_type, category, difficulty_level, difficulty_label, estimated_minutes, tools_needed, safety_notes, symptoms, summary, diagnostic_tags, sources"),
+    supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
   ]);
 
   cache = {
@@ -168,7 +170,7 @@ async function getKnowledge(): Promise<CachedKnowledge> {
       ...h,
       sources: Array.isArray(h.sources) ? (h.sources as unknown as OfficialSource[]) : [],
     })),
-    parts: (partsRes.data ?? []).map((p) => ({ ...p, price_usd: Number(p.price_usd) })),
+    parts: applyLivePrices(partsRes.data ?? [], pricesRes.data).map((p) => ({ ...p, price_usd: Number(p.price_usd) })),
     fixes: (fixesRes.data ?? []).map((f) => ({
       ...f,
       sources: Array.isArray(f.sources) ? (f.sources as unknown as OfficialSource[]) : [],

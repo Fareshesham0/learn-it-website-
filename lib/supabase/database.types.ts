@@ -814,6 +814,28 @@ export type Database = {
         };
         Relationships: [];
       };
+      part_price_snapshots: {
+        Row: {
+          part_id: string;
+          observed_on: string;
+          price_usd: number;
+          retailer_name: string;
+          observed_at: string;
+        };
+        Insert: {
+          part_id: string;
+          observed_on?: string;
+          price_usd: number;
+          retailer_name: string;
+          observed_at?: string;
+        };
+        Update: {
+          price_usd?: number;
+          retailer_name?: string;
+          observed_at?: string;
+        };
+        Relationships: [];
+      };
       product_offers: {
         Row: {
           id: string;
@@ -992,7 +1014,18 @@ export type Database = {
         Relationships: [];
       };
     };
-    Views: Record<string, never>;
+    Views: {
+      current_part_prices: {
+        Row: {
+          part_id: string;
+          price_usd: number;
+          previous_price_usd: number | null;
+          retailer_name: string;
+          observed_at: string;
+        };
+        Relationships: [];
+      };
+    };
     Functions: {
       award_activity_xp: {
         Args: {

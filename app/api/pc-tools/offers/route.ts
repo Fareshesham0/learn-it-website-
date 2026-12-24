@@ -8,6 +8,7 @@ import {
   getOffersForPart,
   getPartPriceReferenceHistory,
 } from "@/lib/pc-pricing";
+import { applyLivePrices } from "@/lib/pc-live-prices";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type { MarketConfig, ProductOfferRecord, RetailerConfig } from "@/lib/pc-tools-types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -38,7 +39,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "Part not found." }, { status: 404 });
     }
 
-    const part = partRow as unknown as PcPartRecord;
+    const { data: priceRows } = await supabase
+      .from("current_part_prices")
+      .select("part_id, price_usd, previous_price_usd, retailer_name, observed_at")
+      .eq("part_id", partRow.id);
+    const [part] = applyLivePrices([partRow as unknown as PcPartRecord], priceRows);
     const markets = ((marketRows ?? []) as MarketConfig[]).length > 0
       ? (marketRows as MarketConfig[])
       : DEFAULT_MARKETS;

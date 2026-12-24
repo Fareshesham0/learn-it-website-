@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { applyLivePrices } from "@/lib/pc-live-prices";
 import { evaluatePcBuild, type PcPartRecord } from "@/lib/pc-compatibility";
 import type { Json, PcBuildPartsMap, PcBuildStatus } from "@/lib/supabase/database.types";
 
@@ -39,11 +40,14 @@ export async function savePcBuildAction(input: {
       return { ok: false, message: "Sign in to save builds to your account." };
     }
 
-    const { data: catalogRows } = await supabase
-      .from("pc_parts")
-      .select("id, slug, category, brand, model, price_usd, specs, official_url, summary, sort_order");
+    const [{ data: catalogRows }, { data: priceRows }] = await Promise.all([
+      supabase
+        .from("pc_parts")
+        .select("id, slug, category, brand, model, price_usd, specs, official_url, summary, sort_order"),
+      supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
+    ]);
 
-    const catalog = (catalogRows ?? []) as unknown as PcPartRecord[];
+    const catalog = applyLivePrices((catalogRows ?? []) as unknown as PcPartRecord[], priceRows);
     const report = evaluatePcBuild(input.parts, catalog);
 
     if (input.id) {
