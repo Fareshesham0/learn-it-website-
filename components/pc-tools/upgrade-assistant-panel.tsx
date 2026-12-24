@@ -446,10 +446,15 @@ export function UpgradeAssistantPanel({
             </span>
           </div>
           <span className="upgrade-path-arrow" aria-hidden="true">→</span>
-          <div className={`upgrade-path-step${analysis.dependentUpgrades.length > 0 ? " is-warn" : " is-ok"}`}>
+          <div className={`upgrade-path-step${analysis.dependentUpgrades.length > 0 ? " is-warn" : analysis.overallStatus === "incompatible" ? " is-err" : " is-ok"}`}>
             <span className="upgrade-path-num">3</span>
             <small>Companion Changes</small>
-            {analysis.dependentUpgrades.length === 0 ? (
+            {analysis.dependentUpgrades.length === 0 && analysis.overallStatus === "incompatible" ? (
+              <>
+                <strong>None would help</strong>
+                <span className="pc-tools-market-meta">Pick a different {targetCategory.toUpperCase()}</span>
+              </>
+            ) : analysis.dependentUpgrades.length === 0 ? (
               <>
                 <strong>None required</strong>
                 <span className="pc-tools-market-meta">Drop-in swap — keep existing platform</span>
@@ -466,7 +471,7 @@ export function UpgradeAssistantPanel({
           <span className="upgrade-path-arrow" aria-hidden="true">→</span>
           <div className={`upgrade-path-step is-${analysis.overallStatus === "compatible" ? "ok" : analysis.overallStatus === "incompatible" ? "err" : "warn"}`}>
             <span className="upgrade-path-num">4</span>
-            <small>Final Compatible PC</small>
+            <small>Result</small>
             <strong>{overall.label}</strong>
             <span className="pc-tools-market-meta">
               {analysis.reusableParts.length} part(s) reused · Total est. {formatMoney(analysis.combinedTotalLocal, market.currency_code, market.currency_symbol)}

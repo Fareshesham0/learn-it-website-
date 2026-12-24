@@ -421,7 +421,7 @@ export function PcBuilderStudio({
         currencyCode: market.currency_code,
         targetBudget: Number.isFinite(parsedBudget) ? parsedBudget : null,
         selectedOffers,
-      });
+      }).catch(() => ({ ok: false, message: "Couldn't reach the server, so nothing was saved. Check your connection and try again.", build: undefined }));
       setSaving(false);
       setSaveMessage({ ok: res.ok, text: res.message });
       if (res.ok && res.build) {
@@ -485,7 +485,7 @@ export function PcBuilderStudio({
 
   const activeCategoryMeta = ALL_PART_CATEGORIES.find((c) => c.key === selectedCategory)!;
   const psuWattage = partsMap.psu ? bySlug.get(partsMap.psu)?.specs.wattage ?? 0 : 0;
-  const loadPct = psuWattage > 0 ? Math.min(100, Math.round((report.estimatedWattage / psuWattage) * 100)) : 0;
+  const loadPct = psuWattage > 0 ? Math.round((report.estimatedWattage / psuWattage) * 100) : 0;
   const selectedPartCount = Object.values(partsMap).filter(Boolean).length;
 
   const handleQuickBuild = () => {

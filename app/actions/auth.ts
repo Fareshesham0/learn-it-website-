@@ -70,7 +70,7 @@ export async function signUpAction(_state: AuthActionState, formData: FormData):
   }
 
   if (hasSession) redirect("/profile");
-  return { status: "success", message: "Check your email for a verification link to finish creating your account." };
+  return { status: "success", message: "Check your email for a verification link to finish creating your account. Already have an account with this address? Sign in instead." };
 }
 
 export async function loginAction(_state: AuthActionState, formData: FormData): Promise<AuthActionState> {

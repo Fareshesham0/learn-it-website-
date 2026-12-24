@@ -6,6 +6,8 @@ export const metadata: Metadata = { title: "Sign in" };
 
 const notices: Record<string, { status: "error" | "success"; message: string }> = {
   "verification-failed": { status: "error", message: "That verification link is invalid or expired. Try creating an account again or request a fresh link." },
+  "verified-sign-in": { status: "success", message: "Try signing in now. If you opened the link on a different device, your email is already confirmed." },
+  "reset-other-browser": { status: "error", message: "That reset link has expired or was opened in a different browser. Choose \"Forgot password?\" and open the new link in the same browser." },
   "signout-failed": { status: "error", message: "We couldn't sign you out. Please try again." },
   "supabase-not-configured": { status: "error", message: "Supabase is not configured. Add the public project URL and anon key to .env.local." },
 };

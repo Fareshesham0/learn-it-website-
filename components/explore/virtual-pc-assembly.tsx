@@ -166,7 +166,7 @@ export function VirtualPcAssembly({ authenticated }: { authenticated: boolean })
           eventType: "virtual_assembly_completed",
           eventKey: "virtual-pc-assembly:v1",
           badgeSlug: "virtual-builder",
-        });
+        }).catch(() => ({ message: "POST passed, but your XP couldn't be saved. Check your connection, then restart and finish again." }));
         setXpNotice(res.message);
       } else {
         setXpNotice("POST Passed! Sign in to claim +60 XP and the PC Assembler badge.");

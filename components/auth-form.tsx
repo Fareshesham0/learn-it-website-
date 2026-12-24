@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import {
   loginAction,
   requestPasswordResetAction,
@@ -42,6 +42,8 @@ function AuthField({
   minLength,
   maxLength,
   required = true,
+  value,
+  onChange,
 }: {
   id: string;
   label: string;
@@ -50,6 +52,8 @@ function AuthField({
   minLength?: number;
   maxLength?: number;
   required?: boolean;
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   return (
     <label className="auth-field" htmlFor={id}>
@@ -60,8 +64,10 @@ function AuthField({
         maxLength={maxLength}
         minLength={minLength}
         name={id}
+        onChange={onChange && ((e) => onChange(e.target.value))}
         required={required}
         type={type}
+        value={value}
       />
     </label>
   );
@@ -75,12 +81,15 @@ export function AuthForm({
   notice?: { status: "error" | "success"; message: string };
 }) {
   const [state, formAction, pending] = useActionState(actionByVariant[variant], null);
+  // React empties a form after every submit, so these are kept here to survive a mistake elsewhere
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
 
   return (
     <form action={formAction} className="auth-form">
-      {variant === "signup" && <AuthField autoComplete="name" id="display_name" label="Display name" maxLength={80} />}
+      {variant === "signup" && <AuthField autoComplete="name" id="display_name" label="Display name" maxLength={80} value={displayName} onChange={setDisplayName} />}
       {variant !== "reset-password" && (
-        <AuthField autoComplete="email" id="email" label="Email address" type="email" />
+        <AuthField autoComplete="email" id="email" label="Email address" type="email" value={email} onChange={setEmail} />
       )}
       {(variant === "signup" || variant === "login" || variant === "reset-password") && (
         <AuthField

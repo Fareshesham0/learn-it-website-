@@ -1266,7 +1266,7 @@ export async function runLearnItAi(
   if (isTroubleshootIntent(lower, fixCluster)) {
     return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
   }
-  if (prev?.symptomCluster && prev.symptomCluster !== "general" && !/shortcut|hotkey|what is|who is|explain/i.test(lower)) {
+  if (prev?.symptomCluster && prev.symptomCluster !== "general" && (fixCluster || !/shortcut|hotkey|explain|^(?:who|which|what(?:'s| is| are| does)|how (?:much|many)|should i|is it|difference)\b/i.test(lower))) {
     return handleFixDiagnostic({ ...req, mode: "fix" }, kb);
   }
 

@@ -37,6 +37,13 @@ export function LearningModeProvider({
   const [mode, setModeState] = useState<LearningMode>(initialMode);
   const [saving, startTransition] = useTransition();
 
+  // Follow the account after signing in, or after the mode is changed on the profile page
+  const [account, setAccount] = useState({ initialMode, authenticated });
+  if (account.initialMode !== initialMode || account.authenticated !== authenticated) {
+    setAccount({ initialMode, authenticated });
+    if (authenticated) setModeState(initialMode);
+  }
+
   useEffect(() => {
     if (authenticated) return;
     queueMicrotask(() => {

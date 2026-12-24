@@ -7,6 +7,7 @@ import { ALL_PART_CATEGORIES, type PcPartRecord } from "@/lib/pc-compatibility";
 import {
   calculateAuthoritativeBuildTotal,
   formatMoney,
+  getFxRate,
   getOffersForPart,
   getPartPriceReferenceHistory,
   STALE_OFFER_DAYS,
@@ -97,8 +98,7 @@ export function PriceFinderPanel({
       .filter((p) => {
         if (!q) return true;
         return `${p.brand} ${p.model} ${p.category}`.toLowerCase().includes(q);
-      })
-      .slice(0, 24);
+      });
   }, [catalog, catFilter, query]);
 
   const focusedPart = useMemo(
@@ -187,7 +187,7 @@ export function PriceFinderPanel({
             <div className="pc-tools-stat">
               <span>Est. Total</span>
               <strong>{formatMoney(buildSummary.subtotalLocal, market.currency_code, market.currency_symbol)}</strong>
-              <small>{livePricedCount} of {buildSummary.lines.length} parts from real store prices (≈ {formatMoney(buildSummary.totalUsd, "USD", "$")})</small>
+              <small>{livePricedCount} of {buildSummary.lines.length} parts from real store prices (≈ {formatMoney(Math.round(buildSummary.subtotalLocal / getFxRate(market.currency_code, fx)), "USD", "$")})</small>
             </div>
             <div className="pc-tools-stat">
               <span>Retailer Shipping</span>

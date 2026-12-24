@@ -202,7 +202,14 @@ async function main() {
 
   // ---------- Phase 6: Guided Troubleshooting Decision Trees ----------
   assert(TROUBLESHOOTING_FLOWS.length >= 8, `Expected >= 8 troubleshooting flows, got ${TROUBLESHOOTING_FLOWS.length}`);
+  const { ALL_TROUBLESHOOTING_GUIDES } = loadTsModule("lib/data/fixes.ts");
+  const guideSlugs = new Set(ALL_TROUBLESHOOTING_GUIDES.map((g) => g.slug));
   for (const flow of TROUBLESHOOTING_FLOWS) {
+    for (const node of Object.values(flow.nodes)) {
+      for (const slug of node.relatedGuideSlugs ?? []) {
+        assert(guideSlugs.has(slug), `${flow.slug}/${node.id} links to a guide that doesn't exist: ${slug}`);
+      }
+    }
     assert(flow.nodes[flow.startNodeId], `Missing start node in ${flow.slug}`);
     assert(flow.nodes["hazard-check"] && flow.nodes["escalate-hazard"]?.terminalStatus === "escalated_safety", `Missing hazard escalation in ${flow.slug}`);
     for (const node of Object.values(flow.nodes)) {

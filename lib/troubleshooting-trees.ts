@@ -37,7 +37,7 @@ const ESCALATE_HAZARD_NODE = {
     "Never open a power supply unit (PSU) — internal capacitors store dangerous high voltage even when unplugged.",
     "Contact a certified repair technician and hand them your downloadable Diagnostic Report below.",
   ],
-  relatedGuideSlugs: ["laptop-liquid-spill-emergency"],
+  relatedGuideSlugs: ["liquid-spill-on-laptop-emergency"],
   options: [],
 };
 
@@ -107,7 +107,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "If a surge protector tripped, consider replacing it with a rated surge protector.",
           "If your PC turns on but shows no image on screen, run the 'Power, No Display' diagnostic flow next.",
         ],
-        relatedGuideSlugs: ["pc-wont-turn-on-no-power", "laptop-plugged-in-not-charging"],
+        relatedGuideSlugs: ["pc-wont-turn-on-completely-dead", "laptop-plugged-in-not-charging"],
         options: [],
       },
       "handoff-no-power": {
@@ -123,7 +123,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "For laptops, ask about testing a known-good OEM charger first.",
           "For desktops, a shop can swap-test the PSU safely in minutes.",
         ],
-        relatedGuideSlugs: ["pc-wont-turn-on-no-power", "laptop-plugged-in-not-charging"],
+        relatedGuideSlugs: ["pc-wont-turn-on-completely-dead", "laptop-plugged-in-not-charging"],
         options: [],
       },
     },
@@ -223,7 +223,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Make sure your refresh rate (e.g., 144Hz) is selected in OS Display Settings.",
           "Install the latest official GPU driver if you replaced or reseated the graphics card.",
         ],
-        relatedGuideSlugs: ["pc-turns-on-no-display-signal", "external-monitor-not-detected"],
+        relatedGuideSlugs: ["pc-turns-on-no-display-signal", "external-monitor-not-detected-usbc"],
         options: [],
       },
       "handoff-display": {
@@ -306,7 +306,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Back up important documents immediately if you encountered a boot error.",
           "Check SSD health (SMART status) using the drive manufacturer's official tool.",
         ],
-        relatedGuideSlugs: ["pc-stuck-in-bios-no-boot-device"],
+        relatedGuideSlugs: ["boot-loop-or-no-bootable-device"],
         options: [],
       },
       "handoff-boot": {
@@ -321,7 +321,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Do NOT format the drive if you have unbacked-up personal files.",
           "Share your Technician Handoff Summary so they can test drive health and M.2/SATA seating first.",
         ],
-        relatedGuideSlugs: ["pc-stuck-in-bios-no-boot-device", "ssd-not-showing-up"],
+        relatedGuideSlugs: ["boot-loop-or-no-bootable-device", "new-ssd-not-showing-up"],
         options: [],
       },
     },
@@ -391,7 +391,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Clean removable dust filters every 3–6 months.",
           "Monitor temps occasionally during heavy gaming or rendering.",
         ],
-        relatedGuideSlugs: ["laptop-shuts-off-when-overheating", "desktop-cpu-overheating"],
+        relatedGuideSlugs: ["laptop-shuts-off-when-overheating"],
         options: [],
       },
       "handoff-heat": {
@@ -406,7 +406,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "If it's a new desktop build, mention verifying the CPU cooler's plastic peel sticker was removed!",
           "For laptops under warranty, avoid opening the heatsink yourself — request service.",
         ],
-        relatedGuideSlugs: ["laptop-shuts-off-when-overheating", "desktop-cpu-overheating"],
+        relatedGuideSlugs: ["laptop-shuts-off-when-overheating"],
         options: [],
       },
     },
@@ -473,7 +473,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
         resolutionAdvice: [
           "If disabling XMP/EXPO helped, check for a newer motherboard BIOS — BIOS updates often improve DDR5 stability.",
         ],
-        relatedGuideSlugs: ["windows-bsod-blue-screen-error", "random-restarts-under-load"],
+        relatedGuideSlugs: ["blue-screen-bsod-stop-code", "desktop-turns-off-instantly-no-restart"],
         options: [],
       },
       "handoff-crash": {
@@ -488,7 +488,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Include your exact BSOD stop code(s) and PSU wattage/age in the handoff notes.",
           "If Windows Memory Diagnostic flagged errors, ask about testing one RAM stick at a time (or RMA under warranty).",
         ],
-        relatedGuideSlugs: ["windows-bsod-blue-screen-error", "random-restarts-under-load"],
+        relatedGuideSlugs: ["blue-screen-bsod-stop-code", "desktop-turns-off-instantly-no-restart"],
         options: [],
       },
     },
@@ -567,7 +567,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
         resolutionAdvice: [
           "Avoid third-party 'PC optimizer' or registry-cleaner apps — built-in OS tools are safer and cleaner.",
         ],
-        relatedGuideSlugs: ["slow-pc-or-laptop-performance"],
+        relatedGuideSlugs: ["computer-very-slow-freezing"],
         options: [],
       },
       "handoff-slow": {
@@ -582,7 +582,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Use Learn-It's Upgrade Assistant (/build?tool=upgrade) to check compatible RAM or SSD upgrades.",
           "Share your Task Manager snapshot and storage free space if asking a technician for help.",
         ],
-        relatedGuideSlugs: ["slow-pc-or-laptop-performance", "laptop-shuts-off-when-overheating"],
+        relatedGuideSlugs: ["computer-very-slow-freezing", "laptop-shuts-off-when-overheating"],
         options: [],
       },
     },
@@ -660,7 +660,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
         resolutionAdvice: [
           "Keep official Wi-Fi, Bluetooth, and audio drivers updated from your PC or motherboard support page.",
         ],
-        relatedGuideSlugs: ["wifi-connected-no-internet", "no-sound-audio-device-missing", "usb-ports-not-working"],
+        relatedGuideSlugs: ["wifi-connected-no-internet", "no-sound-or-mic-not-working", "usb-ports-not-recognizing-devices"],
         options: [],
       },
       "handoff-io": {
@@ -675,7 +675,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Download the official chipset/LAN/Wi-Fi/audio driver from your motherboard or laptop maker's website.",
           "Share your Technician Handoff Summary if the port/device fails even in BIOS or on a second computer.",
         ],
-        relatedGuideSlugs: ["wifi-connected-no-internet", "no-sound-audio-device-missing", "usb-ports-not-working", "bluetooth-not-pairing-or-stuttering"],
+        relatedGuideSlugs: ["wifi-connected-no-internet", "no-sound-or-mic-not-working", "usb-ports-not-recognizing-devices", "bluetooth-not-pairing-or-stuttering"],
         options: [],
       },
     },
@@ -717,7 +717,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Do NOT pry out a glued battery yourself or throw it in regular household trash.",
           "Take the device to an authorized service center or certified e-waste / battery recycler.",
         ],
-        relatedGuideSlugs: ["laptop-liquid-spill-emergency"],
+        relatedGuideSlugs: ["liquid-spill-on-laptop-emergency"],
         options: [],
       },
       "liquid-spill-stop": {
@@ -734,7 +734,7 @@ export const TROUBLESHOOTING_FLOWS: TroubleshootingFlow[] = [
           "Wait at least 48+ hours and ideally have a repair shop perform an ultrasonic/isopropyl board cleaning before powering on again.",
           "Download the Diagnostic Report below to note what liquid spilled and how fast power was removed.",
         ],
-        relatedGuideSlugs: ["laptop-liquid-spill-emergency"],
+        relatedGuideSlugs: ["liquid-spill-on-laptop-emergency"],
         options: [],
       },
       "escalate-hazard": ESCALATE_HAZARD_NODE,
