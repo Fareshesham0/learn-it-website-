@@ -308,7 +308,9 @@ export function PcBuilderCanvas({
     const glass = root.getObjectByName(GLASS_PANEL);
     const rearDetail = root.getObjectByName(REAR_DETAIL);
     const gpuCables = root.getObjectsByProperty("name", GPU_CABLE);
-    const power = createPowerState(lightMats, fanRotors, live.current.running ? 1 : 0);
+    // People who asked their device for less motion get still fans and lights
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const power = createPowerState(lightMats, calm ? [] : fanRotors, live.current.running ? 1 : 0);
     stutterRef.current = power.stutter;
     const homes = new Map(movable.map((m) => [m.key, m.home]));
     const dragger = createPartDragger({
@@ -390,7 +392,7 @@ export function PcBuilderCanvas({
       if (!onScreen) return;
       const dt = Math.min(clock.getDelta(), 0.05);
 
-      tracker.argbTexture.offset.x -= dt * 0.12;
+      if (!calm) tracker.argbTexture.offset.x -= dt * 0.12;
       power.update(dt, live.current.running);
       dragger.update(performance.now() / 1000);
       if (glass) glass.visible = offsetsRef.current.size === 0;

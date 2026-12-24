@@ -446,6 +446,9 @@ function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
     /\bhow much (?:is|are|for|does|do) (?:an? |the |some )?(?:new )?(?:\w+ )?(?:ram|memory|ssds?|gpus?|cpus?|psus?|hdds?|hard drives?|motherboards?|coolers?|processors?|graphics cards?)\b/.test(lower);
   if (!wantsParts) return null;
   if (/\b(?:vs|versus|or|better|temps?|temperature|settings?|clean|cleaning|noisy|loud|broken|failing|do i have|is my)\b/.test(lower)) return null;
+  // "Best way to install a GPU" and "is 8 GB of RAM good?" ask for help or an opinion, not for something to buy
+  if (/^(?:is|are|does|do|did|has|will|why|how (?:do|can|to|does|long|often))\b/.test(lower) && !/\brecommend|\bbuy\b/.test(lower)) return null;
+  if (/\b(?:way|ways|drivers?|slots?|install|installing|check|update|updating|mean|means|difference|usage|using|full|upgrade first|position|cables?|connectors?|order)\b/.test(lower)) return null;
   const wanted = PART_WORDS.find(([words]) => words.test(lower));
   if (!wanted) return null;
   const [, category, label] = wanted;
@@ -481,7 +484,7 @@ function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
     ? `${label} that fit the **${cpu.brand} ${cpu.model}**, ${order}:`
     : `${label} in our list, ${order}:`;
   return {
-    reply: `${heading}\n\n${fits.map((p) => `- **${p.brand} ${p.model}**: ${p.summary} ${partPriceText(p, market)}`).join("\n")}\n\nOpen **PC Builder** below to see more and check that everything fits together.`,
+    reply: `${heading}\n\n${fits.map((p) => `- **${p.brand} ${p.model}**: ${p.summary} ${partPriceText(p, market)}`).join("\n")}${/\bbest\b/.test(lower) && !budget ? '\n\nThe best one depends on your budget. Try adding it, like "under $400".' : ""}\n\nOpen **PC Builder** below to see more and check that everything fits together.`,
     recommendations: fits.map((p) => ({
       type: "pc-part",
       title: `${p.brand} ${p.model}`,
@@ -731,6 +734,16 @@ function smallTalkReply(text: string): string | null {
     return "I'm the Learn It helper. I can:\n\n- **Fix problems:** describe what's wrong, like \"my laptop shut off\"\n- **Check games and apps:** \"can my laptop run Valorant?\"\n- **Find shortcuts:** \"how do I take a screenshot on Mac?\"\n- **Explain things:** \"what is RAM?\"";
   }
   return null;
+}
+
+/** "How much RAM do I have?" and "which GPU is in my laptop?" */
+function ownSpecsReply(lower: string): string | null {
+  const names = "ram|memory|storage|space|cpu|processor|gpu|graphics card|specs|motherboard";
+  const asks =
+    new RegExp(`\\b(?:how much|what|which)\\b.*\\b(?:${names})\\b.*\\b(?:do i have|have i got|is in my|does my (?:pc|computer|laptop|desktop|mac|macbook) have)\\b`).test(lower) ||
+    new RegExp(`\\b(?:check|see|find|find out) (?:what |which |how much )?(?:my |the )?(?:(?:pc|computer|laptop)(?:'s)? )?(?:${names})\\b(?!.*\\b(?:temp|temps|temperature|health|errors?)\\b)`).test(lower);
+  if (!asks) return null;
+  return "Here's how to see what's in your computer:\n\n- **Windows:** press **Ctrl + Shift + Esc**, then open **Performance**. It lists your processor, memory, drives and graphics card.\n- **Mac:** open the Apple menu, then **About This Mac**. For storage, look in **System Settings → General → Storage**.\n- **Linux (Ubuntu):** open **Settings → System → About**.\n\nTell me what you find and I can check whether a game or app will run on it.";
 }
 
 /** Devices the guides don't cover: say so instead of offering the nearest laptop guide. */
@@ -1438,7 +1451,7 @@ export async function runLearnItAi(
     }
   }
 
-  const smallTalk = smallTalkReply(text) ?? notCoveredReply(normalized);
+  const smallTalk = smallTalkReply(text) ?? ownSpecsReply(normalized) ?? notCoveredReply(normalized);
   if (smallTalk) {
     return {
       reply: smallTalk,
@@ -1654,7 +1667,7 @@ export async function runLearnItAi(
   const advice = shortcutIntent ? null : partAdvice(lower, kb.parts);
   if (advice) return advice;
 
-  if (/\b(?:how much|price|cost|budget)\b/.test(lower) && /\b(?:gaming pc|pcs?|computer|pc build|desktop)\b/.test(lower) && !/\d{4}/.test(lower)) {
+  if (/\b(?:how much (?:is|are|for|does|do|would|should|will)|prices?|costs?|budget)\b/.test(lower) && !/\b(?:ram|memory|storage|space|vram|power|watts?|electricity|data|disk)\b/.test(lower) && /\b(?:gaming pc|pcs?|computer|pc build|desktop)\b/.test(lower) && !/\d{4}/.test(lower)) {
     return {
       reply: "It depends on what the PC is for. Open the **PC Builder** below, choose a goal and your budget, and **Quick Build** picks parts that work together and shows the total in your currency.",
       recommendations: [{ type: "pc-part", title: "PC Builder", subtitle: "Pick parts and see the full price", href: "/build", badge: "BUILD" }],
