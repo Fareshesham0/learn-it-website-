@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
   BookOpen,
   Check,
@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useLearningMode } from "@/components/learning-mode-context";
 import { LessonMiniGamePlayer } from "@/components/lesson-mini-game";
+import { seededShuffle } from "@/lib/shuffle";
 import { LessonVisualDiagram } from "@/components/lesson-visual-diagram";
 import type {
   LearningMode,
@@ -405,12 +406,16 @@ export function LessonPresentation({
 function KnowledgeCheckCard({ question }: { question: LessonCheckQuestion }) {
   const [selected, setSelected] = useState<number | null>(null);
   const isCorrect = selected === question.correctIndex;
+  const options = useMemo(
+    () => seededShuffle(question.options.map((opt, idx) => ({ opt, idx })), question.question),
+    [question],
+  );
 
   return (
     <div className="knowledge-check-card">
       <p className="knowledge-q">{question.question}</p>
       <div className="knowledge-options">
-        {question.options.map((opt, idx) => (
+        {options.map(({ opt, idx }) => (
           <button
             key={opt}
             type="button"

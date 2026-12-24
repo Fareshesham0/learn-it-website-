@@ -126,14 +126,14 @@ async function saveLessonProgress(formData: FormData, status: ProgressStatus): P
         .maybeSingle();
       const xpMessages: string[] = [];
       const badgeMessages: string[] = [];
+      let pathComplete = false;
 
       if (existing?.status !== "completed") {
         const lessonEventKey = lesson.slug.startsWith("final-mission-")
           ? `final-mission:${lesson.id}`
           : `lesson:${lesson.id}`;
-        const eventKeys = nextLessonError || nextLesson
-          ? [lessonEventKey]
-          : [lessonEventKey, `path:${path.id}`];
+        // Lessons can be done in any order, so any of them may be the one that finishes the path
+        const eventKeys = [lessonEventKey, `path:${path.id}`];
         const { data: xpEvents } = await supabase
           .from("xp_events")
           .select("event_type, xp_amount")
@@ -143,6 +143,7 @@ async function saveLessonProgress(formData: FormData, status: ProgressStatus): P
 
         xpEvents?.forEach((event) => {
           xpMessages.push(getXpMessage(event.event_type, event.xp_amount));
+          if (event.event_type === "path_completed") pathComplete = true;
         });
 
         try {
@@ -161,7 +162,7 @@ async function saveLessonProgress(formData: FormData, status: ProgressStatus): P
         status: "success",
         message: "Lesson marked complete.",
         continueHref: nextLessonError || !nextLesson ? undefined : `/learn/${pathSlug}/${nextLesson.slug}`,
-        pathComplete: !nextLessonError && !nextLesson,
+        pathComplete,
         xpMessages,
         badgeMessages,
       };

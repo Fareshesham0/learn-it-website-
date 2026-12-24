@@ -34,7 +34,7 @@ export function LessonProgressControls({
 
   const lessonXp = isFinalMission ? 50 : 20;
   const rewardLabel = isLastInPath
-    ? `+${lessonXp} XP + 100 XP Path Bonus`
+    ? `+${lessonXp} XP, plus 100 XP when every lesson is done`
     : isFinalMission
       ? "+50 XP Final Mission Reward"
       : "+20 XP on completion";

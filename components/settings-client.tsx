@@ -75,7 +75,7 @@ export function SettingsClient({ authenticated }: { authenticated: boolean }) {
         <span className="icon-tile lemon"><Palette size={21} aria-hidden="true" /></span>
         <div style={{ flex: 1 }}>
           <strong>Appearance</strong>
-          <p>Toggle between calm light mode and dark forest theme.</p>
+          <p>Switch between light, dark, or matching your device.</p>
         </div>
         <ThemeToggle />
       </div>

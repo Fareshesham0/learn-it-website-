@@ -99,6 +99,21 @@ export function analyzePcUpgrade(
     });
   }
 
+  // Cheapest part that works with the planned upgrade, preferring one that clashes with nothing else either
+  const findCompanion = (cat: PcPartCategory): PcPartRecord | undefined => {
+    const otherCustom = { ...mergedCustomParts };
+    delete otherCustom[cat];
+    return catalog
+      .filter((p) => p.category === cat)
+      .map((part) => {
+        const { incompatible } = evaluateStructuredCompatibility({ ...mergedParts, [cat]: part.slug }, catalog, otherCustom).byStatus;
+        const about = (c: PcPartCategory) => incompatible.filter((f) => f.affectedCategories.includes(c));
+        return { part, worksWithUpgrade: !about(cat).some((f) => f.affectedCategories.includes(proposal.category)), clashes: about(cat).length };
+      })
+      .filter((c) => c.worksWithUpgrade)
+      .sort((a, b) => a.clashes - b.clashes || a.part.price_usd - b.part.price_usd)[0]?.part;
+  };
+
   // Deterministic dependent upgrades from auto-fixable incompatibilities
   const dependentMap = new Map<PcPartCategory, DependentUpgradeItem>();
   for (const finding of report.byStatus.incompatible) {
@@ -108,30 +123,7 @@ export function analyzePcUpgrade(
       // Find the other affected category if we can recommend replacing the old component instead
       const otherCat = finding.affectedCategories.find((c) => c !== proposal.category);
       if (!otherCat || dependentMap.has(otherCat)) continue;
-      // Search catalog for a replacement of otherCat that fixes this rule
-      const targetPart = bySlug.get(proposal.targetSlug);
-      let alt: PcPartRecord | undefined;
-      if (otherCat === "motherboard" && targetPart?.category === "cpu") {
-        alt = catalog
-          .filter((p) => p.category === "motherboard" && p.specs.socket === targetPart.specs.socket)
-          .sort((a, b) => a.price_usd - b.price_usd)[0];
-      } else if (otherCat === "psu" && targetPart?.category === "gpu") {
-        alt = catalog
-          .filter(
-            (p) =>
-              p.category === "psu" &&
-              (p.specs.wattage ?? 0) >= (targetPart.specs.recommendedPsuW ?? 650),
-          )
-          .sort((a, b) => a.price_usd - b.price_usd)[0];
-      } else if (otherCat === "case" && targetPart?.category === "gpu") {
-        alt = catalog
-          .filter(
-            (p) =>
-              p.category === "case" &&
-              (p.specs.maxGpuLengthMm ?? 0) >= (targetPart.specs.lengthMm ?? 0),
-          )
-          .sort((a, b) => a.price_usd - b.price_usd)[0];
-      }
+      const alt = findCompanion(otherCat);
       if (alt) {
         const priceInfo = getPartPrice(alt, market, retailers, dbOffers, fx);
         dependentMap.set(otherCat, {
@@ -171,7 +163,11 @@ export function analyzePcUpgrade(
     if (newMobo && curRam && curRam.specs.ramType !== newMobo.specs.ramType && !dependentMap.has("ram")) {
       const fixRam = catalog
         .filter((p) => p.category === "ram" && p.specs.ramType === newMobo.specs.ramType)
-        .sort((a, b) => a.price_usd - b.price_usd)[0];
+        // Don't suggest less memory than the PC has now, unless nothing bigger exists
+        .sort((a, b) => {
+          const enough = (p: PcPartRecord) => (p.specs.capacityGb ?? 0) >= (curRam.specs.capacityGb ?? 0);
+          return Number(enough(b)) - Number(enough(a)) || a.price_usd - b.price_usd;
+        })[0];
       if (fixRam) {
         const priceInfo = getPartPrice(fixRam, market, retailers, dbOffers, fx);
         dependentMap.set("ram", {
