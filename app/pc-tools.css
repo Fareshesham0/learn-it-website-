@@ -1719,3 +1719,12 @@
   background: rgba(29, 31, 36, 0.82);
   color: #f0f1f4;
 }
+
+/* Names and notes people type can be one very long word */
+.saved-build-card { min-width: 0; }
+.saved-build-card h3,
+.saved-build-notes,
+.saved-pc-chip,
+.saved-pc-chip button { overflow-wrap: anywhere; }
+.saved-pc-chip { max-width: 100%; white-space: normal; }
+.saved-pc-chip button { white-space: normal; text-align: left; }

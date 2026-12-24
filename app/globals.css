@@ -603,6 +603,8 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
 
 /* Keeps a scrolled-to section clear of the sticky header */
 .page-anchor { scroll-margin-top: 96px; }
+.inline-note,
+.diag-bubble { overflow-wrap: anywhere; }
 .message-actions { display: flex; flex-wrap: wrap; gap: 11px; }
 .message-code { margin-top: 18px; color: var(--muted); font-size: 13px; }
 

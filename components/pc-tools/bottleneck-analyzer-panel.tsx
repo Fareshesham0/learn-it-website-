@@ -294,7 +294,7 @@ export function BottleneckAnalyzerPanel({
           </div>
         ) : (
           <div className="pct-finding-card is-compatible">
-            <strong><CheckCircle2 size={15} style={{ display: "inline", marginRight: 6 }} aria-hidden="true" />No upgrade needed for this workload</strong>
+            <strong><CheckCircle2 size={15} style={{ display: "inline", marginRight: 6 }} aria-hidden="true" />{result.limiter === "balanced" || result.limiter === "gpu_limited" ? "No upgrade needed for this workload" : "Nothing in our parts list would clearly help here"}</strong>
             <small style={{ color: "var(--color-text-muted)" }}>Spending more here would give minimal benefit compared to saving your budget or upgrading your monitor/peripherals.</small>
           </div>
         )}

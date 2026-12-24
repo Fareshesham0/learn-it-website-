@@ -318,20 +318,27 @@ export function analyzeBottleneck(
     return best?.deliveredTotalLocal ?? null;
   };
 
+  // Building code, editing and streaming want more cores; games want faster ones
+  const needsCores = ["compiling_dev", "video_editing", "streaming"].includes(input.workload);
+
   if (main.limiter === "cpu_limited" && cpu) {
+    const fasterFor = (p: PcPartRecord) =>
+      needsCores
+        ? (p.specs.cores ?? 0) > Math.max(6, cpu.specs.cores ?? 0)
+        : getCpuGamingIndex(p.slug) > getCpuGamingIndex(cpu.slug) + 0.05;
     const sameSocketUp = catalog
       .filter(
         (p) =>
           p.category === "cpu" &&
           p.slug !== cpu.slug &&
           p.specs.socket === cpu.specs.socket &&
-          getCpuGamingIndex(p.slug) > getCpuGamingIndex(cpu.slug) + 0.05,
+          fasterFor(p),
       )
       .sort((a, b) => a.price_usd - b.price_usd)[0];
     const anyUp =
       sameSocketUp ??
       catalog
-        .filter((p) => p.category === "cpu" && p.slug !== cpu.slug && getCpuGamingIndex(p.slug) >= 0.94)
+        .filter((p) => p.category === "cpu" && p.slug !== cpu.slug && fasterFor(p) && (needsCores || getCpuGamingIndex(p.slug) >= 0.94))
         .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (anyUp) {
       const sameSocket = anyUp.specs.socket === cpu.specs.socket;
@@ -349,25 +356,61 @@ export function analyzeBottleneck(
         estimatedPriceLocal: priceOf(anyUp),
       };
     }
-  } else if (main.limiter === "memory_limited" && ram) {
-    const targetCap = (ram.specs.capacityGb ?? 16) < 16 ? 16 : 32;
+  } else if (main.limiter === "memory_limited") {
+    const targetCap = ["office_study", "esports", "aaa_gaming", "ray_tracing_4k"].includes(input.workload) ? 16 : 32;
+    const ramType = ram?.specs.ramType ?? (cpu?.specs.memorySupport?.includes("DDR5") === false ? "DDR4" : "DDR5");
     const upRam = catalog
       .filter(
         (p) =>
           p.category === "ram" &&
-          p.specs.ramType === ram.specs.ramType &&
+          p.specs.ramType === ramType &&
           (p.specs.capacityGb ?? 0) >= targetCap,
       )
       .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (upRam) {
       upgradeAdvice = {
         category: "ram",
-        currentLabel: `${ram.brand} ${ram.model}`,
+        currentLabel: ram ? `${ram.brand} ${ram.model}` : "16 GB (assumed)",
         suggestedLabel: `${upRam.brand} ${upRam.model}`,
         suggestedSlug: upRam.slug,
         expectedBenefit: `Eliminates paging and stuttering in multitasking / ${input.workload.replace("_", " ")} workloads.`,
         tradeOff: "Replace existing sticks as a matched kit for stable dual-channel speeds.",
         estimatedPriceLocal: priceOf(upRam),
+      };
+    }
+  } else if (main.limiter === "storage_limited" && storage) {
+    const upSsd = catalog
+      .filter(
+        (p) =>
+          p.category === "storage" &&
+          p.specs.interface === "NVMe PCIe 4.0" &&
+          (p.specs.capacityGb ?? 0) >= (storage.specs.capacityGb ?? 0),
+      )
+      .sort((a, b) => a.price_usd - b.price_usd)[0];
+    if (upSsd) {
+      upgradeAdvice = {
+        category: "storage",
+        currentLabel: `${storage.brand} ${storage.model}`,
+        suggestedLabel: `${upSsd.brand} ${upSsd.model}`,
+        suggestedSlug: upSsd.slug,
+        expectedBenefit: "Much faster loading, copying and scratch space than a SATA drive.",
+        tradeOff: "Your motherboard needs a free M.2 slot, and you'll have to copy your files over.",
+        estimatedPriceLocal: priceOf(upSsd),
+      };
+    }
+  } else if (main.limiter === "gpu_limited" && !gpu) {
+    const firstGpu = catalog
+      .filter((p) => p.category === "gpu" && (p.specs.vramGb ?? 0) >= (input.workload === "rendering_3d" ? 12 : 8))
+      .sort((a, b) => a.price_usd - b.price_usd)[0];
+    if (firstGpu) {
+      upgradeAdvice = {
+        category: "gpu",
+        currentLabel: "Integrated Graphics",
+        suggestedLabel: `${firstGpu.brand} ${firstGpu.model}`,
+        suggestedSlug: firstGpu.slug,
+        expectedBenefit: "The biggest single jump in speed you can make for this workload.",
+        tradeOff: `Check PSU wattage (rec ${firstGpu.specs.recommendedPsuW}W) and case length (${firstGpu.specs.lengthMm} mm).`,
+        estimatedPriceLocal: priceOf(firstGpu),
       };
     }
   } else if (main.limiter === "vram_limited") {
@@ -404,7 +447,7 @@ export function analyzeBottleneck(
       resolution: spec.resolution,
       limiter: res.limiter,
       limiterTitle: LIMITER_TITLES[res.limiter],
-      shortReason: res.summary.split(".")[0] + ".",
+      shortReason: res.summary.split(/(?<=\.)\s/)[0],
     };
   });
 

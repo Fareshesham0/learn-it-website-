@@ -303,7 +303,7 @@ export function UpgradeAssistantPanel({
           {profiles.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
               {profiles.map((prof) => (
-                <span key={prof.id ?? prof.name} className="pct-badge is-muted" style={{ gap: 6 }}>
+                <span key={prof.id ?? prof.name} className="pct-badge is-muted saved-pc-chip" style={{ gap: 6 }}>
                   <button
                     type="button"
                     style={{ border: 0, background: "transparent", cursor: "pointer", fontWeight: 700, color: "inherit" }}

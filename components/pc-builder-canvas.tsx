@@ -348,10 +348,18 @@ export function PcBuilderCanvas({
     });
     ro.observe(container);
 
+    // Drawing a model nobody can see drains phone batteries
+    let onScreen = true;
+    const viewObserver = new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+    });
+    viewObserver.observe(container);
+
     let raf = 0;
     const clock = new THREE.Clock();
     const render = () => {
       raf = requestAnimationFrame(render);
+      if (!onScreen) return;
       const dt = Math.min(clock.getDelta(), 0.05);
 
       tracker.argbTexture.offset.x -= dt * 0.12;
@@ -382,6 +390,7 @@ export function PcBuilderCanvas({
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      viewObserver.disconnect();
       controls.dispose();
       renderer.domElement.removeEventListener("wheel", onWheel);
       tracker.dispose();

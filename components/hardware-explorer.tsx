@@ -136,14 +136,11 @@ export function HardwareExplorer({
   const switchDevice = (next: "desktop" | "laptop" | "ports") => {
     setDevice(next);
     setGameMsg(null);
-    if (next === "ports") {
-      setViewMode("2d");
-      setSelectedZone("usbc");
-    } else if (next === "laptop" && (selectedZone === "psu" || selectedZone === "case")) {
-      setSelectedZone("battery");
-    } else if (next === "desktop" && (selectedZone === "battery" || selectedZone === "display")) {
-      setSelectedZone("cpu");
-    }
+    // Keep the chosen part when the other device has it too
+    const zones = next === "ports"
+      ? ["usbc", "hdmi", "ethernet", "wifi"]
+      : components.filter((c) => c.device_type === "both" || c.device_type === next).map((c) => c.zone_3d);
+    if (!zones.includes(selectedZone)) setSelectedZone(next === "ports" ? "usbc" : next === "laptop" ? "battery" : "cpu");
   };
 
   return (
