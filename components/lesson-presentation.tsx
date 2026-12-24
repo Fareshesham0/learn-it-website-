@@ -42,11 +42,13 @@ const SPOT_META: Record<SpotTarget, { label: string; hint: string }> = {
 };
 
 function detectSpotTarget(lessonSlug?: string, pathSlug?: string): SpotTarget | null {
-  const s = `${lessonSlug ?? ""} ${pathSlug ?? ""}`.toLowerCase();
-  if (s.includes("ram") || s.includes("memory")) return "ram";
+  // The lesson decides; recovery drives and driver updates aren't about a part inside the case
+  const s = (lessonSlug ?? "").toLowerCase();
+  if (s.includes("driver") || s.includes("recovery")) return null;
+  if (/\bram\b/.test(s) || s.includes("memory")) return "ram";
   if (s.includes("gpu") || s.includes("graphics")) return "gpu";
   if (s.includes("ssd") || s.includes("storage") || s.includes("drive")) return "ssd";
-  if (s.includes("psu") || s.includes("power")) return "psu";
+  if (s.includes("psu") || s.includes("power-suppl")) return "psu";
   if (s.includes("cpu") || s.includes("processor")) return "cpu";
   if (pathSlug === "computer-basics" || pathSlug === "pc-hardware") return "ram";
   return null;

@@ -588,17 +588,26 @@ export async function lookupExternalRequirements(rawTitle: string): Promise<Exte
   }
 }
 
+/** "M2" is an Apple chip, unless the text is about an M.2 drive or names another maker's parts. */
+function findAppleChip(text: string): { gen: string; tier: string } | null {
+  const l = text.toLowerCase();
+  const m = l.match(/\b(m[1-5])\s*(pro|max|ultra)?\b(?!\s*(?:ssd|nvme|drive|slot|sata))/);
+  if (!m) return null;
+  const saysApple = /\b(apple|mac|macbook|imac|macos)\b/.test(l);
+  if (!saysApple && /\b(rtx|gtx|rx|radeon|geforce|ryzen|intel|i[3579]|ssd|nvme)\b/.test(l)) return null;
+  return { gen: m[1].toUpperCase(), tier: m[2] ?? "" };
+}
+
 function scoreSingleGpu(text: string): { label?: string; score?: number; isIntegrated?: boolean } {
   const l = text.toLowerCase();
   const isLaptop = /\b(laptop|mobile|max-q|max q)\b/.test(l);
   const laptopPenalty = isLaptop ? 4 : 0;
 
   // Apple Silicon
-  const appleMatch = l.match(/\b(m[1-4])\s*(pro|max|ultra)?\b/);
-  if (appleMatch && (/\b(apple|mac|macbook|m[1-4])\b/.test(l))) {
-    const gen = appleMatch[1].toUpperCase();
-    const tier = (appleMatch[2] ?? "").toLowerCase();
-    const base = gen === "M1" ? 26 : gen === "M2" ? 31 : gen === "M3" ? 36 : 41;
+  const apple = findAppleChip(text);
+  if (apple) {
+    const { gen, tier } = apple;
+    const base = gen === "M1" ? 26 : gen === "M2" ? 31 : gen === "M3" ? 36 : gen === "M4" ? 41 : 47;
     const bonus = tier === "ultra" ? 32 : tier === "max" ? 24 : tier === "pro" ? 12 : 0;
     return {
       label: `Apple ${gen}${tier ? ` ${tier[0].toUpperCase()}${tier.slice(1)}` : ""}`,
@@ -731,11 +740,10 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
   const l = text.toLowerCase();
 
   // Apple Silicon
-  const appleMatch = l.match(/\b(m[1-4])\s*(pro|max|ultra)?\b/);
-  if (appleMatch && /\b(apple|mac|macbook|m[1-4])\b/.test(l)) {
-    const gen = appleMatch[1].toUpperCase();
-    const tier = (appleMatch[2] ?? "").toLowerCase();
-    const base = gen === "M1" ? 58 : gen === "M2" ? 64 : gen === "M3" ? 72 : 78;
+  const apple = findAppleChip(text);
+  if (apple) {
+    const { gen, tier } = apple;
+    const base = gen === "M1" ? 58 : gen === "M2" ? 64 : gen === "M3" ? 72 : gen === "M4" ? 78 : 82;
     const bonus = tier === "ultra" ? 18 : tier === "max" ? 14 : tier === "pro" ? 8 : 0;
     return {
       label: `Apple ${gen}${tier ? ` ${tier[0].toUpperCase()}${tier.slice(1)}` : ""}`,
@@ -751,11 +759,16 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
   }
 
   // Intel Core i3/i5/i7/i9 with optional model
-  const intelMatch = l.match(/\b(?:core\s*)?(i[3579])[\s\-]*(\d{3,5})?[a-z]{0,2}\b/i);
+  const intelMatch = l.match(/\b(?:core\s*)?(i[3579])[\s\-]*(\d{3,5})?(?:[a-z]{1,2}\d?)?\b/i);
   if (intelMatch) {
     const tier = intelMatch[1].toLowerCase();
     const model = intelMatch[2] ? Number(intelMatch[2]) : undefined;
-    const gen = model ? (model >= 10000 ? Math.floor(model / 1000) : Math.floor(model / 1000) || 1) : undefined;
+    // Laptop chips such as i5-1240P are 12th gen: four digits starting with 10 to 15
+    const gen = !model
+      ? undefined
+      : model >= 1000 && model < 1600
+        ? Math.floor(model / 100)
+        : Math.floor(model / 1000) || 1;
     let score = tier === "i9" ? 82 : tier === "i7" ? 68 : tier === "i5" ? 55 : 35;
     if (gen) {
       if (gen >= 13) score = tier === "i9" ? 92 : tier === "i7" ? 83 : tier === "i5" ? 72 : 52;
@@ -767,14 +780,14 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
       else score = tier === "i7" ? 34 : tier === "i5" ? 28 : 20;
     }
     return {
-      label: `Intel Core ${tier.toUpperCase()}${model ? `-${model}` : ""}`,
+      label: `Intel Core ${tier}${model ? `-${model}` : ""}`,
       score,
     };
   }
 
   // AMD Ryzen (only allow shorthand R3/R5/R7/R9 when paired with a 4-digit CPU model to avoid Radeon GPU collisions)
   const ryzenMatch =
-    l.match(/\bryzen\s*(3|5|7|9)(?:[\s\-]*(\d{4})([a-z0-9]{0,4}))?\b/i) ??
+    l.match(/\bryzen\s*(?:ai\s*(?:max\+?\s*)?)?(3|5|7|9)(?:[\s\-]*(\d{4})([a-z0-9]{0,4}))?\b/i) ??
     l.match(/\br(3|5|7|9)[\s\-]+(\d{4})([a-z0-9]{0,4})\b/i);
   if (ryzenMatch) {
     const tier = ryzenMatch[1];
@@ -812,14 +825,15 @@ function scoreSingleCpu(text: string): { label?: string; score?: number } {
 
 function scoreMinCpuFromRequirement(reqCpuText: string | undefined): number | undefined {
   if (!reqCpuText) return undefined;
-  const parts = reqCpuText.split(/\bor\b|\/|;/i);
+  // A bare "Intel Core i7" in a requirements list means one from around when the game came out, not today's
+  const parts = reqCpuText.split(/\bor\b|\/|;/i).map((p) => p.replace(/\b(i[3579])\b(?![\s-]*\d)/i, "$1-6000"));
   const scores = parts
     .map((p) => scoreSingleCpu(p).score)
     .filter((n): n is number => typeof n === "number");
   if (scores.length > 0) return Math.min(...scores);
   if (/4-core|quad/i.test(reqCpuText)) return 32;
-  if (/6-core/i.test(reqCpuText)) return 52;
-  if (/8\+?\s*core/i.test(reqCpuText)) return 68;
+  if (/6\+?[\s-]*core/i.test(reqCpuText)) return 52;
+  if (/8\+?[\s-]*core/i.test(reqCpuText)) return 68;
   return 24;
 }
 
@@ -828,7 +842,7 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
   const hasMobileCpu = /\b(?:i[3579][\s\-]*\d{4,5}(?:h|hk|hx|u|p)|ryzen\s*[3579][\s\-]*\d{4}(?:h|hs|hx|u))\b/i.test(l);
   const hasMobileGpu = /\brx\s*\d{4}[ms]\b/i.test(l);
   const isLaptop = /\b(laptop|macbook|notebook|ultrabook)\b/.test(l) || hasMobileCpu || hasMobileGpu;
-  const os: UserHardwareSpecs["os"] = /\b(mac|macos|macbook|apple\s*m[1-4])\b/.test(l)
+  const os: UserHardwareSpecs["os"] = /\b(mac|macos|macbook|imac)\b/.test(l) || findAppleChip(text)
     ? "macos"
     : /\b(linux|ubuntu|fedora|steam deck|steamos)\b/.test(l)
       ? "linux"
@@ -836,8 +850,7 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
         ? "windows"
         : undefined;
 
-  const appleChipMatch = l.match(/\b(m[1-4](?:\s*(?:pro|max|ultra))?)\b/);
-  const isAppleSilicon = Boolean(appleChipMatch && (os === "macos" || /\bapple\b/.test(l)));
+  const appleChip = findAppleChip(text);
 
   const gpu = scoreSingleGpu(text);
   const cpu = scoreSingleCpu(text);
@@ -850,7 +863,8 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
   if (explicitRam) {
     ramGb = Number(explicitRam[1]);
   } else {
-    const stripped = text.replace(/(?:rtx|gtx|rx|arc|vram|gddr\d*x?|radeon|geforce)[^,;\n]{0,24}\d{1,2}\s*gb/gi, " ");
+    const stripped = text.replace(/(?:rtx|gtx|rx|arc|vram|gddr\d*x?|radeon|geforce)[^,;\n]{0,24}\d{1,2}\s*gb/gi, " ")
+      .replace(/\d+\s*gb\s*(?:of\s*)?(?:m\.?2\s*)?(?:ssd|nvme|hdd|hard drive|storage|emmc|disk)/gi, " ");
     const fallbackRam = stripped.match(/\b(4|8|12|16|24|32|48|64|128)\s*gb\b/i);
     if (fallbackRam) ramGb = Number(fallbackRam[1]);
   }
@@ -859,8 +873,8 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
     raw: text.trim(),
     os,
     isLaptop,
-    isAppleSilicon,
-    appleChip: isAppleSilicon ? appleChipMatch?.[1]?.toUpperCase() : undefined,
+    isAppleSilicon: Boolean(appleChip),
+    appleChip: appleChip ? `${appleChip.gen}${appleChip.tier ? ` ${appleChip.tier[0].toUpperCase()}${appleChip.tier.slice(1)}` : ""}` : undefined,
     gpuLabel: gpu.label,
     gpuScore: gpu.score,
     isIntegratedGpu: gpu.isIntegrated,
@@ -875,6 +889,8 @@ export function mergeUserSpecs(
   next: UserHardwareSpecs,
 ): UserHardwareSpecs {
   if (!prev) return next;
+  // Someone who checked a Mac first and now lists PC parts is asking about a different computer
+  if (prev.isAppleSilicon && !next.isAppleSilicon && (next.gpuLabel || next.cpuLabel)) return next;
   const hasNextGpu = Boolean(next.gpuLabel);
   const hasNextCpu = Boolean(next.cpuLabel);
   const hasNextApple = Boolean(next.isAppleSilicon);
@@ -913,7 +929,7 @@ export function evaluateCanRun(
   if ((userSpecs.os === "macos" || userSpecs.isAppleSilicon) && !profile.platforms.mac) {
     return {
       verdict: "os_unsupported",
-      headline: `Not natively supported on macOS — **${profile.name}** is Windows-only`,
+      headline: `Not natively supported on macOS — **${profile.name}** has no Mac version`,
       details: [
         `Your system: ${userSpecs.appleChip ? `Mac (${userSpecs.appleChip})` : "macOS"}`,
         `Official platforms: Windows${profile.platforms.linux ? " & Linux" : " only"}`,
@@ -981,7 +997,7 @@ export function evaluateCanRun(
       details.push(`**RAM:** ${userSpecs.ramGb} GB — **Meets/exceeds recommended** (${recRam} GB)`);
     } else {
       meetsAllRec = false;
-      details.push(`**RAM:** ${userSpecs.ramGb} GB — **Meets minimum** (recommended: ${recRam} GB)`);
+      details.push(`**RAM:** ${userSpecs.ramGb} GB — **Meets minimum**${recRam ? ` (recommended: ${recRam} GB)` : ""}`);
       tips.push("Close heavy background apps like browser tabs before launching.");
     }
   }
@@ -1158,6 +1174,8 @@ export async function searchExternalWeb(query: string): Promise<ExternalWebAnswe
     };
   }
 
-  webCache.set(key, { at: Date.now(), value: answer });
+  // Don't remember a failed lookup, or one hiccup hides the answer for 15 minutes
+  const reached = [wikiSearchRes, ddgRes].some((r) => r.status === "fulfilled" && r.value.ok);
+  if (reached) webCache.set(key, { at: Date.now(), value: answer });
   return answer;
 }

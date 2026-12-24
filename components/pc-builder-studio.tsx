@@ -988,6 +988,10 @@ export function PcBuilderStudio({
           onApplyPsu={(cat, slug) => {
             setPartsMap((prev) => ({ ...prev, [cat]: slug }));
           }}
+          onApplySwaps={(parts) => {
+            setPartsMap((prev) => ({ ...prev, ...parts }));
+            switchTab("builder");
+          }}
         />
       )}
 
