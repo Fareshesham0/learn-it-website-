@@ -2,10 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { applyLivePrices } from "@/lib/pc-live-prices";
+import { buildCatalog } from "@/lib/catalog";
 import { cleanText, importedItemId, MAX_GUEST_ITEMS, pastDate, type GuestImportResult } from "@/lib/guest-import";
 import { SAVED_BUILD_COLUMNS } from "@/lib/saved-builds";
-import { ALL_PART_CATEGORIES, evaluatePcBuild, type PcPartRecord } from "@/lib/pc-compatibility";
+import { ALL_PART_CATEGORIES, evaluatePcBuild } from "@/lib/pc-compatibility";
 import type { Json, PcBuildPartsMap, PcBuildStatus, PcPartCategory } from "@/lib/supabase/database.types";
 
 export type SavedPcBuildRow = {
@@ -60,7 +60,7 @@ export async function savePcBuildAction(input: {
       supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
     ]);
 
-    const catalog = applyLivePrices((catalogRows ?? []) as unknown as PcPartRecord[], priceRows);
+    const catalog = buildCatalog(catalogRows, priceRows);
     const report = evaluatePcBuild(input.parts, catalog);
 
     if (input.id) {
@@ -159,7 +159,7 @@ export async function importGuestBuildsAction(
       supabase.from("markets").select("country_code, currency_code"),
     ]);
     if (!catalogRows?.length) return failed;
-    const catalog = applyLivePrices(catalogRows as unknown as PcPartRecord[], priceRows);
+    const catalog = buildCatalog(catalogRows, priceRows);
     const categoryBySlug = new Map(catalog.map((p) => [p.slug, p.category]));
     const currencyByMarket = new Map((marketRows ?? []).map((m) => [m.country_code, m.currency_code]));
 

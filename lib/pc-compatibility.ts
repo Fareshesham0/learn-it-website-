@@ -71,6 +71,8 @@ export const ALL_PART_CATEGORIES: { key: PcPartCategory; label: string; short: s
   { key: "psu", label: "Power Supply (PSU)", short: "PSU" },
   { key: "cooler", label: "CPU Cooler", short: "Cooler" },
   { key: "case", label: "PC Case", short: "Case" },
+  { key: "hdd", label: "Extra Hard Drive (HDD)", short: "HDD" },
+  { key: "fan", label: "Case Fans", short: "Fans" },
 ];
 
 export function evaluatePcBuild(
@@ -96,6 +98,8 @@ export function evaluatePcBuild(
     psu: picked.psu ? "ok" : "empty",
     cooler: picked.cooler ? "ok" : "empty",
     case: picked.case ? "ok" : "empty",
+    hdd: picked.hdd ? "ok" : "empty",
+    fan: picked.fan ? "ok" : "empty",
   };
 
   const issues: CompatibilityIssue[] = [];
@@ -108,7 +112,7 @@ export function evaluatePcBuild(
   };
 
   const byCat = (cat: PcPartCategory) =>
-    catalog.filter((p) => p.category === cat).sort((a, b) => a.price_usd - b.price_usd);
+    catalog.filter((p) => p.category === cat && !p.sold_out).sort((a, b) => a.price_usd - b.price_usd);
 
   const cpu = picked.cpu;
   const mobo = picked.motherboard;
@@ -671,12 +675,17 @@ const TIER_THRESHOLDS: Record<PcPartCategory, [number, number, number]> = {
   psu: [70, 125, 165],
   cooler: [45, 95, 135],
   case: [60, 105, 140],
+  hdd: [200, 400, 800],
+  fan: [15, 25, 40],
 };
+
+/** Memory and SSDs cost several times their usual price in late 2026, which must not turn a basic kit into a flagship. */
+const PRICE_SURGE: Partial<Record<PcPartCategory, number>> = { ram: 5.5, storage: 2.3 };
 
 export function getPartTier(part: PcPartRecord): PartTier {
   const [entryMax, midMax, highMax] = TIER_THRESHOLDS[part.category];
   // Tier reflects what class of part it is, so market price swings must not change it.
-  const ref = Number(part.msrp_usd ?? part.price_usd ?? 0);
+  const ref = Number(part.msrp_usd ?? part.price_usd ?? 0) / (part.no_launch_price ? PRICE_SURGE[part.category] ?? 1 : 1);
   if (ref < entryMax) return "Entry";
   if (ref < midMax) return "Mid-Range";
   if (ref < highMax) return "High-End";
@@ -1419,6 +1428,8 @@ export function evaluateStructuredCompatibility(
     psu: resolved.psu ? "compatible" : "empty",
     cooler: resolved.cooler ? "compatible" : "empty",
     case: resolved.case ? "compatible" : "empty",
+    hdd: resolved.hdd ? "compatible" : "empty",
+    fan: resolved.fan ? "compatible" : "empty",
   };
   for (const f of findings) {
     for (const c of f.affectedCategories) {

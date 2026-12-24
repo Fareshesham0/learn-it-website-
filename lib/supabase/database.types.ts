@@ -146,7 +146,9 @@ export type PcPartCategory =
   | "storage"
   | "psu"
   | "cooler"
-  | "case";
+  | "case"
+  | "hdd"
+  | "fan";
 
 export type PcBuildStatus = "ready" | "warnings" | "incompatible" | "incomplete";
 export type PcBuildPartsMap = Partial<Record<PcPartCategory, string>>;
@@ -204,7 +206,7 @@ export type PcPartSpecs = {
   lengthMm?: number;
   slotWidth?: number;
   recommendedPsuW?: number;
-  powerConnector?: "8-pin" | "2x8-pin" | "3x8-pin" | "12V-2x6";
+  powerConnector?: "None" | "6-pin" | "8-pin" | "2x8-pin" | "3x8-pin" | "12V-2x6";
   // RAM
   capacityGb?: number;
   modules?: number;
@@ -212,7 +214,7 @@ export type PcPartSpecs = {
   casLatency?: string;
   // Storage
   interface?: "NVMe PCIe 4.0" | "NVMe PCIe 5.0" | "NVMe PCIe 3.0" | "SATA III";
-  storageFormFactor?: "M.2 2280" | "2.5-inch";
+  storageFormFactor?: "M.2 2280" | "2.5-inch" | "3.5-inch";
   readMbps?: number;
   writeMbps?: number;
   // PSU
@@ -235,6 +237,12 @@ export type PcPartSpecs = {
   supportedRadiatorsMm?: number[];
   includedFans?: number;
   color?: string;
+  // Case fan
+  fanSizeMm?: number;
+  fanCount?: number;
+  airflowCfm?: number;
+  noiseDba?: number;
+  rgb?: boolean;
 };
 
 export type Json =

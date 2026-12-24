@@ -279,7 +279,7 @@ export function getPartPriceReferenceHistory(
   const baseLocal = roundLocalPrice(Number(part.msrp_usd ?? part.price_usd) * rate, market.currency_code);
   const regionalLocal = estimatePartLocalPrice(part, market, fx);
 
-  return [
+  const points: PartPriceHistoryPoint[] = [
     {
       date: "Launch MSRP",
       label: "Manufacturer USD MSRP (at current FX)",
@@ -295,6 +295,7 @@ export function getPartPriceReferenceHistory(
       provenance: `${part.price_checked_at ? "Based on a real US store price. " : ""}Includes ${market.regional_price_factor}× regional/tax adjustment (${market.tax_label}). Not a live store price.`,
     },
   ];
+  return part.no_launch_price ? points.slice(1) : points;
 }
 
 export function calculateAuthoritativeBuildTotal(

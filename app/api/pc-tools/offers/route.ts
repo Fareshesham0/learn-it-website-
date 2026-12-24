@@ -8,10 +8,14 @@ import {
   getOffersForPart,
   getPartPriceReferenceHistory,
 } from "@/lib/pc-pricing";
+import { MORE_PARTS } from "@/lib/data/more-parts";
 import { applyLivePrices } from "@/lib/pc-live-prices";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
 import type { MarketConfig, ProductOfferRecord, RetailerConfig } from "@/lib/pc-tools-types";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+/** Matches no row, for parts that ship with the site but aren't in the database. */
+const NO_PART = "00000000-0000-0000-0000-000000000000";
 
 export async function GET(req: NextRequest) {
   const partSlug = req.nextUrl.searchParams.get("partSlug")?.trim() ?? "";
@@ -35,15 +39,16 @@ export async function GET(req: NextRequest) {
         supabase.from("exchange_rates").select("quote_currency, rate, source, observed_at").eq("base_currency", "USD"),
       ]);
 
-    if (!partRow) {
+    const extra = partRow ? null : MORE_PARTS.find((p) => p.slug === partSlug);
+    if (!partRow && !extra) {
       return NextResponse.json({ error: "Part not found." }, { status: 404 });
     }
 
     const { data: priceRows } = await supabase
       .from("current_part_prices")
       .select("part_id, price_usd, previous_price_usd, retailer_name, observed_at")
-      .eq("part_id", partRow.id);
-    const [part] = applyLivePrices([partRow as unknown as PcPartRecord], priceRows);
+      .eq("part_id", partRow?.id ?? NO_PART);
+    const [part] = applyLivePrices([(partRow ?? { ...extra, id: NO_PART, sort_order: 0 }) as unknown as PcPartRecord], priceRows);
     const markets = ((marketRows ?? []) as MarketConfig[]).length > 0
       ? (marketRows as MarketConfig[])
       : DEFAULT_MARKETS;

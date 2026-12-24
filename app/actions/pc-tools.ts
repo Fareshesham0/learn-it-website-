@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { MORE_PARTS } from "@/lib/data/more-parts";
 import { ALL_PART_CATEGORIES } from "@/lib/pc-compatibility";
 import { PC_PROFILE_COLUMNS, packProfileParts, toExistingPcProfile } from "@/lib/existing-pc-profile";
 import { cleanText, importedItemId, MAX_GUEST_ITEMS, pastDate, type GuestImportResult } from "@/lib/guest-import";
@@ -218,7 +219,7 @@ export async function importGuestPcProfilesAction(
     if (!user) return failed;
     const { data: catalogRows } = await supabase.from("pc_parts").select("slug, category");
     if (!catalogRows?.length) return failed;
-    const categoryBySlug = new Map(catalogRows.map((p) => [p.slug, p.category]));
+    const categoryBySlug = new Map([...catalogRows, ...MORE_PARTS].map((p) => [p.slug, p.category]));
 
     const importedLocalIds: string[] = [];
     const rows = guestProfiles.slice(0, MAX_GUEST_ITEMS).flatMap((guest) => {

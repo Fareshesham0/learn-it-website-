@@ -1,4 +1,5 @@
 import { CHECKED_PRICES, SOLD_OUT } from "@/lib/data/checked-prices";
+import { MORE_PRICES } from "@/lib/data/more-parts";
 import type { PcPartCategory } from "@/lib/supabase/database.types";
 
 // ---------- Applying stored prices to the catalog ----------
@@ -19,6 +20,8 @@ export type LivePriceFields = {
   price_checked_at?: string;
   /** No store has it new, so no price is shown. */
   sold_out?: boolean;
+  /** `price_usd` started as a store price because the launch price isn't known. */
+  no_launch_price?: boolean;
 };
 
 /**
@@ -33,7 +36,7 @@ export function applyLivePrices<T extends { id: string; slug?: string; price_usd
   return catalog.map((part) => {
     const msrp_usd = Number(part.price_usd);
     const live = byId.get(part.id);
-    const checked = part.slug ? CHECKED_PRICES[part.slug] : undefined;
+    const checked = part.slug ? CHECKED_PRICES[part.slug] ?? MORE_PRICES[part.slug] : undefined;
     if (live && !(checked && checked.date > live.observed_at.slice(0, 10))) {
       return {
         ...part,

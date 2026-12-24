@@ -10,7 +10,7 @@ import {
   FALLBACK_FX_OBSERVED_AT,
   FALLBACK_FX_SOURCE,
 } from "@/lib/data/markets";
-import { applyLivePrices } from "@/lib/pc-live-prices";
+import { buildCatalog } from "@/lib/catalog";
 import { PC_PROFILE_COLUMNS, toExistingPcProfile } from "@/lib/existing-pc-profile";
 import { SAVED_BUILD_COLUMNS } from "@/lib/saved-builds";
 import type { PcPartRecord } from "@/lib/pc-compatibility";
@@ -88,7 +88,7 @@ export default async function BuildPage({
       supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
     ]);
 
-    catalog = applyLivePrices((partsData ?? []) as unknown as PcPartRecord[], priceData);
+    catalog = buildCatalog(partsData, priceData);
     if (marketsData?.length) markets = marketsData as MarketConfig[];
     if (retailersData?.length) retailers = retailersData as RetailerConfig[];
     if (offersData?.length) dbOffers = offersData as ProductOfferRecord[];

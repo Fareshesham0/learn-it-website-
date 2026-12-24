@@ -58,6 +58,7 @@ import {
 } from "@/lib/pc-compatibility";
 import {
   calculateAuthoritativeBuildTotal,
+  estimatePartLocalPrice,
   formatMoney,
   generateRegionalQuickBuild,
   getFxRate,
@@ -142,12 +143,14 @@ function formatSpecsLine(part: PcPartRecord): string {
   const s = part.specs;
   if (part.category === "cpu") return `${s.socket} · ${s.cores}C/${s.threads}T · ${s.boostClockGhz} GHz · ${s.tdpW}W TDP${s.integratedGraphics ? " · iGPU" : " · No iGPU"}`;
   if (part.category === "motherboard") return `${s.socket} · ${s.chipset} · ${s.formFactor} · ${s.ramType} (${s.ramSlots} slots) · ${s.m2Slots}× M.2`;
-  if (part.category === "gpu") return `${s.vramGb}GB ${s.vramType} · ${s.lengthMm}mm · ${s.tdpW}W · Rec ${s.recommendedPsuW}W PSU · ${s.powerConnector}`;
+  if (part.category === "gpu") return `${s.vramGb}GB ${s.vramType} · ${s.lengthMm}mm · ${s.tdpW}W · Rec ${s.recommendedPsuW}W PSU · ${s.powerConnector === "None" ? "No power cable" : s.powerConnector}`;
   if (part.category === "ram") return `${s.capacityGb}GB (${s.modules}×) · ${s.ramType}-${s.speedMt} ${s.casLatency}`;
   if (part.category === "storage") return `${s.interface} · ${s.storageFormFactor} · ${s.capacityGb && s.capacityGb >= 1000 ? `${s.capacityGb / 1000}TB` : `${s.capacityGb}GB`} · ${s.readMbps} MB/s`;
   if (part.category === "psu") return `${s.wattage}W · ${s.psuFormFactor} · ${s.efficiency}${s.atx3 ? " · ATX 3.x" : ""}`;
   if (part.category === "cooler") return `${s.coolerType} · ${s.coolerType === "Air" ? `${s.heightMm}mm tall` : `${s.radiatorMm}mm AIO`} · Up to ${s.maxTdpW}W`;
   if (part.category === "case") return `${s.formFactor} · GPU ≤${s.maxGpuLengthMm}mm · Cooler ≤${s.maxCoolerHeightMm}mm · PSU: ${(s.supportedPsuFormFactors ?? []).join("/")}`;
+  if (part.category === "hdd") return `${s.storageFormFactor} · ${s.interface} · ${(s.capacityGb ?? 0) / 1000}TB${s.readMbps ? ` · ${s.readMbps} MB/s` : ""}`;
+  if (part.category === "fan") return `${s.fanSizeMm}mm · ${s.fanCount}× fan${s.airflowCfm ? ` · ${s.airflowCfm} CFM · ${s.noiseDba} dBA` : ""}${s.rgb ? " · RGB" : ""}`;
   return "";
 }
 
@@ -186,6 +189,8 @@ export function PcBuilderStudio({
   const [selectedCategory, setSelectedCategory] = useState<PcPartCategory>("cpu");
   const [compatibleOnly, setCompatibleOnly] = useState(false);
   const [brandFilter, setBrandFilter] = useState("All");
+  const [partSearch, setPartSearch] = useState("");
+  const [partSort, setPartSort] = useState<"listed" | "cheap" | "pricey">("listed");
   const [partsMap, setPartsMap] = useState<PcBuildPartsMap>(DEFAULT_PARTS);
   const [marketCode, setMarketCode] = useState<string>(
     initialMarketCode && markets.some((m) => m.country_code === initialMarketCode)
@@ -342,7 +347,10 @@ export function PcBuilderStudio({
   );
 
   const visibleParts = useMemo(() => {
-    return categoryParts.filter((part) => {
+    const words = partSearch.toLowerCase().split(/\s+/).filter(Boolean);
+    const matching = categoryParts.filter((part) => {
+      const name = `${part.brand} ${part.model} ${formatSpecsLine(part)}`.toLowerCase();
+      if (!words.every((word) => name.includes(word))) return false;
       if (brandFilter !== "All" && part.brand !== brandFilter) return false;
       if (compatibleOnly) {
         const testReport = evaluatePcBuild({ ...partsMap, [selectedCategory]: part.slug }, catalog);
@@ -353,7 +361,9 @@ export function PcBuilderStudio({
       }
       return true;
     });
-  }, [categoryParts, brandFilter, compatibleOnly, partsMap, selectedCategory, catalog]);
+    if (partSort === "listed") return matching;
+    return matching.sort((a, b) => (partSort === "cheap" ? a.price_usd - b.price_usd : b.price_usd - a.price_usd));
+  }, [categoryParts, brandFilter, compatibleOnly, partsMap, selectedCategory, catalog, partSearch, partSort]);
 
   const handleMarketChange = (nextCode: string) => {
     const prevRate = getFxRate(market.currency_code, fx);
@@ -709,7 +719,7 @@ export function PcBuilderStudio({
               </div>
               <div className="compat-metric">
                 <span>Parts Selected</span>
-                <strong>{selectedPartCount}/8</strong>
+                <strong>{selectedPartCount}/{ALL_PART_CATEGORIES.length}</strong>
                 <small>{report.canRun ? "Compatible" : "Needs attention"}</small>
               </div>
               {report.issues.some((i) => i.severity === "error" && i.fix) && (
@@ -873,9 +883,27 @@ export function PcBuilderStudio({
               <div className="parts-toolbar">
                 <div>
                   <h3>{activeCategoryMeta.label}</h3>
-                  <small>{visibleParts.length} options with verified official specs</small>
+                  <small>{visibleParts.length} options</small>
                 </div>
                 <div className="parts-toolbar-filters">
+                  <input
+                    type="search"
+                    className="filter-select part-search"
+                    value={partSearch}
+                    onChange={(e) => setPartSearch(e.target.value)}
+                    placeholder="Search parts"
+                    aria-label={`Search ${activeCategoryMeta.label}`}
+                  />
+                  <select
+                    className="filter-select"
+                    value={partSort}
+                    onChange={(e) => setPartSort(e.target.value as typeof partSort)}
+                    aria-label="Sort parts"
+                  >
+                    <option value="listed">Our order</option>
+                    <option value="cheap">Cheapest first</option>
+                    <option value="pricey">Most expensive first</option>
+                  </select>
                   <select
                     className="filter-select"
                     value={brandFilter}
@@ -896,17 +924,17 @@ export function PcBuilderStudio({
               </div>
 
               <div className="parts-list-scroll">
-                {selectedCategory === "gpu" && partsMap.gpu && (
+                {(selectedCategory === "gpu" || selectedCategory === "hdd" || selectedCategory === "fan") && partsMap[selectedCategory] && (
                   <button
                     type="button"
                     className="part-option-card is-remove"
                     onClick={() => setPartsMap((prev) => {
                       const next = { ...prev };
-                      delete next.gpu;
+                      delete next[selectedCategory];
                       return next;
                     })}
                   >
-                    Use CPU integrated graphics only (remove GPU)
+                    {selectedCategory === "gpu" ? "Use CPU integrated graphics only (remove GPU)" : "Build without this (it's optional)"}
                   </button>
                 )}
                 {visibleParts.map((part) => {
@@ -925,9 +953,12 @@ export function PcBuilderStudio({
                       </div>
                       <p className="part-specs-line">{formatSpecsLine(part)}</p>
                       <p className="part-summary">{part.summary}</p>
+                      <p className="part-price">
+                        {part.sold_out ? "Sold out" : formatMoney(estimatePartLocalPrice(part, market, fx), market.currency_code, market.currency_symbol)}
+                      </p>
                       <div className="part-option-foot">
                         <a href={part.official_url} target="_blank" rel="noopener noreferrer" className="source-inline-link">
-                          Official specs <ExternalLink size={12} aria-hidden="true" />
+                          {part.official_url.includes("planmypc.com") ? "Specs" : "Official specs"} <ExternalLink size={12} aria-hidden="true" />
                         </a>
                         <button
                           type="button"
@@ -942,7 +973,7 @@ export function PcBuilderStudio({
                 })}
                 {visibleParts.length === 0 && (
                   <p className="inline-note">
-                    No parts match that filter. Turn off &ldquo;Compatible only&rdquo; to see every brand and test our Auto-Fix suggestions!
+                    No parts match. Clear the search, or turn off &ldquo;Compatible only&rdquo; to see every part.
                   </p>
                 )}
               </div>

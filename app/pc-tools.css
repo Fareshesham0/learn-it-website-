@@ -1729,3 +1729,7 @@
 .saved-pc-chip button { overflow-wrap: anywhere; }
 .saved-pc-chip { max-width: 100%; white-space: normal; }
 .saved-pc-chip button { white-space: normal; text-align: left; }
+
+.part-search { min-width: 0; flex: 1 1 150px; }
+.parts-toolbar-filters { flex-wrap: wrap; }
+.part-price { margin: 0; font-weight: 700; }

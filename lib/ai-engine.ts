@@ -1,7 +1,7 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
-import { applyLivePrices } from "@/lib/pc-live-prices";
+import { buildCatalog } from "@/lib/catalog";
 import {
   evaluateCanRun,
   hasHardwareSpecs,
@@ -170,7 +170,7 @@ async function getKnowledge(): Promise<CachedKnowledge> {
       ...h,
       sources: Array.isArray(h.sources) ? (h.sources as unknown as OfficialSource[]) : [],
     })),
-    parts: applyLivePrices(partsRes.data ?? [], pricesRes.data).map((p) => ({ ...p, price_usd: Number(p.price_usd) })),
+    parts: buildCatalog(partsRes.data, pricesRes.data).map((p) => ({ ...p, price_usd: Number(p.price_usd) })),
     fixes: (fixesRes.data ?? []).map((f) => ({
       ...f,
       sources: Array.isArray(f.sources) ? (f.sources as unknown as OfficialSource[]) : [],
