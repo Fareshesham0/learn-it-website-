@@ -75,6 +75,50 @@ export const ALL_PART_CATEGORIES: { key: PcPartCategory; label: string; short: s
   { key: "fan", label: "Case Fans", short: "Fans" },
 ];
 
+type PartLike = { category: PcPartCategory; specs: PcPartSpecs };
+
+/** False when a size or rating we need is not listed, so the part should not be suggested as a sure fit. */
+export function hasFullSpecs({ category, specs }: PartLike): boolean {
+  if (category === "gpu") return Boolean(specs.lengthMm && specs.recommendedPsuW && specs.powerConnector);
+  if (category === "motherboard") return Boolean(specs.m2Slots);
+  if (category === "psu") return specs.atx3 !== undefined;
+  if (category === "cooler") {
+    return Boolean(specs.supportedSockets && specs.maxTdpW && (specs.coolerType === "Air" ? specs.heightMm : specs.radiatorMm));
+  }
+  if (category === "case") {
+    return Boolean(specs.maxGpuLengthMm && specs.maxCoolerHeightMm && specs.supportedRadiatorsMm && specs.supportedPsuFormFactors);
+  }
+  return true;
+}
+
+/** What a person has to look up because the shop page we read did not list it. */
+function thingsToConfirm(picked: Partial<Record<PcPartCategory, PcPartRecord>>) {
+  const { cpu, motherboard, gpu, storage, psu, cooler, case: pcCase } = picked;
+  const list: { text: string; categories: PcPartCategory[] }[] = [];
+  const ask = (text: string, ...categories: PcPartCategory[]) => list.push({ text, categories });
+  if (cooler && cpu && !cooler.specs.supportedSockets) ask(`that the cooler fits socket ${cpu.specs.socket}`, "cooler", "cpu");
+  if (cooler && cpu && !cooler.specs.maxTdpW) ask(`that the cooler can handle ${cpu.specs.maxTurboW ?? cpu.specs.tdpW} W`, "cooler", "cpu");
+  if (cooler && pcCase) {
+    if (cooler.specs.coolerType === "AIO") {
+      if (!pcCase.specs.supportedRadiatorsMm) ask(`that the case has room for a ${cooler.specs.radiatorMm} mm radiator`, "cooler", "case");
+    } else if (!cooler.specs.heightMm || !pcCase.specs.maxCoolerHeightMm) {
+      ask("that the cooler is not too tall for the case", "cooler", "case");
+    }
+  }
+  if (gpu && pcCase && (!gpu.specs.lengthMm || !pcCase.specs.maxGpuLengthMm)) {
+    ask(gpu.specs.lengthMm ? `that the case has room for a ${gpu.specs.lengthMm} mm graphics card` : "that the graphics card fits the case", "gpu", "case");
+  }
+  if (gpu && psu) {
+    if (!gpu.specs.powerConnector) ask("which power plug the graphics card needs", "gpu", "psu");
+    else if (gpu.specs.powerConnector === "12V-2x6" && psu.specs.atx3 === undefined) ask("that the power supply has a 12V-2x6 cable", "gpu", "psu");
+  }
+  if (psu && pcCase && !pcCase.specs.supportedPsuFormFactors) ask("which power supply size the case takes", "psu", "case");
+  if (storage?.specs.storageFormFactor === "M.2 2280" && motherboard && motherboard.specs.m2Slots === undefined) {
+    ask("that the motherboard has a free M.2 slot", "storage", "motherboard");
+  }
+  return list;
+}
+
 export function evaluatePcBuild(
   selectedSlugs: PcBuildPartsMap,
   catalog: PcPartRecord[],
@@ -112,7 +156,7 @@ export function evaluatePcBuild(
   };
 
   const byCat = (cat: PcPartCategory) =>
-    catalog.filter((p) => p.category === cat && !p.sold_out).sort((a, b) => a.price_usd - b.price_usd);
+    catalog.filter((p) => p.category === cat && !p.sold_out && hasFullSpecs(p)).sort((a, b) => a.price_usd - b.price_usd);
 
   const cpu = picked.cpu;
   const mobo = picked.motherboard;
@@ -343,7 +387,7 @@ export function evaluatePcBuild(
   }
 
   // Rule 8: Cooler socket support
-  if (cooler && cpu && !(cooler.specs.supportedSockets ?? []).includes(cpu.specs.socket ?? "")) {
+  if (cooler?.specs.supportedSockets && cpu && !cooler.specs.supportedSockets.includes(cpu.specs.socket ?? "")) {
     const fixCooler = byCat("cooler").find(
       (c) =>
         (c.specs.supportedSockets ?? []).includes(cpu.specs.socket ?? "") &&
@@ -401,7 +445,7 @@ export function evaluatePcBuild(
       });
       mark(["cooler", "case"], "error");
     }
-    if (cooler.specs.coolerType === "AIO" && !(pcCase.specs.supportedRadiatorsMm ?? []).includes(cooler.specs.radiatorMm ?? 240)) {
+    if (cooler.specs.coolerType === "AIO" && pcCase.specs.supportedRadiatorsMm && !pcCase.specs.supportedRadiatorsMm.includes(cooler.specs.radiatorMm ?? 240)) {
       const fixCase = byCat("case").find(
         (c) =>
           (c.specs.supportedRadiatorsMm ?? []).includes(cooler.specs.radiatorMm ?? 240) &&
@@ -502,7 +546,7 @@ export function evaluatePcBuild(
 
   // Rule 11: PSU form factor ↔ Case + Wattage + ATX 3.x / 12V-2x6
   if (psu && pcCase) {
-    const supportedPsu = pcCase.specs.supportedPsuFormFactors ?? ["ATX"];
+    const supportedPsu = pcCase.specs.supportedPsuFormFactors ?? ["ATX", "SFX"];
     if (!supportedPsu.includes(psu.specs.psuFormFactor ?? "ATX")) {
       const fixPsu = byCat("psu").find(
         (p) =>
@@ -560,7 +604,7 @@ export function evaluatePcBuild(
     mark(["psu"], "error");
   }
 
-  if (psu && gpu && gpu.specs.powerConnector === "12V-2x6" && !psu.specs.atx3) {
+  if (psu && gpu && gpu.specs.powerConnector === "12V-2x6" && psu.specs.atx3 === false) {
     const allowedPsuTypes = pcCase?.specs.supportedPsuFormFactors ?? ["ATX", "SFX"];
     const fixPsu = byCat("psu").find(
       (p) =>
@@ -591,7 +635,7 @@ export function evaluatePcBuild(
   // Rule 12: Storage interface slot availability & PCIe Gen 5 heat warning
   if (storage && mobo) {
     const isM2 = storage.specs.storageFormFactor === "M.2 2280";
-    if (isM2 && (mobo.specs.m2Slots ?? 0) < 1) {
+    if (isM2 && mobo.specs.m2Slots === 0) {
       issues.push({
         id: "no-m2-slot",
         severity: "error",
@@ -611,6 +655,32 @@ export function evaluatePcBuild(
       });
       mark(["storage"], "warning");
     }
+  }
+
+  // Rule 13: Full-size hard drives need a 3.5-inch bay
+  if (picked.hdd?.specs.storageFormFactor === "3.5-inch" && pcCase?.specs.driveBays35 === 0) {
+    issues.push({
+      id: "no-hdd-bay",
+      severity: "error",
+      title: "No room for this hard drive",
+      detail: `${pcCase.brand} ${pcCase.model} has no 3.5-inch drive bay. Pick a 2.5-inch drive, a second SSD or a bigger case.`,
+      affectedCategories: ["hdd", "case"],
+    });
+    mark(["hdd", "case"], "error");
+  }
+
+  // Rule 14: Never call a build a sure fit when a spec it depends on isn't listed
+  const confirm = thingsToConfirm(picked);
+  if (confirm.length > 0) {
+    const affected = [...new Set(confirm.flatMap((c) => c.categories))];
+    issues.push({
+      id: "specs-not-listed",
+      severity: "warning",
+      title: "Check these before you buy",
+      detail: `Our source doesn't list everything for these parts. On the maker's page, confirm ${confirm.map((c) => c.text).join("; ")}.`,
+      affectedCategories: affected,
+    });
+    mark(affected, "warning");
   }
 
   const hasErrors = issues.some((i) => i.severity === "error");
@@ -635,8 +705,10 @@ export function evaluatePcBuild(
   } else if (hasWarnings) {
     status = "warnings";
     canRun = true;
-    headline = "Can run, with helpful warnings";
-    summary = "Your PC will boot and work — review the optimization tips below for better cooling, efficiency, or cabling.";
+    headline = confirm.length > 0 ? "Looks good, but check a few things" : "Can run, with helpful warnings";
+    summary = confirm.length > 0
+      ? "We found no clash, but some sizes or ratings aren't listed. Confirm the ones below before you buy."
+      : "Your PC will boot and work — review the optimization tips below for better cooling, efficiency, or cabling.";
   }
 
   return {
@@ -1088,11 +1160,12 @@ export function evaluateStructuredCompatibility(
 
   // Convert existing base issues into structured 4-state findings
   for (const issue of baseReport.issues) {
-    const status: CompatibilityStatus4 = issue.severity === "error" ? "incompatible" : "conditional";
+    const unlisted = issue.id === "specs-not-listed";
+    const status: CompatibilityStatus4 = unlisted ? "needs_verification" : issue.severity === "error" ? "incompatible" : "conditional";
     findings.push({
       rule_id: issue.id,
       status,
-      severity: issue.severity === "error" ? "error" : "warning",
+      severity: unlisted ? "verify" : issue.severity === "error" ? "error" : "warning",
       title: issue.title,
       beginnerExplanation: issue.detail,
       technicalExplanation:
@@ -1104,7 +1177,9 @@ export function evaluateStructuredCompatibility(
               ? "Sustained load plus millisecond GPU transient spikes can trigger Over-Power Protection (OPP) shutdowns on undersized units."
               : issue.id === "psu-atx3-warning"
                 ? "ATX 3.0/3.1 specifies native 12V-2x6 cables with sense pins and 2× total power excursion tolerance."
-                : "Verified against manufacturer mechanical/electrical specifications in the Learn-It hardware catalog.",
+                : unlisted
+                  ? "One or more specifications are missing from the source page, so these fits were not checked."
+                  : "Verified against manufacturer mechanical/electrical specifications in the Learn-It hardware catalog.",
       evidenceSource: "Learn-It Official Spec Catalog",
       affectedCategories: issue.affectedCategories,
       fix: issue.fix,
@@ -1178,7 +1253,7 @@ export function evaluateStructuredCompatibility(
   }
 
   // Missing physical clearance / PSU connector checks -> NEVER silently compatible!
-  if (gpu && pcCase && (!pcCase.specs.maxGpuLengthMm || !gpu.specs.lengthMm)) {
+  if (gpu && pcCase && (gpu.isCustom || pcCase.isCustom) && (!pcCase.specs.maxGpuLengthMm || !gpu.specs.lengthMm)) {
     findings.push({
       rule_id: "custom-missing-gpu-clearance",
       status: "needs_verification",
@@ -1190,7 +1265,7 @@ export function evaluateStructuredCompatibility(
       affectedCategories: ["gpu", "case"],
     });
   }
-  if (cooler && pcCase && cooler.specs.coolerType === "Air" && (!pcCase.specs.maxCoolerHeightMm || !cooler.specs.heightMm)) {
+  if (cooler && pcCase && (cooler.isCustom || pcCase.isCustom) && cooler.specs.coolerType === "Air" && (!pcCase.specs.maxCoolerHeightMm || !cooler.specs.heightMm)) {
     findings.push({
       rule_id: "custom-missing-cooler-height",
       status: "needs_verification",
@@ -1202,7 +1277,7 @@ export function evaluateStructuredCompatibility(
       affectedCategories: ["cooler", "case"],
     });
   }
-  if (psu && (!psu.specs.wattage || (gpu?.specs.powerConnector === "12V-2x6" && psu.specs.atx3 === undefined))) {
+  if (psu && (psu.isCustom || gpu?.isCustom) && (!psu.specs.wattage || (gpu?.specs.powerConnector === "12V-2x6" && psu.specs.atx3 === undefined))) {
     findings.push({
       rule_id: "custom-missing-psu-connectors",
       status: "needs_verification",
@@ -1374,7 +1449,7 @@ export function evaluateStructuredCompatibility(
     });
   }
 
-  if (gpu && pcCase && !findings.some((f) => (f.rule_id === "gpu-case-length" || f.rule_id === "custom-missing-gpu-clearance"))) {
+  if (gpu && pcCase && gpu.specs.lengthMm && pcCase.specs.maxGpuLengthMm && !findings.some((f) => (f.rule_id === "gpu-case-length" || f.rule_id === "custom-missing-gpu-clearance"))) {
     findings.push({
       rule_id: "gpu-case-fit-ok",
       status: "compatible",
@@ -1387,7 +1462,7 @@ export function evaluateStructuredCompatibility(
     });
   }
 
-  if (storage && mobo && !findings.some((f) => f.rule_id === "no-m2-slot" || f.rule_id === "custom-missing-storage-interface")) {
+  if (storage && mobo && (storage.isCustom || mobo.isCustom || mobo.specs.m2Slots !== undefined || storage.specs.storageFormFactor !== "M.2 2280") && !findings.some((f) => f.rule_id === "no-m2-slot" || f.rule_id === "custom-missing-storage-interface")) {
     findings.push({
       rule_id: "storage-mobo-ok",
       status: "compatible",

@@ -141,17 +141,30 @@ const ISSUE_EXPLAINERS: Record<string, { beginner: string; technical: string }> 
 
 function formatSpecsLine(part: PcPartRecord): string {
   const s = part.specs;
-  if (part.category === "cpu") return `${s.socket} · ${s.cores}C/${s.threads}T · ${s.boostClockGhz} GHz · ${s.tdpW}W TDP${s.integratedGraphics ? " · iGPU" : " · No iGPU"}`;
-  if (part.category === "motherboard") return `${s.socket} · ${s.chipset} · ${s.formFactor} · ${s.ramType} (${s.ramSlots} slots) · ${s.m2Slots}× M.2`;
-  if (part.category === "gpu") return `${s.vramGb}GB ${s.vramType} · ${s.lengthMm}mm · ${s.tdpW}W · Rec ${s.recommendedPsuW}W PSU · ${s.powerConnector === "None" ? "No power cable" : s.powerConnector}`;
-  if (part.category === "ram") return `${s.capacityGb}GB (${s.modules}×) · ${s.ramType}-${s.speedMt} ${s.casLatency}`;
-  if (part.category === "storage") return `${s.interface} · ${s.storageFormFactor} · ${s.capacityGb && s.capacityGb >= 1000 ? `${s.capacityGb / 1000}TB` : `${s.capacityGb}GB`} · ${s.readMbps} MB/s`;
-  if (part.category === "psu") return `${s.wattage}W · ${s.psuFormFactor} · ${s.efficiency}${s.atx3 ? " · ATX 3.x" : ""}`;
-  if (part.category === "cooler") return `${s.coolerType} · ${s.coolerType === "Air" ? `${s.heightMm}mm tall` : `${s.radiatorMm}mm AIO`} · Up to ${s.maxTdpW}W`;
-  if (part.category === "case") return `${s.formFactor} · GPU ≤${s.maxGpuLengthMm}mm · Cooler ≤${s.maxCoolerHeightMm}mm · PSU: ${(s.supportedPsuFormFactors ?? []).join("/")}`;
-  if (part.category === "hdd") return `${s.storageFormFactor} · ${s.interface} · ${(s.capacityGb ?? 0) / 1000}TB${s.readMbps ? ` · ${s.readMbps} MB/s` : ""}`;
-  if (part.category === "fan") return `${s.fanSizeMm}mm · ${s.fanCount}× fan${s.airflowCfm ? ` · ${s.airflowCfm} CFM · ${s.noiseDba} dBA` : ""}${s.rgb ? " · RGB" : ""}`;
-  return "";
+  const size = s.capacityGb && s.capacityGb >= 1000 ? `${s.capacityGb / 1000}TB` : `${s.capacityGb}GB`;
+  // Anything the source didn't list is left out rather than shown as "undefined"
+  const line = (...bits: (string | false | undefined | 0 | null)[]) => bits.filter(Boolean).join(" · ");
+  switch (part.category) {
+    case "cpu":
+      return line(s.socket, `${s.cores}C/${s.threads}T`, `${s.boostClockGhz} GHz`, `${s.tdpW}W TDP`, s.integratedGraphics ? "iGPU" : "No iGPU");
+    case "motherboard":
+      return line(s.socket, s.chipset, s.formFactor, `${s.ramType} (${s.ramSlots} slots)`, s.m2Slots && `${s.m2Slots}× M.2`, s.wifi && "Wi-Fi");
+    case "gpu":
+      return line(`${s.vramGb}GB ${s.vramType}`, s.lengthMm && `${s.lengthMm}mm`, `${s.tdpW}W`, s.recommendedPsuW && `Rec ${s.recommendedPsuW}W PSU`, s.powerConnector === "None" ? "No power cable" : s.powerConnector);
+    case "ram":
+      return line(`${s.capacityGb}GB (${s.modules}×)`, `${s.ramType}-${s.speedMt} ${s.casLatency}`);
+    case "storage":
+    case "hdd":
+      return line(s.interface, s.storageFormFactor, size, s.readMbps && `${s.readMbps} MB/s`);
+    case "psu":
+      return line(`${s.wattage}W`, s.psuFormFactor, s.efficiency, s.atx3 && "ATX 3.x");
+    case "cooler":
+      return line(s.coolerType, s.coolerType === "Air" ? s.heightMm && `${s.heightMm}mm tall` : `${s.radiatorMm}mm AIO`, s.maxTdpW && `Up to ${s.maxTdpW}W`, !s.supportedSockets && "Sockets not listed");
+    case "case":
+      return line(s.formFactor, s.maxGpuLengthMm ? `GPU ≤${s.maxGpuLengthMm}mm` : "GPU room not listed", s.maxCoolerHeightMm && `Cooler ≤${s.maxCoolerHeightMm}mm`, s.supportedPsuFormFactors && `PSU: ${s.supportedPsuFormFactors.join("/")}`);
+    case "fan":
+      return line(`${s.fanSizeMm}mm`, `${s.fanCount}× fan`, s.airflowCfm && `${s.airflowCfm} CFM`, s.noiseDba && `${s.noiseDba} dBA`, s.rgb && "RGB");
+  }
 }
 
 const TOOL_TABS = ["builder", "prices", "upgrade", "power", "performance", "bottleneck", "troubleshoot", "my-builds"] as const;

@@ -29,7 +29,7 @@ Run [`supabase/migrations/20261224020000_fix_lesson_commands.sql`](supabase/migr
 A daily Vercel cron job (`/api/cron/refresh-prices`) looks up part prices at Newegg, Amazon, Best Buy, B&H and Micro Center through SerpApi's Google Shopping search. Each run checks a slice of the catalog; at the default 8 a day, the 79 original parts are refreshed about every 10 days. Until the job has a price, the app uses the prices checked by hand in `lib/data/checked-prices.ts` and `lib/data/more-parts.ts`, or else the launch MSRP. Other countries are estimated from the US price.
 
 1. Run [`supabase/migrations/20261224000000_live_part_prices.sql`](supabase/migrations/20261224000000_live_part_prices.sql).
-   Optionally also run [`supabase/migrations/20261224030000_more_pc_parts.sql`](supabase/migrations/20261224030000_more_pc_parts.sql), so the job covers all 342 parts. A full round then takes about 6 weeks on the free plan.
+   Optionally also run [`supabase/migrations/20261224030000_more_pc_parts.sql`](supabase/migrations/20261224030000_more_pc_parts.sql), so the job covers all 937 parts. A full round then takes about 4 months on the free plan.
 2. In Vercel, set `SERPAPI_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY` and `CRON_SECRET` (a long random value), then redeploy. These are server-only secrets.
 3. Optionally fill every price now. SerpApi's free plan allows 50 searches an hour, so wait an hour between the two. This uses 79 searches, so on the free plan the last daily runs of that month may be skipped:
 

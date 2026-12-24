@@ -1,6 +1,6 @@
 import { SAME_CHIP_AS } from "@/lib/data/more-parts";
 import { getCpuGamingIndex } from "@/lib/pc-benchmarks";
-import type { PcPartRecord } from "@/lib/pc-compatibility";
+import { hasFullSpecs, type PcPartRecord } from "@/lib/pc-compatibility";
 import { DEFAULT_MARKETS, DEFAULT_RETAILERS, getOffersForPart } from "@/lib/pc-pricing";
 import type {
   BenchmarkRecord,
@@ -401,7 +401,7 @@ export function analyzeBottleneck(
     }
   } else if (main.limiter === "gpu_limited" && !gpu) {
     const firstGpu = catalog
-      .filter((p) => p.category === "gpu" && !p.sold_out && (p.specs.vramGb ?? 0) >= (input.workload === "rendering_3d" ? 12 : 8))
+      .filter((p) => p.category === "gpu" && !p.sold_out && hasFullSpecs(p) && (p.specs.vramGb ?? 0) >= (input.workload === "rendering_3d" ? 12 : 8))
       .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (firstGpu) {
       upgradeAdvice = {
@@ -417,7 +417,7 @@ export function analyzeBottleneck(
   } else if (main.limiter === "vram_limited") {
     const minVram = Math.max(12, (gpu?.specs.vramGb ?? 8) + 4);
     const upGpu = catalog
-      .filter((p) => p.category === "gpu" && !p.sold_out && (p.specs.vramGb ?? 0) >= minVram)
+      .filter((p) => p.category === "gpu" && !p.sold_out && hasFullSpecs(p) && (p.specs.vramGb ?? 0) >= minVram)
       .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (upGpu) {
       upgradeAdvice = {

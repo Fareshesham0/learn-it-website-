@@ -249,6 +249,7 @@ export function estimateSystemPower(input: {
     .filter(
       (p) =>
         p.category === "psu" &&
+        !p.sold_out &&
         (p.specs.wattage ?? 0) >= recommendedPsuW &&
         supportedPsuFormFactors.includes(p.specs.psuFormFactor ?? "ATX") &&
         (!needsAtx3 || p.specs.atx3),

@@ -226,7 +226,7 @@ export type PcPartSpecs = {
   // Cooler
   coolerType?: "Air" | "AIO";
   heightMm?: number;
-  radiatorMm?: 120 | 240 | 280 | 360;
+  radiatorMm?: 120 | 240 | 280 | 360 | 420;
   supportedSockets?: string[];
   maxTdpW?: number;
   // Case
@@ -235,6 +235,7 @@ export type PcPartSpecs = {
   maxGpuLengthMm?: number;
   maxCoolerHeightMm?: number;
   supportedRadiatorsMm?: number[];
+  driveBays35?: number;
   includedFans?: number;
   color?: string;
   // Case fan

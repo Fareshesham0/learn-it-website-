@@ -41,6 +41,8 @@ function PriceTrend({ part }: { part: PcPartRecord }) {
   );
 }
 
+const listed = (value: string | number | undefined, unit: string) => (value === undefined ? "Not listed" : `${value}${unit}`);
+
 export function PriceFinderPanel({
   catalog,
   partsMap,
@@ -548,17 +550,17 @@ export function PriceFinderPanel({
                     <>
                       <tr><td>VRAM</td><td>{partA.specs.vramGb} GB {partA.specs.vramType}</td><td>{partB.specs.vramGb} GB {partB.specs.vramType}</td></tr>
                       <tr><td>Board Power (TBP)</td><td>{partA.specs.tdpW}W</td><td>{partB.specs.tdpW}W</td></tr>
-                      <tr><td>Recommended PSU</td><td>{partA.specs.recommendedPsuW}W</td><td>{partB.specs.recommendedPsuW}W</td></tr>
-                      <tr><td>Card Length</td><td>{partA.specs.lengthMm} mm</td><td>{partB.specs.lengthMm} mm</td></tr>
-                      <tr><td>Power Connector</td><td>{partA.specs.powerConnector}</td><td>{partB.specs.powerConnector}</td></tr>
+                      <tr><td>Recommended PSU</td><td>{listed(partA.specs.recommendedPsuW, "W")}</td><td>{listed(partB.specs.recommendedPsuW, "W")}</td></tr>
+                      <tr><td>Card Length</td><td>{listed(partA.specs.lengthMm, " mm")}</td><td>{listed(partB.specs.lengthMm, " mm")}</td></tr>
+                      <tr><td>Power Connector</td><td>{listed(partA.specs.powerConnector, "")}</td><td>{listed(partB.specs.powerConnector, "")}</td></tr>
                     </>
                   ) : (
                     <>
                       <tr><td>Interface</td><td>{partA.specs.interface}</td><td>{partB.specs.interface}</td></tr>
                       <tr><td>Form Factor</td><td>{partA.specs.storageFormFactor}</td><td>{partB.specs.storageFormFactor}</td></tr>
                       <tr><td>Capacity</td><td>{partA.specs.capacityGb} GB</td><td>{partB.specs.capacityGb} GB</td></tr>
-                      <tr><td>Seq. Read</td><td>{partA.specs.readMbps} MB/s</td><td>{partB.specs.readMbps} MB/s</td></tr>
-                      <tr><td>Seq. Write</td><td>{partA.specs.writeMbps} MB/s</td><td>{partB.specs.writeMbps} MB/s</td></tr>
+                      <tr><td>Seq. Read</td><td>{listed(partA.specs.readMbps, " MB/s")}</td><td>{listed(partB.specs.readMbps, " MB/s")}</td></tr>
+                      <tr><td>Seq. Write</td><td>{listed(partA.specs.writeMbps, " MB/s")}</td><td>{listed(partB.specs.writeMbps, " MB/s")}</td></tr>
                     </>
                   )}
                   <tr>
