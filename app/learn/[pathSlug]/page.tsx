@@ -76,7 +76,7 @@ export default async function LearningPathPage({ params }: PageProps) {
   return (
     <div className="page-main page-width learning-path-page">
       <Link className="back-link" href="/learn"><ArrowLeft size={16} aria-hidden="true" /> All learning paths</Link>
-      <PageHeader eyebrow="Learning path" title={path.title} description={path.description ?? "Explore this learning path at your own pace."} />
+      <PageHeader area="learn" eyebrow="Learning path" title={path.title} description={path.description ?? "Explore this learning path at your own pace."} />
 
       <div className="learning-path-stats" aria-label="Learning path details">
         <div><BookOpen size={18} aria-hidden="true" /><strong>{lessons.length}</strong><span>{lessons.length === 1 ? "lesson" : "lessons"}</span></div>

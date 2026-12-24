@@ -48,6 +48,7 @@ export default async function FixPage({
   return (
     <div className="page-main page-width">
       <PageHeader
+        area="fix"
         eyebrow="Fix & Repair"
         title="Let’s figure it out together"
         description="Use our safety-first guided decision tree, ask the diagnostic AI, or browse 30 officially-sourced desktop and laptop guides."

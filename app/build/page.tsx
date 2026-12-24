@@ -168,6 +168,7 @@ export default async function BuildPage({
   return (
     <div className="page-main page-width build-page-wide">
       <PageIntro
+        area="build"
         eyebrow="Learn-It · PC Tools"
         title="Build, price, upgrade & test your PC"
         description="A complete beginner-friendly PC toolkit: budget Quick Builds with honest regional pricing, 3D/2D/Exploded views, Upgrade Assistant, Power Calculator, Performance Lab, Bottleneck Explainer & Safe Troubleshooting."

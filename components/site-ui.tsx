@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ButtonHTMLAttributes, MouseEventHandler, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
@@ -124,7 +125,7 @@ type FeatureCardProps = {
   title: string;
   description: string;
   href: string;
-  tone?: "mint" | "peach" | "blue";
+  area: SiteArea;
 };
 
 export function FeatureCard({
@@ -132,11 +133,11 @@ export function FeatureCard({
   title,
   description,
   href,
-  tone = "mint",
+  area,
 }: FeatureCardProps) {
   return (
-    <Link className="feature-card" href={href}>
-      <span className={`icon-tile ${tone}`}>
+    <Link className={`feature-card is-${area}`} href={href}>
+      <span className="icon-tile">
         <Icon size={23} strokeWidth={1.8} aria-hidden="true" />
       </span>
       <span className="card-copy">
@@ -185,20 +186,40 @@ export function CategoryCard({
   );
 }
 
+/** Each area of the site has its own banner colour (see --area-* in globals.css) and artwork. */
+const AREA_ART = {
+  learn: { src: "/art/laptop.webp", width: 900, height: 759 },
+  explore: { src: "/art/board.webp", width: 553, height: 712 },
+  fix: { src: "/art/inside.webp", width: 900, height: 866 },
+  build: { src: "/art/pc.webp", width: 844, height: 900 },
+  shortcuts: { src: "/art/keyboard.webp", width: 900, height: 518 },
+} as const;
+
+export type SiteArea = keyof typeof AREA_ART;
+
 export function PageHeader({
   eyebrow,
   title,
   description,
+  area,
 }: {
   eyebrow: string;
   title: string;
   description: string;
+  area?: SiteArea;
 }) {
-  return (
-    <header className="page-intro">
+  const copy = (
+    <>
       <p className="eyebrow">{eyebrow}</p>
       <h1>{title}</h1>
       <p className="intro-description">{description}</p>
+    </>
+  );
+  if (!area) return <header className="page-intro">{copy}</header>;
+  return (
+    <header className={`page-banner is-${area}`}>
+      <div className="page-banner-copy">{copy}</div>
+      <Image className="page-banner-art" {...AREA_ART[area]} alt="" sizes="(max-width: 700px) 45vw, 380px" loading="eager" />
     </header>
   );
 }

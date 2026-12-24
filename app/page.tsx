@@ -1,10 +1,10 @@
+import Image from "next/image";
 import Link from "next/link";
 import {
   Activity,
   ArrowRight,
   BookOpen,
   Compass,
-  Cpu,
   Gauge,
   Hammer,
   Keyboard,
@@ -19,9 +19,9 @@ import { HomeInteractiveShowcase } from "@/components/home-interactive-showcase"
 import { FeatureCard, SectionHeader } from "@/components/site-ui";
 
 const actions = [
-  { icon: BookOpen, title: "Learn (54 Lessons)", description: "6 official paths across Explorer, Learner & Technical modes.", href: "/learn", tone: "mint" as const },
-  { icon: Compass, title: "Explore in 3D / 2D", description: "Virtual PC Assembly, Cable Sim, Laptop Teardown & 3D internals.", href: "/explore", tone: "blue" as const },
-  { icon: Wrench, title: "Fix With AI", description: "30 repair guides, safe decision trees & diagnostic reports.", href: "/fix", tone: "peach" as const },
+  { icon: BookOpen, title: "Learn (54 Lessons)", description: "6 official paths across Explorer, Learner & Technical modes.", href: "/learn", area: "learn" as const },
+  { icon: Compass, title: "Explore in 3D / 2D", description: "Virtual PC Assembly, Cable Sim, Laptop Teardown & 3D internals.", href: "/explore", area: "explore" as const },
+  { icon: Wrench, title: "Fix With AI", description: "30 repair guides, safe decision trees & diagnostic reports.", href: "/fix", area: "fix" as const },
 ];
 
 const pcToolCards = [
@@ -50,7 +50,7 @@ export default function HomePage() {
         <div className="page-width hero-inner">
           <div className="hero-copy">
             <p className="eyebrow">A friendlier way to learn tech</p>
-            <h1>Learn computers.<br /><span>Explore hardware.</span><br />Fix problems.</h1>
+            <h1>Learn computers.<br />Explore hardware.<br />Fix problems.</h1>
             <p>Learn It helps everyone understand desktops and laptops — with 54 official-source lessons, interactive 3D hardware, virtual PC assembly, a full PC Tools suite, OS shortcuts, and AI troubleshooting.</p>
             <div className="hero-actions">
               <Link className="button-primary" href="/learn">Start learning <ArrowRight size={17} aria-hidden="true" /></Link>
@@ -58,15 +58,9 @@ export default function HomePage() {
               <Link className="button-secondary" href="/build">Open PC Tools</Link>
             </div>
           </div>
-          <div className="hero-art" role="img" aria-label="A desktop computer setup">
-            <div className="art-content">
-              <div className="art-label"><span /> 3 ADAPTIVE LEARNING LEVELS</div>
-              <span className="art-sticker"><Cpu size={36} strokeWidth={1.6} aria-hidden="true" /></span>
-              <div className="art-bottom">
-                <p>COMPUTER BASICS · 6 PATHS · 54 LESSONS</p>
-                <strong>From first click to deep hardware mastery.</strong>
-              </div>
-            </div>
+          <div className="hero-art">
+            <Image className="hero-art-pc" src="/art/pc.webp" width={844} height={900} alt="A white desktop PC with a glass side showing its parts" sizes="(max-width: 700px) 60vw, 400px" preload />
+            <Image className="hero-art-laptop" src="/art/laptop.webp" width={900} height={759} alt="An open laptop showing a lesson" sizes="(max-width: 700px) 50vw, 320px" preload />
           </div>
         </div>
       </section>
@@ -86,8 +80,8 @@ export default function HomePage() {
             const Icon = card.icon;
             return (
               <Link key={card.title} href={card.href} className="pc-tools-home-card">
-                <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--color-primary)" }}>
-                  <Icon size={18} aria-hidden="true" />
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <span className="pc-tools-home-icon"><Icon size={18} aria-hidden="true" /></span>
                   <strong style={{ color: "var(--color-text)" }}>{card.title}</strong>
                 </div>
                 <p>{card.description}</p>

@@ -6,6 +6,7 @@ import { Pause, Play, RotateCcw } from "lucide-react";
 import type { CompatibilityReport, PcPartRecord } from "@/lib/pc-compatibility";
 import type { PcBuildPartsMap, PcPartCategory } from "@/lib/supabase/database.types";
 import {
+  ARGB_ACCENT,
   applyPartStatusTint,
   buildDetailedCase,
   buildDetailedCooler,
@@ -24,11 +25,13 @@ import {
 import { attachOrbitPointerControls } from "@/lib/three/orbit-pointer-controls";
 
 const ACCENT_BY_STATUS: Record<"empty" | "ok" | "warning" | "error", number> = {
-  empty: 0x64748b,
-  ok: 0x22c58b,
+  empty: 0x6b7280,
+  ok: ARGB_ACCENT,
   warning: 0xf59e0b,
   error: 0xef4444,
 };
+
+const SELECTED_GLOW = 0x2f5bea;
 
 function getPartTint(
   status: "empty" | "ok" | "warning" | "error",
@@ -42,15 +45,15 @@ function getPartTint(
   }
   if (status === "empty") {
     return {
-      emissiveHex: isSelected ? 0x0f766e : 0x000000,
-      emissiveIntensity: isSelected ? 0.2 : 0,
+      emissiveHex: isSelected ? SELECTED_GLOW : 0x000000,
+      emissiveIntensity: isSelected ? 0.35 : 0,
       accentHex: ACCENT_BY_STATUS.empty,
       ghostOpacity: 0.24,
     };
   }
   return {
-    emissiveHex: isSelected ? 0x0f766e : 0x000000,
-    emissiveIntensity: isSelected ? 0.18 : 0,
+    emissiveHex: isSelected ? SELECTED_GLOW : 0x000000,
+    emissiveIntensity: isSelected ? 0.35 : 0,
     accentHex: ACCENT_BY_STATUS.ok,
   };
 }
@@ -122,10 +125,16 @@ export function PcBuilderCanvas({
     container.innerHTML = "";
     container.appendChild(renderer.domElement);
 
+    const isItx = casePart?.specs.formFactor === "Mini-ITX";
+    const caseW = isItx ? 1.88 : 2.12;
+    const caseH = isItx ? 2.58 : 3.72;
+    const caseD = isItx ? 2.68 : 3.56;
+
     const tracker = new ResourceTracker();
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(38, w / h, 0.1, 60);
-    setupStudioScene(renderer, scene, tracker);
+
+    setupStudioScene(renderer, scene, tracker, -caseH / 2 - 0.17);
 
     const root = new THREE.Group();
     scene.add(root);
@@ -145,10 +154,6 @@ export function PcBuilderCanvas({
       fanRotors.push(...built.fanRotors);
     };
 
-    const isItx = casePart?.specs.formFactor === "Mini-ITX";
-    const caseW = isItx ? 1.88 : 2.12;
-    const caseH = isItx ? 2.58 : 3.72;
-    const caseD = isItx ? 2.68 : 3.56;
     const overallAccent =
       report.status === "incompatible" ? ACCENT_BY_STATUS.error
         : report.status === "warnings" ? ACCENT_BY_STATUS.warning
@@ -162,7 +167,7 @@ export function PcBuilderCanvas({
       showGlass,
       isItx,
       accentHex: overallAccent,
-      caseColor: report.slotStatus.case === "error" ? 0x452d2f : 0x35434c,
+      caseColor: report.slotStatus.case === "error" ? 0xd98a8a : 0xe6e8ec,
     });
     registerPart("case", pcCase, [0, 0, 0]);
 
@@ -291,6 +296,8 @@ export function PcBuilderCanvas({
     const render = () => {
       raf = requestAnimationFrame(render);
       const dt = Math.min(clock.getDelta(), 0.05);
+
+      tracker.argbTexture.offset.x -= dt * 0.12;
 
       if (autoSpinRef.current && !controls.isActive()) {
         thetaRef.current += dt * 0.35;
