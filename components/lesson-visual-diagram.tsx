@@ -29,6 +29,8 @@ import {
   Gpu,
   type LucideIcon,
 } from "lucide-react";
+import { PartArt } from "@/components/site-ui";
+import type { PartArtName } from "@/lib/part-art";
 import type { LessonDiagramNode } from "@/lib/supabase/database.types";
 
 const ICONS: Record<LessonDiagramNode["icon"], LucideIcon> = {
@@ -60,6 +62,19 @@ const ICONS: Record<LessonDiagramNode["icon"], LucideIcon> = {
   alert: AlertTriangle,
 };
 
+/** Steps about a physical part show the part itself; ideas keep their icon. */
+const NODE_ART: Partial<Record<LessonDiagramNode["icon"], PartArtName>> = {
+  cpu: "cpu",
+  ram: "ram",
+  storage: "storage",
+  gpu: "gpu",
+  motherboard: "motherboard",
+  fan: "fan",
+  keyboard: "keyboard",
+  laptop: "laptop",
+  usb: "usb",
+};
+
 export function LessonVisualDiagram({
   type,
   nodes,
@@ -79,6 +94,7 @@ export function LessonVisualDiagram({
     >
       {nodes.map((node, index) => {
         const Icon = ICONS[node.icon] ?? Cpu;
+        const art = NODE_ART[node.icon];
         const isLast = index === nodes.length - 1;
         return (
           <div className="diagram-step-wrap" key={`${node.label}-${index}`}>
@@ -86,9 +102,13 @@ export function LessonVisualDiagram({
               <span className="diagram-badge-index" aria-hidden="true">
                 {type === "layers" ? nodes.length - index : index + 1}
               </span>
-              <span className="diagram-icon-circle" aria-hidden="true">
-                <Icon size={compact ? 20 : 26} strokeWidth={1.8} />
-              </span>
+              {art ? (
+                <PartArt part={art} size={compact || type === "layers" ? 52 : 92} />
+              ) : (
+                <span className="diagram-icon-circle" aria-hidden="true">
+                  <Icon size={compact ? 20 : 26} strokeWidth={1.8} />
+                </span>
+              )}
               <strong>{node.label}</strong>
               <small>{node.caption}</small>
             </div>

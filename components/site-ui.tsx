@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ButtonHTMLAttributes, MouseEventHandler, ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { PART_ART_SIZE, partArtSrc, type PartArtName } from "@/lib/part-art";
 import { ArrowRight, Search } from "lucide-react";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -186,13 +187,28 @@ export function CategoryCard({
   );
 }
 
+/** Picture of a computer part. Decorative by default; pass `alt` when nothing beside it names the part. */
+export function PartArt({ part, size, className = "", alt = "" }: { part: PartArtName; size: number; className?: string; alt?: string }) {
+  return (
+    <Image
+      className={`part-art ${className}`.trim()}
+      src={partArtSrc(part)}
+      width={PART_ART_SIZE}
+      height={PART_ART_SIZE}
+      sizes={`${size}px`}
+      style={{ width: size, height: size }}
+      alt={alt}
+    />
+  );
+}
+
 /** Each area of the site has its own banner colour (see --area-* in globals.css) and artwork. */
 const AREA_ART = {
-  learn: { src: "/art/laptop.webp", width: 900, height: 759 },
-  explore: { src: "/art/board.webp", width: 553, height: 712 },
-  fix: { src: "/art/inside.webp", width: 900, height: 866 },
-  build: { src: "/art/pc.webp", width: 844, height: 900 },
-  shortcuts: { src: "/art/keyboard.webp", width: 900, height: 518 },
+  learn: { src: "/art/r2/laptop.webp", width: 679, height: 528 },
+  explore: { src: "/art/r2/board.webp", width: 465, height: 595 },
+  fix: { src: "/art/r2/inside.webp", width: 670, height: 638 },
+  build: { src: "/art/r2/pc.webp", width: 602, height: 643 },
+  shortcuts: { src: "/art/r2/keyboard.webp", width: 772, height: 429 },
 } as const;
 
 export type SiteArea = keyof typeof AREA_ART;
@@ -202,11 +218,14 @@ export function PageHeader({
   title,
   description,
   area,
+  part,
 }: {
   eyebrow: string;
   title: string;
   description: string;
   area?: SiteArea;
+  /** Shows this part instead of the area's usual artwork. */
+  part?: PartArtName;
 }) {
   const copy = (
     <>
@@ -216,10 +235,11 @@ export function PageHeader({
     </>
   );
   if (!area) return <header className="page-intro">{copy}</header>;
+  const art = part ? { src: partArtSrc(part), width: PART_ART_SIZE, height: PART_ART_SIZE } : AREA_ART[area];
   return (
-    <header className={`page-banner is-${area}`}>
+    <header className={`page-banner is-${area}${part ? " has-part" : ""}`}>
       <div className="page-banner-copy">{copy}</div>
-      <Image className="page-banner-art" {...AREA_ART[area]} alt="" sizes="(max-width: 700px) 45vw, 380px" loading="eager" />
+      <Image className="page-banner-art" {...art} alt="" sizes="(max-width: 700px) 45vw, 380px" loading="eager" />
     </header>
   );
 }

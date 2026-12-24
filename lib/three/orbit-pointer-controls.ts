@@ -5,6 +5,10 @@ export type OrbitPointerOptions = {
   onPinch: (distanceFactor: number) => void;
   /** Pointer pressed and released without dragging. */
   onTap: (clientX: number, clientY: number) => void;
+  /** Return true when the press lands on something draggable; it then moves instead of the view. */
+  onGrab?: (clientX: number, clientY: number) => boolean;
+  onGrabMove?: (clientX: number, clientY: number) => void;
+  onGrabEnd?: () => void;
 };
 
 /** Fingers jitter far more than a mouse, so taps need a larger allowance. */
@@ -20,6 +24,13 @@ export function attachOrbitPointerControls(element: HTMLElement, options: OrbitP
   let startX = 0;
   let startY = 0;
   let moved = false;
+  let grabbed = false;
+
+  const endGrab = () => {
+    if (!grabbed) return;
+    grabbed = false;
+    options.onGrabEnd?.();
+  };
 
   const pinchDistance = () => {
     const [a, b] = Array.from(pointers.values());
@@ -35,7 +46,9 @@ export function attachOrbitPointerControls(element: HTMLElement, options: OrbitP
       startX = e.clientX;
       startY = e.clientY;
       moved = false;
+      grabbed = options.onGrab?.(e.clientX, e.clientY) ?? false;
     } else {
+      endGrab();
       moved = true; // A two-finger gesture never counts as a tap.
     }
   };
@@ -59,16 +72,21 @@ export function attachOrbitPointerControls(element: HTMLElement, options: OrbitP
       moved = true;
     }
     pointers.set(e.pointerId, next);
+    if (grabbed) {
+      options.onGrabMove?.(next.x, next.y);
+      return;
+    }
     options.onRotate(next.x - prev.x, next.y - prev.y);
   };
 
   const onUp = (e: PointerEvent) => {
     if (!pointers.delete(e.pointerId)) return;
+    endGrab();
     if (!moved) options.onTap(e.clientX, e.clientY);
   };
 
   const onCancel = (e: PointerEvent) => {
-    pointers.delete(e.pointerId);
+    if (pointers.delete(e.pointerId)) endGrab();
   };
 
   element.style.touchAction = "none";

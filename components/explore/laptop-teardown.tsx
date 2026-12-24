@@ -3,8 +3,19 @@
 import { useState } from "react";
 import { Award, CheckCircle2, Laptop, RotateCcw, ShieldAlert, XCircle } from "lucide-react";
 import { awardActivityXpAction } from "@/app/actions/gamification";
+import { PartArt } from "@/components/site-ui";
+import type { PartArtName } from "@/lib/part-art";
 
 type StepKey = "unplug" | "cover" | "battery" | "ram" | "ssd" | "wifi" | "fan";
+
+const STEP_ART: Partial<Record<StepKey, PartArtName>> = {
+  unplug: "laptop",
+  battery: "battery",
+  ram: "ram",
+  ssd: "storage",
+  wifi: "wifi",
+  fan: "fan",
+};
 
 const TEARDOWN_STEPS: {
   id: StepKey;
@@ -174,6 +185,7 @@ export function LaptopTeardown({ authenticated }: { authenticated: boolean }) {
                     <strong>{s.label}</strong>
                     <small>{s.requiresBatteryDisconnected && !batteryOff ? "Requires battery disconnected first" : done ? "Completed safely" : "Click to perform"}</small>
                   </span>
+                  {STEP_ART[s.id] && <PartArt part={STEP_ART[s.id]!} size={52} className="chip-art" />}
                 </button>
               );
             })}

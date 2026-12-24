@@ -2,9 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { Eye, Keyboard, Pause, Play, RotateCcw } from "lucide-react";
+import { Eye, Keyboard } from "lucide-react";
+import { useMachine, ViewerToolbar } from "@/components/viewer-controls";
+import { isRemovable } from "@/lib/power-on-check";
 import {
   ARGB_ACCENT,
+  GLASS_PANEL,
+  GPU_CABLE,
+  POWER_BUTTON,
+  REAR_DETAIL,
+  REAR_IO_LAYOUT,
+  REAR_PORT_ROTATION,
   LAPTOP_DECK_ZONE,
   buildDetailedCase,
   buildDetailedCooler,
@@ -15,6 +23,7 @@ import {
   buildDetailedPsu,
   buildDetailedRam,
   buildDetailedSsd,
+  buildPort,
   buildPowerCables,
   ResourceTracker,
   setupStudioScene,
@@ -22,6 +31,7 @@ import {
   type BuiltPart,
 } from "@/lib/three/detailed-pc-models";
 import { attachOrbitPointerControls } from "@/lib/three/orbit-pointer-controls";
+import { createPartDragger, createPowerState } from "@/lib/three/removable-parts";
 
 type GroupEntry = {
   zone: string;
@@ -48,6 +58,8 @@ export function Hardware3DViewer({
   const selectedRef = useRef(selectedZone);
   const explodedRef = useRef(exploded);
   const onSelectRef = useRef(onSelectZone);
+  const machine = useMachine(device);
+  const { offsetsRef, stutterRef, live } = machine;
   const [webglError, setWebglError] = useState(false);
   const [autoSpin, setAutoSpin] = useState(false);
   const [insideView, setInsideView] = useState(false);
@@ -88,6 +100,7 @@ export function Hardware3DViewer({
     thetaRef.current = device === "desktop" ? 1.04 : 0.42;
     phiRef.current = device === "desktop" ? 1.24 : 1.02;
     zoomTargetRef.current = device === "desktop" ? 8.0 : 7.8;
+    machine.putBack();
   };
 
   useEffect(() => {
@@ -115,7 +128,9 @@ export function Hardware3DViewer({
     thetaRef.current = device === "desktop" ? 1.04 : 0.42;
     phiRef.current = device === "desktop" ? 1.24 : 1.02;
     zoomTargetRef.current = device === "desktop" ? 8.0 : 7.8;
-    setupStudioScene(renderer, scene, tracker, device === "desktop" ? -2.03 : -0.71);
+    setupStudioScene(renderer, scene, tracker, device === "desktop" ? -2.03 : -0.65, {
+      interiorLight: device === "desktop",
+    });
 
     const root = new THREE.Group();
     scene.add(root);
@@ -123,6 +138,7 @@ export function Hardware3DViewer({
     const entries: GroupEntry[] = [];
     const pickables: THREE.Mesh[] = [];
     const fanRotors: THREE.Object3D[] = [];
+    const lightMats: THREE.MeshStandardMaterial[] = [];
     let cablesGroup: THREE.Group | null = null;
     let deck: { group: THREE.Group; mats: THREE.MeshStandardMaterial[] } | null = null;
     let deckOpacity = 1;
@@ -137,6 +153,7 @@ export function Hardware3DViewer({
       tagPickables(built.group, "zone", zone, pickables);
       root.add(built.group);
       fanRotors.push(...built.fanRotors);
+      lightMats.push(...built.accentMats);
       entries.push({
         zone,
         built,
@@ -216,20 +233,18 @@ export function Hardware3DViewer({
         [1.3, -0.2, 0.2],
       );
 
-      // Rear I/O detail pickables for Explore Ports & Wi-Fi zones
-      const addPortBadge = (zone: string, color: number, size: [number, number, number], pos: [number, number, number], exp: [number, number, number]) => {
-        const g = new THREE.Group();
-        const m = new THREE.MeshStandardMaterial({ color, metalness: 0.72, roughness: 0.3 });
-        const geo = tracker.trackGeo(new THREE.BoxGeometry(...size));
-        tracker.trackMat(m);
-        const mesh = new THREE.Mesh(geo, m);
-        g.add(mesh);
-        addEntry(zone, { group: g, fanRotors: [], accentMats: [], bodyMats: [m] }, pos, exp);
-      };
-      addPortBadge("ethernet", 0x8f96a3, [0.18, 0.2, 0.34], [moboX + 0.1, 0.9, -1.66], [-1.7, 0.1, -0.7]);
-      addPortBadge("usbc", 0xb9bfca, [0.08, 0.16, 0.34], [moboX + 0.1, 1.28, -1.66], [-1.7, 0.2, -0.7]);
-      addPortBadge("hdmi", 0xd8a84e, [0.2, 0.09, 0.3], [moboX + 0.3, -0.18, -1.68], [-1.7, -0.1, -0.7]);
-      addPortBadge("wifi", 0x3a63b8, [0.1, 0.2, 0.24], [moboX + 0.08, -0.58, -0.78], [1.0, -0.2, -0.2]);
+      // The rear ports visitors can select sit exactly over their sockets on the back panel
+      for (const [zone, kind] of [["ethernet", "ethernet"], ["usbc", "usb-c"], ["hdmi", "hdmi"]] as const) {
+        const [, up, across] = REAR_IO_LAYOUT.find(([k]) => k === kind)!;
+        const port = buildPort(tracker, kind);
+        port.group.rotation.set(...REAR_PORT_ROTATION);
+        port.group.scale.setScalar(1.06);
+        addEntry(zone, port, [-caseW / 2 + 0.36 + across, 1.0 + up, -caseD / 2 - 0.056], [-1.7, 0, -0.5]);
+      }
+      const wifiMat = tracker.trackMat(new THREE.MeshStandardMaterial({ color: 0x3a63b8, metalness: 0.4, roughness: 0.4 }));
+      const wifiCard = new THREE.Group();
+      wifiCard.add(new THREE.Mesh(tracker.trackGeo(new THREE.BoxGeometry(0.1, 0.2, 0.24)), wifiMat));
+      addEntry("wifi", { group: wifiCard, fanRotors: [], accentMats: [], bodyMats: [wifiMat] }, [moboX + 0.08, -0.58, -0.78], [1.0, -0.2, -0.2]);
 
       cablesGroup = buildPowerCables(tracker, {
         caseHalfDepth: caseD / 2,
@@ -249,6 +264,7 @@ export function Hardware3DViewer({
       for (const item of laptop.entries) {
         addEntry(item.zone, item.built, item.basePos, item.explodeOffset);
       }
+      lightMats.push(...laptop.lights);
       deck = laptop.deck;
       deck.group.position.set(...laptop.deck.basePos);
       tagPickables(deck.group, "zone", LAPTOP_DECK_ZONE, pickables);
@@ -267,17 +283,46 @@ export function Hardware3DViewer({
       pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     };
 
+    const visibleHit = (ray: THREE.Raycaster) =>
+      ray
+        .intersectObjects(pickables, false)
+        .find((h) => deckOpacity > 0.5 || h.object.userData.zone !== LAPTOP_DECK_ZONE);
+
+    // Case fans come out one by one, separately from the case they are built into
+    const caseFans = entries
+      .flatMap((e) => (e.zone === "case" ? e.built.group.children : []))
+      .filter((o) => String(o.userData.part ?? "").startsWith("fan-"))
+      .map((group) => ({ key: group.userData.part as string, group, home: group.position.clone() }));
+    const glass = root.getObjectByName(GLASS_PANEL);
+    const rearDetail = root.getObjectByName(REAR_DETAIL);
+    const gpuCables = root.getObjectsByProperty("name", GPU_CABLE);
+    const power = createPowerState(lightMats, fanRotors, live.current.running ? 1 : 0);
+    stutterRef.current = power.stutter;
+    const dragger = createPartDragger({
+      element: renderer.domElement,
+      camera,
+      offsets: offsetsRef.current,
+      exit: device === "desktop" ? new THREE.Vector3(2.1, 0, 0) : new THREE.Vector3(0, 0.7, 0),
+      pick: (ray) => {
+        const hit = visibleHit(ray);
+        const key: string | undefined = hit?.object.userData.part ?? hit?.object.userData.zone;
+        return hit && key && isRemovable(device, key) ? { key, point: hit.point } : null;
+      },
+      onChange: (removed) => live.current.changeRemoved(removed),
+    });
+
     const pickZone = (clientX: number, clientY: number): string | null => {
       setPointer(clientX, clientY);
       raycaster.setFromCamera(pointer, camera);
-      const deckShown = deckOpacity > 0.5;
-      const zone = raycaster
-        .intersectObjects(pickables, false)
-        .find((h) => deckShown || h.object.userData.zone !== LAPTOP_DECK_ZONE)?.object.userData.zone;
+      const hit = visibleHit(raycaster);
+      const zone = hit?.object.userData.part === POWER_BUTTON ? POWER_BUTTON : hit?.object.userData.zone;
       return typeof zone === "string" ? zone : null;
     };
 
     const controls = attachOrbitPointerControls(renderer.domElement, {
+      onGrab: dragger.grab,
+      onGrabMove: dragger.move,
+      onGrabEnd: dragger.release,
       onRotate: (dx, dy) => {
         thetaRef.current -= dx * 0.008;
         phiRef.current = Math.max(0.35, Math.min(2.15, phiRef.current - dy * 0.008));
@@ -287,7 +332,8 @@ export function Hardware3DViewer({
       },
       onTap: (clientX, clientY) => {
         const zone = pickZone(clientX, clientY);
-        if (zone === LAPTOP_DECK_ZONE) setInsideView(true);
+        if (zone === POWER_BUTTON) live.current.togglePower();
+        else if (zone === LAPTOP_DECK_ZONE) setInsideView(true);
         else if (zone) onSelectRef.current(zone);
       },
     });
@@ -348,13 +394,19 @@ export function Hardware3DViewer({
       if (autoSpinRef.current && !controls.isActive()) {
         thetaRef.current += dt * 0.35;
       }
-      for (const rotor of fanRotors) {
-        rotor.rotation.z -= dt * 3.6;
+      power.update(dt, live.current.running);
+      for (const fan of caseFans) {
+        tempTarget.copy(fan.home);
+        dragger.applyOffset(fan.key, tempTarget);
+        fan.group.position.lerp(tempTarget, dragger.isHolding() ? 0.4 : 0.18);
       }
+      if (glass) glass.visible = offsetsRef.current.size === 0;
+      for (const cable of gpuCables) cable.visible = !offsetsRef.current.has("gpu") && !offsetsRef.current.has("psu");
 
       for (const entry of entries) {
         tempTarget.copy(entry.basePos).addScaledVector(entry.explodeOffset, explodeFactor);
-        entry.built.group.position.lerp(tempTarget, 0.16);
+        dragger.applyOffset(entry.zone, tempTarget);
+        entry.built.group.position.lerp(tempTarget, dragger.isHolding() ? 0.4 : 0.16);
         const isSelected = entry.zone === selectedRef.current;
         const isHovered = entry.zone === hoveredZone;
         const emHex = isSelected ? 0x2f5bea : isHovered ? 0x4a5f9e : 0x000000;
@@ -376,6 +428,7 @@ export function Hardware3DViewer({
         distance * Math.sin(phi) * Math.cos(theta),
       );
       camera.lookAt(0, device === "desktop" ? 0.02 : 0.42, 0);
+      if (rearDetail) rearDetail.visible = camera.position.z < -1;
       renderer.render(scene, camera);
     };
     animate();
@@ -390,7 +443,7 @@ export function Hardware3DViewer({
       tracker.dispose();
       renderer.dispose();
     };
-  }, [device]);
+  }, [device, live, offsetsRef, stutterRef]);
 
   if (webglError) {
     return (
@@ -402,28 +455,21 @@ export function Hardware3DViewer({
 
   return (
     <div className="three-canvas-shell">
-      <div className="three-viewer-toolbar">
+      <ViewerToolbar machine={machine} autoSpin={autoSpin} onToggleSpin={() => setAutoSpin((s) => !s)} onReset={resetView}>
         {device === "laptop" && !exploded && (
           <button type="button" className="three-viewer-btn" onClick={() => setInsideView((v) => !v)}>
             {insideView ? <Keyboard size={13} aria-hidden="true" /> : <Eye size={13} aria-hidden="true" />}
             {insideView ? "Show keyboard" : "Look inside"}
           </button>
         )}
-        <button
-          type="button"
-          className={`three-viewer-btn${autoSpin ? " is-active" : ""}`}
-          onClick={() => setAutoSpin((s) => !s)}
-          aria-pressed={autoSpin}
-        >
-          {autoSpin ? <Pause size={13} aria-hidden="true" /> : <Play size={13} aria-hidden="true" />}
-          {autoSpin ? "Pause" : "Spin"}
-        </button>
-        <button type="button" className="three-viewer-btn" onClick={resetView}>
-          <RotateCcw size={13} aria-hidden="true" /> Reset
-        </button>
-      </div>
+      </ViewerToolbar>
       <div ref={containerRef} className="three-canvas-mount" aria-label={`Interactive 3D ${device} viewer`} />
-      <p className="viewer-hint">Drag to rotate · Scroll or pinch to zoom · {device === "laptop" && !insideView && !exploded ? "Tap the keyboard to look inside" : "Tap any part to inspect"}</p>
+      {machine.message && <p className="viewer-status" role="status">{machine.message}</p>}
+      <p className="viewer-hint">
+        {device === "laptop" && !insideView && !exploded
+          ? "Tap the keyboard to look inside · Tap the power key to shut down · Drag to rotate"
+          : `Drag a part to pull it out · Drag the ${device === "desktop" ? "case" : "body"} to rotate · Tap a part to inspect`}
+      </p>
     </div>
   );
 }

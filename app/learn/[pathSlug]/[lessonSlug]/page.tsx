@@ -6,6 +6,7 @@ import "@/app/pc-tools.css";
 import { LessonPresentation } from "@/components/lesson-presentation";
 import { LessonProgressControls } from "@/components/lesson-progress-controls";
 import { PageHeader, StatusBadge } from "@/components/site-ui";
+import { LESSON_ART } from "@/lib/part-art";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import type { LessonContent, OfficialSource } from "@/lib/supabase/database.types";
 
@@ -101,6 +102,8 @@ export default async function LessonPage({ params }: PageProps) {
         Lesson {lessonNumber} of {lessons.length}
       </p>
       <PageHeader
+        area="learn"
+        part={LESSON_ART[lesson.slug]}
         eyebrow={path.title}
         title={lesson.title}
         description={lesson.summary ?? "Explore this lesson at your own pace."}
