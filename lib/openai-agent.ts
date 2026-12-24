@@ -244,6 +244,7 @@ export async function runOpenAiAgent(params: OpenAiAgentParams): Promise<AiChatR
           input,
           tools,
           store: false,
+          max_output_tokens: 1500,
         }),
         signal: AbortSignal.timeout(25_000),
       });

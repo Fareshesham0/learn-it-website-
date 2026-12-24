@@ -149,7 +149,7 @@ export function FixStudio({
           history,
         }),
       });
-      const data = (await res.json()) as AiChatResponse;
+      const data = (await res.json()) as AiChatResponse & { error?: string };
       if (data.reply) {
         setDiagState(data.diagnosticState ?? null);
         setHighlightSlugs(data.highlightFixSlugs ?? []);
@@ -162,6 +162,9 @@ export function FixStudio({
             recommendations: data.recommendations,
           },
         ]);
+      } else {
+        const text = data.error ?? "Something went wrong. Please try again.";
+        setTurns((prev) => [...prev, { role: "assistant", text }]);
       }
     } catch {
       setTurns((prev) => [
