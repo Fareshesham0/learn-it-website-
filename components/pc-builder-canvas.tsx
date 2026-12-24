@@ -21,6 +21,7 @@ import {
   tagPickables,
   type BuiltPart,
 } from "@/lib/three/detailed-pc-models";
+import { attachOrbitPointerControls } from "@/lib/three/orbit-pointer-controls";
 
 const ACCENT_BY_STATUS: Record<"empty" | "ok" | "warning" | "error", number> = {
   empty: 0x64748b,
@@ -78,10 +79,16 @@ export function PcBuilderCanvas({
   const thetaRef = useRef(1.04);
   const phiRef = useRef(1.24);
   const radiusRef = useRef(8.0);
+  const onSelectRef = useRef(onSelectCategory);
 
   useEffect(() => {
     autoSpinRef.current = autoSpin;
   }, [autoSpin]);
+
+  // Kept in a ref so a parent re-render never rebuilds the scene mid-drag.
+  useEffect(() => {
+    onSelectRef.current = onSelectCategory;
+  }, [onSelectCategory]);
 
   const bySlug = new Map(catalog.map((p) => [p.slug, p]));
   const gpuPart = partsMap.gpu ? bySlug.get(partsMap.gpu) : undefined;
@@ -240,49 +247,32 @@ export function PcBuilderCanvas({
     root.add(cables);
 
     // Interaction state
-    let dragging = false;
-    let moved = false;
-    let lx = 0;
-    let ly = 0;
     const raycaster = new THREE.Raycaster();
     const ptr = new THREE.Vector2();
 
-    const onDown = (e: PointerEvent) => {
-      dragging = true;
-      moved = false;
-      lx = e.clientX;
-      ly = e.clientY;
-    };
-    const onMove = (e: PointerEvent) => {
-      if (!dragging) return;
-      const dx = e.clientX - lx;
-      const dy = e.clientY - ly;
-      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-      thetaRef.current -= dx * 0.008;
-      phiRef.current = Math.max(0.42, Math.min(2.1, phiRef.current - dy * 0.008));
-      lx = e.clientX;
-      ly = e.clientY;
-    };
-    const onUp = (e: PointerEvent) => {
-      if (!moved) {
+    const controls = attachOrbitPointerControls(renderer.domElement, {
+      onRotate: (dx, dy) => {
+        thetaRef.current -= dx * 0.008;
+        phiRef.current = Math.max(0.42, Math.min(2.1, phiRef.current - dy * 0.008));
+      },
+      onPinch: (factor) => {
+        radiusRef.current = Math.max(4.4, Math.min(11, radiusRef.current * factor));
+      },
+      onTap: (clientX, clientY) => {
         const rect = renderer.domElement.getBoundingClientRect();
-        ptr.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-        ptr.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        ptr.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        ptr.y = -((clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(ptr, camera);
         const hits = raycaster.intersectObjects(pickables, false);
         const cat = hits[0]?.object?.userData?.cat as PcPartCategory | undefined;
-        if (cat) onSelectCategory(cat);
-      }
-      dragging = false;
-    };
+        if (cat) onSelectRef.current(cat);
+      },
+    });
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       radiusRef.current = Math.max(4.4, Math.min(11, radiusRef.current + e.deltaY * 0.004));
     };
 
-    renderer.domElement.addEventListener("pointerdown", onDown);
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
     renderer.domElement.addEventListener("wheel", onWheel, { passive: false });
 
     const ro = new ResizeObserver((entries) => {
@@ -302,7 +292,7 @@ export function PcBuilderCanvas({
       raf = requestAnimationFrame(render);
       const dt = Math.min(clock.getDelta(), 0.05);
 
-      if (autoSpinRef.current && !dragging) {
+      if (autoSpinRef.current && !controls.isActive()) {
         thetaRef.current += dt * 0.35;
       }
 
@@ -327,14 +317,12 @@ export function PcBuilderCanvas({
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      renderer.domElement.removeEventListener("pointerdown", onDown);
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
+      controls.dispose();
       renderer.domElement.removeEventListener("wheel", onWheel);
       tracker.dispose();
       renderer.dispose();
     };
-  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, onSelectCategory, gpuPart, casePart, coolerPart, psuPart]);
+  }, [viewMode, showGlass, selectedCategory, partsMap, catalog, report, gpuPart, casePart, coolerPart, psuPart]);
 
   if (viewMode === "2d" || webglError) {
     const cls = (cat: PcPartCategory) =>
@@ -399,7 +387,7 @@ export function PcBuilderCanvas({
         </button>
       </div>
       <div ref={mountRef} className="three-canvas-mount" aria-label="Interactive 3D PC Builder case preview" />
-      <p className="viewer-hint">Drag to rotate · Scroll to zoom · Click any part to swap · Red glow = conflict, Amber = warning</p>
+      <p className="viewer-hint">Drag to rotate · Scroll or pinch to zoom · Tap any part to swap · Red glow = conflict, Amber = warning</p>
     </div>
   );
 }
