@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -73,14 +74,23 @@ function DifficultyMeter({ level, label }: { level: number; label: string }) {
 
 export function FixStudio({
   guides,
-  initialGuideSlug,
   initialQuery,
 }: {
   guides: FixGuideRow[];
-  initialGuideSlug?: string;
   initialQuery?: string;
 }) {
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(initialGuideSlug ?? null);
+  // The open guide lives in the address, so links to guides, sharing and the Back button all work
+  const selectedSlug = useSearchParams().get("guide");
+  const openGuide = (slug: string | null) => {
+    window.history.pushState(null, "", slug ? `/fix?guide=${encodeURIComponent(slug)}` : "/fix");
+  };
+  const topRef = useRef<HTMLElement | null>(null);
+  const shownSlug = useRef(selectedSlug);
+  useEffect(() => {
+    if (shownSlug.current === selectedSlug) return;
+    shownSlug.current = selectedSlug;
+    topRef.current?.scrollIntoView({ block: "start" });
+  }, [selectedSlug]);
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
   const [deviceFilter, setDeviceFilter] = useState<"all" | "desktop" | "laptop">("all");
   const [categoryFilter, setCategoryFilter] = useState("All");
@@ -224,8 +234,8 @@ export function FixStudio({
 
   if (activeGuide) {
     return (
-      <article className="fix-detail-view">
-        <button type="button" className="back-link" onClick={() => setSelectedSlug(null)} style={{ border: 0, background: "transparent", cursor: "pointer", padding: 0 }}>
+      <article className="fix-detail-view page-anchor" ref={(el) => { topRef.current = el; }}>
+        <button type="button" className="back-link" onClick={() => openGuide(null)} style={{ border: 0, background: "transparent", cursor: "pointer", padding: 0 }}>
           <ArrowLeft size={16} aria-hidden="true" /> Back to all guides &amp; AI assistant
         </button>
 
@@ -321,7 +331,7 @@ export function FixStudio({
   }
 
   return (
-    <div className="fix-studio">
+    <div className="fix-studio page-anchor" ref={(el) => { topRef.current = el; }}>
       <div className="safety-banner" role="alert" style={{ marginBottom: 18 }}>
         <AlertTriangle size={20} aria-hidden="true" style={{ flexShrink: 0 }} />
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, flex: 1 }}>
@@ -377,7 +387,7 @@ export function FixStudio({
                           key={rec.title}
                           className="diag-rec-btn"
                           onClick={() => {
-                            if (rec.slug) setSelectedSlug(rec.slug);
+                            if (rec.slug) openGuide(rec.slug);
                             else if (isExternal) window.open(rec.href, "_blank", "noopener,noreferrer");
                           }}
                         >
@@ -502,7 +512,7 @@ export function FixStudio({
                 type="button"
                 key={g.id}
                 className={`fix-card${isHighlighted ? " is-ai-match" : ""}`}
-                onClick={() => setSelectedSlug(g.slug)}
+                onClick={() => openGuide(g.slug)}
               >
                 <div className="fix-card-top">
                   <span className="status-badge status-neutral">{g.category}</span>

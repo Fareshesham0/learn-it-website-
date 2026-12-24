@@ -601,6 +601,8 @@ h2, h3 { font-weight: 650; letter-spacing: -.01em; }
 .feature-card .card-copy > span { color: inherit; font-size: 14px; }
 .feature-card .card-arrow, .feature-card:hover .card-arrow { color: inherit; }
 
+/* Keeps a scrolled-to section clear of the sticky header */
+.page-anchor { scroll-margin-top: 96px; }
 .message-actions { display: flex; flex-wrap: wrap; gap: 11px; }
 .message-code { margin-top: 18px; color: var(--muted); font-size: 13px; }
 
