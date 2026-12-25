@@ -22,6 +22,8 @@ export type ExternalSpecProfile = {
 };
 
 export type UserHardwareSpecs = {
+  /** The graphics were worked out from the processor's name, not given. */
+  gpuFromCpu?: boolean;
   raw: string;
   os?: "windows" | "macos" | "linux";
   isLaptop?: boolean;
@@ -628,9 +630,11 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
       "5050": 58, "5060": 72, "5070": 84, "5080": 94, "5090": 100,
     };
     const bonus = suffix === "ti" ? 5 : suffix === "super" ? 4 : 0;
+    // The 6 GB desktop RTX 3050 is a slower card that shares the name
+    const slower = model === "3050" && !suffix && !isLaptop && /3050[^,;\n]{0,8}\b6\s*gb/.test(l) ? 7 : 0;
     return {
-      label: `RTX ${model}${suffix ? ` ${suffix.toUpperCase()}` : ""}${isLaptop ? " (Laptop)" : ""}`,
-      score: Math.min(100, (baseMap[model] ?? 55) + bonus - laptopPenalty),
+      label: `RTX ${model}${suffix ? ` ${suffix === "ti" ? "Ti" : "SUPER"}` : ""}${isLaptop ? " (Laptop)" : ""}`,
+      score: Math.min(100, (baseMap[model] ?? 55) + bonus - slower - laptopPenalty),
       isIntegrated: false,
     };
   }
@@ -648,7 +652,7 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
     };
     const bonus = suffix === "ti" ? 5 : suffix === "super" ? 4 : 0;
     return {
-      label: `GTX ${model}${suffix ? ` ${suffix.toUpperCase()}` : ""}${isLaptop ? " (Laptop)" : ""}`,
+      label: `GTX ${model}${suffix ? ` ${suffix === "ti" ? "Ti" : "SUPER"}` : ""}${isLaptop ? " (Laptop)" : ""}`,
       score: Math.max(15, (baseMap[model] ?? 32) + bonus - laptopPenalty),
       isIntegrated: false,
     };
@@ -718,11 +722,23 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
   if (/\b(hd\s*4000|hd\s*4600)\b/.test(l)) {
     return { label: "Intel HD 4000/4600 (Integrated)", score: 6, isIntegrated: true };
   }
-  if (/\b(intel\s*uhd|uhd\s*\d{3}|intel\s*hd|integrated graphics|no gpu|office laptop|onboard)\b/.test(l)) {
+  if (/\b(intel\s*uhd|uhd\s*\d{3}|intel\s*hd|integrated(?: graphics| gpu)?|(?:no|without an?|don'?t have an?) (?:gpu|(?:dedicated |separate )?(?:graphics|video) card)|built[- ]?in graphics|igpu|office laptop|onboard)\b/.test(l)) {
     return { label: "Integrated Graphics (Intel UHD / Basic)", score: 9, isIntegrated: true };
   }
 
   return {};
+}
+
+/** Ryzen G chips are bought for their built-in graphics, so naming one says enough about the graphics. */
+function builtInGraphics(text: string): { label: string; score: number; isIntegrated: true } | null {
+  const model = text.toLowerCase().match(/\bryzen\s*[3579][\s-]*(?:pro\s*)?(\d{4})ge?\b/)?.[1];
+  if (!model) return null;
+  const [name, score] =
+    model === "8700" ? ["Radeon 780M", 31]
+      : model === "8600" ? ["Radeon 760M", 26]
+        : model.startsWith("8") ? ["Radeon 740M", 18]
+          : ["Radeon Vega", 14];
+  return { label: `AMD ${name} (built into the processor)`, score: score as number, isIntegrated: true };
 }
 
 function scoreMinGpuFromRequirement(reqGpuText: string | undefined): number | undefined {
@@ -852,7 +868,9 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
 
   const appleChip = findAppleChip(text);
 
-  const gpu = scoreSingleGpu(text);
+  const named = scoreSingleGpu(text);
+  const builtIn = !named.label || named.isIntegrated ? builtInGraphics(text) : null;
+  const gpu = builtIn ?? named;
   const cpu = scoreSingleCpu(text);
 
   // Extract system RAM carefully without confusing GPU VRAM (e.g. "RTX 3060 12GB")
@@ -878,6 +896,7 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
     gpuLabel: gpu.label,
     gpuScore: gpu.score,
     isIntegratedGpu: gpu.isIntegrated,
+    gpuFromCpu: Boolean(builtIn && !named.label),
     cpuLabel: cpu.label,
     cpuScore: cpu.score,
     ramGb,
@@ -891,7 +910,8 @@ export function mergeUserSpecs(
   if (!prev) return next;
   // Someone who checked a Mac first and now lists PC parts is asking about a different computer
   if (prev.isAppleSilicon && !next.isAppleSilicon && (next.gpuLabel || next.cpuLabel)) return next;
-  const hasNextGpu = Boolean(next.gpuLabel);
+  // A processor's built-in graphics never replace a graphics card named earlier
+  const hasNextGpu = Boolean(next.gpuLabel) && !(next.gpuFromCpu && prev.gpuLabel && !prev.isIntegratedGpu);
   const hasNextCpu = Boolean(next.cpuLabel);
   const hasNextApple = Boolean(next.isAppleSilicon);
   return {
