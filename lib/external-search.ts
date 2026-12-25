@@ -729,16 +729,46 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
   return {};
 }
 
-/** Ryzen G chips are bought for their built-in graphics, so naming one says enough about the graphics. */
+/**
+ * Desktop Ryzen G chips and the low-power chips in thin laptops nearly always run on their built-in
+ * graphics, so naming one says enough. H-class laptop chips often sit next to a graphics card, so those
+ * still get asked.
+ */
 function builtInGraphics(text: string): { label: string; score: number; isIntegrated: true } | null {
-  const model = text.toLowerCase().match(/\bryzen\s*[3579][\s-]*(?:pro\s*)?(\d{4})ge?\b/)?.[1];
-  if (!model) return null;
-  const [name, score] =
-    model === "8700" ? ["Radeon 780M", 31]
-      : model === "8600" ? ["Radeon 760M", 26]
-        : model.startsWith("8") ? ["Radeon 740M", 18]
-          : ["Radeon Vega", 14];
-  return { label: `AMD ${name} (built into the processor)`, score: score as number, isIntegrated: true };
+  const l = text.toLowerCase();
+  const found = (name: string, score: number) => ({ label: `${name} (built into the processor)`, score, isIntegrated: true as const });
+
+  const desktop = l.match(/\bryzen\s*[3579][\s-]*(?:pro\s*)?(\d{4})ge?\b/)?.[1];
+  if (desktop) {
+    if (desktop === "8700") return found("AMD Radeon 780M", 31);
+    if (desktop === "8600") return found("AMD Radeon 760M", 26);
+    return desktop.startsWith("8") ? found("AMD Radeon 740M", 18) : found("AMD Radeon Vega", 14);
+  }
+
+  const ryzenAi = l.match(/\bryzen\s*ai\s*([579])\b/)?.[1];
+  if (ryzenAi) return ryzenAi === "9" ? found("AMD Radeon 890M", 33) : ryzenAi === "7" ? found("AMD Radeon 860M", 26) : found("AMD Radeon 840M", 18);
+
+  const laptop = l.match(/\bryzen\s*[3579][\s-]*(?:pro\s*)?(\d{4})u\b/)?.[1];
+  if (laptop) {
+    if (/^(?:78|88)4/.test(laptop)) return found("AMD Radeon 780M", 31);
+    if (/^(?:76|86)4/.test(laptop)) return found("AMD Radeon 760M", 26);
+    if (/^(?:7[45]|8[45])4/.test(laptop)) return found("AMD Radeon 740M", 18);
+    if (/^7[1-5]20$/.test(laptop)) return found("AMD Radeon 610M", 8);
+    if (/^68/.test(laptop)) return found("AMD Radeon 680M", 25);
+    if (/^66/.test(laptop)) return found("AMD Radeon 660M", 19);
+    return found("AMD Radeon Vega", 14);
+  }
+
+  const ultra = l.match(/\bultra\s*[579][\s-]*\d{3}(u|v)\b/)?.[1];
+  if (ultra) return ultra === "v" ? found("Intel Arc 130V/140V", 32) : found("Intel Graphics", 18);
+
+  const intel = l.match(/\bi([357])[\s-]*(\d{4,5})(?:u|p|y|g\d)\b/);
+  if (intel) {
+    const isXe = /^1[1-3]/.test(intel[2]) && intel[1] !== "3";
+    return isXe ? found("Intel Iris Xe", 16) : found("Intel UHD Graphics", 9);
+  }
+  if (/\bn(?:95|97|100|150|200|305)\b/.test(l)) return found("Intel UHD Graphics", 7);
+  return null;
 }
 
 function scoreMinGpuFromRequirement(reqGpuText: string | undefined): number | undefined {
@@ -869,7 +899,9 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
   const appleChip = findAppleChip(text);
 
   const named = scoreSingleGpu(text);
-  const builtIn = !named.label || named.isIntegrated ? builtInGraphics(text) : null;
+  // Graphics the person named themselves win; "no graphics card" names none
+  const isVague = !named.label || (named.label.startsWith("Integrated Graphics") && !/\b(?:uhd|intel\s*hd)\b/i.test(text));
+  const builtIn = isVague ? builtInGraphics(text) : null;
   const gpu = builtIn ?? named;
   const cpu = scoreSingleCpu(text);
 

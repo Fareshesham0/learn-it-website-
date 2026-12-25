@@ -1500,7 +1500,7 @@ export async function runLearnItAi(
       if (!mergedSpecs.ramGb) missing.push("RAM");
       const summary = formatSavedSpecsSummary(mergedSpecs);
       return {
-        reply: `Got it — saved so far: ${summary}.\n\nShare your **${missing.join(" and ")}** and I'll tell you if your device can run **${prev.specCheck.name}**.`,
+        reply: `Got it — saved so far: ${summary}.\n\nShare your **${missing.join(" and ")}** and I'll tell you if your device can run **${prev.specCheck.name}**.${missing.includes("GPU") ? " No separate graphics card? Just say \"no graphics card\"." : ""}`,
         recommendations: [],
         sources: [],
         followUpChips: [
