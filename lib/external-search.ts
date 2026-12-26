@@ -22,6 +22,8 @@ export type ExternalSpecProfile = {
 };
 
 export type UserHardwareSpecs = {
+  /** A Snapdragon laptop, which runs most Windows games through a translation layer. */
+  isSnapdragon?: boolean;
   /** The graphics were worked out from the processor's name, not given. */
   gpuFromCpu?: boolean;
   raw: string;
@@ -738,6 +740,8 @@ function builtInGraphics(text: string): { label: string; score: number; isIntegr
   const l = text.toLowerCase();
   const found = (name: string, score: number) => ({ label: `${name} (built into the processor)`, score, isIntegrated: true as const });
 
+  if (/\bsnapdragon\b/.test(l)) return found("Qualcomm Adreno", 22);
+
   const desktop = l.match(/\bryzen\s*[3579][\s-]*(?:pro\s*)?(\d{4})ge?\b/)?.[1];
   if (desktop) {
     if (desktop === "8700") return found("AMD Radeon 780M", 31);
@@ -784,6 +788,7 @@ function scoreMinGpuFromRequirement(reqGpuText: string | undefined): number | un
 
 function scoreSingleCpu(text: string): { label?: string; score?: number } {
   const l = text.toLowerCase();
+  if (/\bsnapdragon\b/.test(l)) return { label: "Qualcomm Snapdragon", score: 66 };
 
   // Apple Silicon
   const apple = findAppleChip(text);
@@ -929,6 +934,7 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
     gpuScore: gpu.score,
     isIntegratedGpu: gpu.isIntegrated,
     gpuFromCpu: Boolean(builtIn && !named.label),
+    isSnapdragon: cpu.label === "Qualcomm Snapdragon",
     cpuLabel: cpu.label,
     cpuScore: cpu.score,
     ramGb,
@@ -957,6 +963,7 @@ export function mergeUserSpecs(
     isIntegratedGpu: hasNextGpu ? next.isIntegratedGpu : prev.isIntegratedGpu,
     cpuLabel: hasNextCpu ? next.cpuLabel : prev.cpuLabel,
     cpuScore: hasNextCpu ? next.cpuScore : prev.cpuScore,
+    isSnapdragon: hasNextCpu ? next.isSnapdragon : prev.isSnapdragon,
     ramGb: next.ramGb ?? prev.ramGb,
   };
 }
@@ -989,6 +996,21 @@ export function evaluateCanRun(
       tips: [
         "Play via cloud gaming (such as NVIDIA GeForce NOW or Xbox Cloud Gaming if listed).",
         "On Apple Silicon Macs, check compatibility layers like CrossOver or Game Porting Toolkit.",
+      ],
+    };
+  }
+
+  if (userSpecs.isSnapdragon) {
+    return {
+      verdict: "partial",
+      headline: `It depends: **${profile.name}** may not work on a Snapdragon laptop`,
+      details: [
+        "Snapdragon chips are built differently from Intel and AMD ones, so Windows has to translate most games and apps while they run.",
+        "Some work well, some run slowly, and online games with anti-cheat often won't start. The official requirements don't cover these laptops, so I can't promise a yes or no.",
+      ],
+      tips: [
+        "Search the game's name with \"Snapdragon X\" or \"Windows on Arm\" to see whether others got it working.",
+        "Try it where you can get a refund, or play it through cloud gaming.",
       ],
     };
   }
