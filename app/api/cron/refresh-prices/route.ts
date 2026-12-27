@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { matchShoppingResults, pickDailyBatch, type ShoppingResult } from "@/lib/pc-live-prices";
+import { matchShoppingResults, pickDailyBatch, type MatchablePart, type ShoppingResult } from "@/lib/pc-live-prices";
 import { buildRetailerSearchUrl } from "@/lib/pc-pricing";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
   }
 
   const [partsRes, retailersRes] = await Promise.all([
-    supabase.from("pc_parts").select("id, slug, category, brand, model, price_usd").order("slug"),
+    supabase.from("pc_parts").select("id, slug, category, brand, model, price_usd, specs").order("slug"),
     supabase.from("retailers").select("id, slug, search_url_template").eq("market_code", "US"),
   ]);
   if (partsRes.error || retailersRes.error) {
@@ -64,6 +64,8 @@ export async function GET(request: NextRequest) {
     ? partsRes.data.slice(offset, offset + clampCount(params.get("limit"), dailySize))
     : pickDailyBatch(partsRes.data, dailySize, Math.floor(Date.now() / 86_400_000));
 
+  const catalog = partsRes.data.map((p) => ({ ...p, specs: p.specs as MatchablePart["specs"] }));
+  const catalogBySlug = new Map(catalog.map((p) => [p.slug, p]));
   const retailerBySlug = new Map(retailersRes.data.map((r) => [r.slug, r]));
   const updated: string[] = [];
   const noMatch: string[] = [];
@@ -72,7 +74,7 @@ export async function GET(request: NextRequest) {
   const refreshPart = async (part: (typeof batch)[number]) => {
     try {
       const query = `${part.brand.split("/")[0].trim()} ${part.model.replace(/[()]/g, " ")}`.replace(/\s+/g, " ");
-      const matches = matchShoppingResults(part, await searchShopping(query, apiKey));
+      const matches = matchShoppingResults(catalogBySlug.get(part.slug)!, await searchShopping(query, apiKey), catalog);
       if (matches.length === 0) {
         noMatch.push(part.slug);
         return;

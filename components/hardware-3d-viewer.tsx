@@ -297,7 +297,9 @@ export function Hardware3DViewer({
     const glass = root.getObjectByName(GLASS_PANEL);
     const rearDetail = root.getObjectByName(REAR_DETAIL);
     const gpuCables = root.getObjectsByProperty("name", GPU_CABLE);
-    const power = createPowerState(lightMats, fanRotors, live.current.running ? 1 : 0);
+    // People who asked their device for less motion get still fans and lights
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const power = createPowerState(lightMats, calm ? [] : fanRotors, live.current.running ? 1 : 0);
     stutterRef.current = power.stutter;
     const fanHomes = new Map(caseFans.map((f) => [f.key, f.home]));
     const removable = new Map(entries.filter((e) => isRemovable(device, e.zone)).map((e) => [e.zone, e]));
@@ -400,7 +402,7 @@ export function Hardware3DViewer({
       if (cablesGroup) {
         cablesGroup.visible = explodeFactor < 0.25 && !offsetsRef.current.has("motherboard") && !offsetsRef.current.has("psu");
       }
-      tracker.argbTexture.offset.x -= dt * 0.12;
+      if (!calm) tracker.argbTexture.offset.x -= dt * 0.12;
       if (deck) {
         const goal = insideRef.current || explodedRef.current ? 0 : 1;
         deckOpacity += (goal - deckOpacity) * 0.14;

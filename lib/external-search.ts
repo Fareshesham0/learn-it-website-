@@ -22,6 +22,10 @@ export type ExternalSpecProfile = {
 };
 
 export type UserHardwareSpecs = {
+  /** A Snapdragon laptop, which runs most Windows games through a translation layer. */
+  isSnapdragon?: boolean;
+  /** The graphics were worked out from the processor's name, not given. */
+  gpuFromCpu?: boolean;
   raw: string;
   os?: "windows" | "macos" | "linux";
   isLaptop?: boolean;
@@ -628,9 +632,11 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
       "5050": 58, "5060": 72, "5070": 84, "5080": 94, "5090": 100,
     };
     const bonus = suffix === "ti" ? 5 : suffix === "super" ? 4 : 0;
+    // The 6 GB desktop RTX 3050 is a slower card that shares the name
+    const slower = model === "3050" && !suffix && !isLaptop && /3050[^,;\n]{0,8}\b6\s*gb/.test(l) ? 7 : 0;
     return {
-      label: `RTX ${model}${suffix ? ` ${suffix.toUpperCase()}` : ""}${isLaptop ? " (Laptop)" : ""}`,
-      score: Math.min(100, (baseMap[model] ?? 55) + bonus - laptopPenalty),
+      label: `RTX ${model}${suffix ? ` ${suffix === "ti" ? "Ti" : "SUPER"}` : ""}${isLaptop ? " (Laptop)" : ""}`,
+      score: Math.min(100, (baseMap[model] ?? 55) + bonus - slower - laptopPenalty),
       isIntegrated: false,
     };
   }
@@ -648,7 +654,7 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
     };
     const bonus = suffix === "ti" ? 5 : suffix === "super" ? 4 : 0;
     return {
-      label: `GTX ${model}${suffix ? ` ${suffix.toUpperCase()}` : ""}${isLaptop ? " (Laptop)" : ""}`,
+      label: `GTX ${model}${suffix ? ` ${suffix === "ti" ? "Ti" : "SUPER"}` : ""}${isLaptop ? " (Laptop)" : ""}`,
       score: Math.max(15, (baseMap[model] ?? 32) + bonus - laptopPenalty),
       isIntegrated: false,
     };
@@ -718,11 +724,55 @@ function scoreSingleGpu(text: string): { label?: string; score?: number; isInteg
   if (/\b(hd\s*4000|hd\s*4600)\b/.test(l)) {
     return { label: "Intel HD 4000/4600 (Integrated)", score: 6, isIntegrated: true };
   }
-  if (/\b(intel\s*uhd|uhd\s*\d{3}|intel\s*hd|integrated graphics|no gpu|office laptop|onboard)\b/.test(l)) {
+  if (/\b(intel\s*uhd|uhd\s*\d{3}|intel\s*hd|integrated(?: graphics| gpu)?|(?:no|without an?|don'?t have an?) (?:gpu|(?:dedicated |separate )?(?:graphics|video) card)|built[- ]?in graphics|igpu|office laptop|onboard)\b/.test(l)) {
     return { label: "Integrated Graphics (Intel UHD / Basic)", score: 9, isIntegrated: true };
   }
 
   return {};
+}
+
+/**
+ * Desktop Ryzen G chips and the low-power chips in thin laptops nearly always run on their built-in
+ * graphics, so naming one says enough. H-class laptop chips often sit next to a graphics card, so those
+ * still get asked.
+ */
+function builtInGraphics(text: string): { label: string; score: number; isIntegrated: true } | null {
+  const l = text.toLowerCase();
+  const found = (name: string, score: number) => ({ label: `${name} (built into the processor)`, score, isIntegrated: true as const });
+
+  if (/\bsnapdragon\b/.test(l)) return found("Qualcomm Adreno", 22);
+
+  const desktop = l.match(/\bryzen\s*[3579][\s-]*(?:pro\s*)?(\d{4})ge?\b/)?.[1];
+  if (desktop) {
+    if (desktop === "8700") return found("AMD Radeon 780M", 31);
+    if (desktop === "8600") return found("AMD Radeon 760M", 26);
+    return desktop.startsWith("8") ? found("AMD Radeon 740M", 18) : found("AMD Radeon Vega", 14);
+  }
+
+  const ryzenAi = l.match(/\bryzen\s*ai\s*([579])\b/)?.[1];
+  if (ryzenAi) return ryzenAi === "9" ? found("AMD Radeon 890M", 33) : ryzenAi === "7" ? found("AMD Radeon 860M", 26) : found("AMD Radeon 840M", 18);
+
+  const laptop = l.match(/\bryzen\s*[3579][\s-]*(?:pro\s*)?(\d{4})u\b/)?.[1];
+  if (laptop) {
+    if (/^(?:78|88)4/.test(laptop)) return found("AMD Radeon 780M", 31);
+    if (/^(?:76|86)4/.test(laptop)) return found("AMD Radeon 760M", 26);
+    if (/^(?:7[45]|8[45])4/.test(laptop)) return found("AMD Radeon 740M", 18);
+    if (/^7[1-5]20$/.test(laptop)) return found("AMD Radeon 610M", 8);
+    if (/^68/.test(laptop)) return found("AMD Radeon 680M", 25);
+    if (/^66/.test(laptop)) return found("AMD Radeon 660M", 19);
+    return found("AMD Radeon Vega", 14);
+  }
+
+  const ultra = l.match(/\bultra\s*[579][\s-]*\d{3}(u|v)\b/)?.[1];
+  if (ultra) return ultra === "v" ? found("Intel Arc 130V/140V", 32) : found("Intel Graphics", 18);
+
+  const intel = l.match(/\bi([357])[\s-]*(\d{4,5})(?:u|p|y|g\d)\b/);
+  if (intel) {
+    const isXe = /^1[1-3]/.test(intel[2]) && intel[1] !== "3";
+    return isXe ? found("Intel Iris Xe", 16) : found("Intel UHD Graphics", 9);
+  }
+  if (/\bn(?:95|97|100|150|200|305)\b/.test(l)) return found("Intel UHD Graphics", 7);
+  return null;
 }
 
 function scoreMinGpuFromRequirement(reqGpuText: string | undefined): number | undefined {
@@ -738,6 +788,7 @@ function scoreMinGpuFromRequirement(reqGpuText: string | undefined): number | un
 
 function scoreSingleCpu(text: string): { label?: string; score?: number } {
   const l = text.toLowerCase();
+  if (/\bsnapdragon\b/.test(l)) return { label: "Qualcomm Snapdragon", score: 66 };
 
   // Apple Silicon
   const apple = findAppleChip(text);
@@ -852,7 +903,11 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
 
   const appleChip = findAppleChip(text);
 
-  const gpu = scoreSingleGpu(text);
+  const named = scoreSingleGpu(text);
+  // Graphics the person named themselves win; "no graphics card" names none
+  const isVague = !named.label || (named.label.startsWith("Integrated Graphics") && !/\b(?:uhd|intel\s*hd)\b/i.test(text));
+  const builtIn = isVague ? builtInGraphics(text) : null;
+  const gpu = builtIn ?? named;
   const cpu = scoreSingleCpu(text);
 
   // Extract system RAM carefully without confusing GPU VRAM (e.g. "RTX 3060 12GB")
@@ -878,6 +933,8 @@ export function parseUserHardwareSpecs(text: string): UserHardwareSpecs {
     gpuLabel: gpu.label,
     gpuScore: gpu.score,
     isIntegratedGpu: gpu.isIntegrated,
+    gpuFromCpu: Boolean(builtIn && !named.label),
+    isSnapdragon: cpu.label === "Qualcomm Snapdragon",
     cpuLabel: cpu.label,
     cpuScore: cpu.score,
     ramGb,
@@ -891,7 +948,8 @@ export function mergeUserSpecs(
   if (!prev) return next;
   // Someone who checked a Mac first and now lists PC parts is asking about a different computer
   if (prev.isAppleSilicon && !next.isAppleSilicon && (next.gpuLabel || next.cpuLabel)) return next;
-  const hasNextGpu = Boolean(next.gpuLabel);
+  // A processor's built-in graphics never replace a graphics card named earlier
+  const hasNextGpu = Boolean(next.gpuLabel) && !(next.gpuFromCpu && prev.gpuLabel && !prev.isIntegratedGpu);
   const hasNextCpu = Boolean(next.cpuLabel);
   const hasNextApple = Boolean(next.isAppleSilicon);
   return {
@@ -905,6 +963,7 @@ export function mergeUserSpecs(
     isIntegratedGpu: hasNextGpu ? next.isIntegratedGpu : prev.isIntegratedGpu,
     cpuLabel: hasNextCpu ? next.cpuLabel : prev.cpuLabel,
     cpuScore: hasNextCpu ? next.cpuScore : prev.cpuScore,
+    isSnapdragon: hasNextCpu ? next.isSnapdragon : prev.isSnapdragon,
     ramGb: next.ramGb ?? prev.ramGb,
   };
 }
@@ -937,6 +996,21 @@ export function evaluateCanRun(
       tips: [
         "Play via cloud gaming (such as NVIDIA GeForce NOW or Xbox Cloud Gaming if listed).",
         "On Apple Silicon Macs, check compatibility layers like CrossOver or Game Porting Toolkit.",
+      ],
+    };
+  }
+
+  if (userSpecs.isSnapdragon) {
+    return {
+      verdict: "partial",
+      headline: `It depends: **${profile.name}** may not work on a Snapdragon laptop`,
+      details: [
+        "Snapdragon chips are built differently from Intel and AMD ones, so Windows has to translate most games and apps while they run.",
+        "Some work well, some run slowly, and online games with anti-cheat often won't start. The official requirements don't cover these laptops, so I can't promise a yes or no.",
+      ],
+      tips: [
+        "Search the game's name with \"Snapdragon X\" or \"Windows on Arm\" to see whether others got it working.",
+        "Try it where you can get a refund, or play it through cloud gaming.",
       ],
     };
   }

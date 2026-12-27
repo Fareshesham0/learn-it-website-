@@ -8,6 +8,7 @@ import { Navbar } from "@/components/navbar";
 import { ThemeProvider } from "@/components/theme-provider";
 import { getCurrentProfile, getCurrentUser } from "@/lib/supabase/session";
 import type { LearningMode } from "@/lib/supabase/database.types";
+import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist" });
@@ -17,7 +18,10 @@ export const metadata: Metadata = {
     default: "Learn It | Understand your computer",
     template: "%s | Learn It",
   },
+  metadataBase: new URL(SITE_URL),
   description: "Learn practical computer skills across 54 official lessons, explore hardware in 3D/2D, build compatible PCs, practice OS shortcuts, and troubleshoot with AI.",
+  openGraph: { siteName: "Learn It", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

@@ -2,6 +2,10 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import { buildCatalog } from "@/lib/catalog";
+import { hasFullSpecs, type PcPartRecord } from "@/lib/pc-compatibility";
+import { DEFAULT_MARKETS } from "@/lib/data/markets";
+import { estimatePartLocalPrice, formatMoney } from "@/lib/pc-pricing";
+import type { MarketConfig } from "@/lib/pc-tools-types";
 import {
   evaluateCanRun,
   hasHardwareSpecs,
@@ -18,7 +22,7 @@ import {
   type ChatHistoryTurn,
   type SiteSearchItem,
 } from "@/lib/openai-agent";
-import type { Database, LearningMode, OfficialSource } from "@/lib/supabase/database.types";
+import type { Database, LearningMode, OfficialSource, PcPartCategory, PcPartSpecs } from "@/lib/supabase/database.types";
 
 export type AiRecommendation = {
   type: "lesson" | "shortcut" | "hardware" | "fix" | "pc-part" | "external";
@@ -102,6 +106,10 @@ type CachedKnowledge = {
     price_usd: number;
     summary: string;
     official_url: string;
+    specs: PcPartSpecs;
+    price_retailer?: string;
+    price_checked_at?: string;
+    sold_out?: boolean;
   }[];
   fixes: {
     slug: string;
@@ -143,7 +151,7 @@ async function getKnowledge(): Promise<CachedKnowledge> {
     supabase.from("lessons").select("id, path_id, slug, title, summary, content_json, sources").eq("is_published", true),
     supabase.from("shortcuts").select("slug, os, category, action, keys, description, source_title, source_url"),
     supabase.from("hardware_components").select("slug, name, short_name, device_type, summary, sources"),
-    supabase.from("pc_parts").select("id, slug, category, brand, model, price_usd, summary, official_url"),
+    supabase.from("pc_parts").select("id, slug, category, brand, model, price_usd, specs, summary, official_url"),
     supabase.from("troubleshooting_guides").select("slug, title, device_type, category, difficulty_level, difficulty_label, estimated_minutes, tools_needed, safety_notes, symptoms, summary, diagnostic_tags, sources"),
     supabase.from("current_part_prices").select("part_id, price_usd, previous_price_usd, retailer_name, observed_at"),
   ]);
@@ -190,6 +198,7 @@ const STOP_WORDS = new Set([
   "what", "how", "why", "when", "where", "which", "who", "can", "could", "will", "would", "should",
   "about", "after", "before", "then", "than", "also", "very", "too", "some", "any", "show", "tell",
   "say", "says", "change", "like", "know", "need", "want", "try", "tried", "turn", "turns", "keeps", "keep",
+  "much", "many",
 ]);
 
 const TYPO_MAP: Record<string, string> = {
@@ -337,6 +346,162 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+type KnownPart = CachedKnowledge["parts"][number];
+
+const CURRENCY_WORDS: [RegExp, string][] = [
+  [/\b(?:ringgits?|myr|malaysian?)\b|\brm\s?\d|\b(?:in|to) rm\b/, "MY"],
+  [/\b(?:singapore|sgd)\b/, "SG"],
+  [/\b(?:pounds?|gbp|uk)\b|£/, "UK"],
+  [/\b(?:euros?|eur)\b|€/, "EU"],
+  [/\b(?:yen|jpy|japan)\b/, "JP"],
+  [/\b(?:aud|australian?)\b/, "AU"],
+  [/\b(?:cad|canadian?|canada)\b/, "CA"],
+];
+
+/** The country whose money the question is about, when it isn't US dollars. */
+function readMarket(lower: string): MarketConfig | null {
+  const code = CURRENCY_WORDS.find(([words]) => words.test(lower))?.[1];
+  return (code && DEFAULT_MARKETS.find((m) => m.country_code === code)) || null;
+}
+
+const localPrice = (p: KnownPart, market: MarketConfig) => estimatePartLocalPrice(p as unknown as PcPartRecord, market);
+
+function partPriceText(p: KnownPart, market: MarketConfig | null = null): string {
+  const text = usPriceText(p);
+  if (!market || p.sold_out) return text;
+  return `About ${formatMoney(localPrice(p, market), market.currency_code, market.currency_symbol)} in ${market.name}, estimated from the US price. ${text}`;
+}
+
+function usPriceText(p: KnownPart): string {
+  if (p.sold_out) return "No US store we checked has it new right now.";
+  const price = `$${p.price_usd.toLocaleString("en-US", { minimumFractionDigits: p.price_usd % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+  if (!p.price_checked_at) return `Launch price: ${price}.`;
+  const date = new Date(p.price_checked_at).toLocaleDateString("en-US", {
+    month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+  });
+  return `US price: ${price} (${p.price_retailer ?? "store"}, ${date}).`;
+}
+
+const partPublisher = (p: KnownPart) => (p.official_url.includes("planmypc.com") ? "PlanMyPC" : p.brand);
+
+const PART_WORDS: [RegExp, PcPartCategory, string][] = [
+  [/\bcase fans?\b/, "fan", "Case fans"],
+  [/\bcoolers?\b/, "cooler", "Coolers"],
+  [/\b(?:motherboards?|mobos?)\b/, "motherboard", "Motherboards"],
+  [/\b(?:hard drives?|hdds?)\b/, "hdd", "Hard drives"],
+  [/\b(?:power suppl(?:y|ies)|psus?)\b/, "psu", "Power supplies"],
+  [/\b(?:pc|computer) cases?\b/, "case", "PC cases"],
+  [/\b(?:ssds?|nvme)\b/, "storage", "SSDs"],
+  [/\b(?:graphics cards?|gpus?|video cards?)\b/, "gpu", "Graphics cards"],
+  [/\b(?:cpus?|processors?)\b/, "cpu", "Processors"],
+  [/\b(?:ram|memory)\b/, "ram", "Memory kits"],
+];
+
+/** "under $500", "less than 500 dollars" or "below rm 1500", in the currency of the question. */
+function readBudget(lower: string): { amount: number; phrase: string } | null {
+  const match = lower.match(
+    /\b(?:under|below|less than|up to|max(?:imum)?|around|about)\s+(?:rm|[$£€])?\s?(\d[\d,]*)(?![\d,a-z])(?!\s*(?:gb|tb|w|watts?|mm|hz|fps|mhz)\b)/,
+  );
+  const amount = match ? Number(match[1].replaceAll(",", "")) : 0;
+  return match && amount > 0 ? { amount, phrase: match[0] } : null;
+}
+
+/**
+ * "What about under $400?" and "how much in ringgit?" lean on the question before them, so they are
+ * read together with it. Anything that names its own part or topic is left alone.
+ */
+function joinFollowUp(lower: string, topic: string): string {
+  const asksMore = /^(?:and|what about|how about|ok(?:ay)?|but)\b/.test(lower) || /^(?:is there |anything |any |something )?(?:under|below|less than|cheaper)\b/.test(lower);
+  const asksPriceOfIt = /^(?:(?:and )?how much(?: (?:is|are|does|do))?(?: (?:it|that|this|they|those|one))?(?: cost)?|price|cost|convert(?: it| that)?)(?: (?:in|to) [a-z ]+)?\??$|^(?:in|to) (?:rm|ringgits?|myr|[a-z]+ dollars?|pounds?|euros?|yen)\??$/.test(lower);
+  if ((!asksMore && !asksPriceOfIt) || lower.length > 70 || PART_WORDS.some(([words]) => words.test(lower))) return lower;
+
+  if (!PART_WORDS.some(([words]) => words.test(topic)) && !/\b[a-z]*\d{3,5}[a-z0-9]*\b/.test(topic)) return lower;
+
+  const rest = lower.replace(/^(?:and|what about|how about|ok(?:ay)?|but)\s+(?:for (?:the |an? )?)?/, "");
+  const wanted = PART_WORDS.find(([words]) => words.test(topic));
+  // A new budget or processor replaces the old one, so only the kind of part carries over
+  if (wanted && (readBudget(rest) || /\b\d{3,5}[a-z0-9]*\b/.test(rest))) return `which ${topic.match(wanted[0])![0]} for ${rest}`;
+  return `${topic} ${rest}`;
+}
+
+/** Works through the chat in order, so a follow-up can build on another follow-up. */
+function readInContext(lower: string, history: ChatHistoryTurn[]): string {
+  const before = history.filter((turn) => turn.role === "user").slice(-6).map((turn) => normalizeQuery(turn.content).normalized);
+  // The browser may send the new question as the last turn too
+  if (before.at(-1) === lower) before.pop();
+  const topic = before.filter((q) => !smallTalkReply(q)).reduce((soFar, q) => joinFollowUp(q, soFar), "");
+  return joinFollowUp(lower, topic);
+}
+
+/** Answers "recommend a hard drive" and "which cooler for a Ryzen 5 7600" with parts that fit, cheapest first. */
+function partAdvice(lower: string, parts: KnownPart[]): AiChatResponse | null {
+  const budget = readBudget(lower);
+  const market = readMarket(lower);
+  // "Under $400, in ringgit" keeps a dollar budget and only shows the prices in ringgit
+  const budgetMarket = budget?.phrase.includes("$") ? null : market;
+  const priceOf = (p: KnownPart) => (budgetMarket ? localPrice(p, budgetMarket) : p.price_usd);
+  const wantsParts =
+    budget !== null ||
+    /\b(?:recommend|suggest|which|cheap|cheapest|best|good|buy|prices?|costs?)\b/.test(lower) ||
+    /\bhow much (?:is|are|for|does|do) (?:an? |the |some )?(?:new )?(?:\w+ )?(?:ram|memory|ssds?|gpus?|cpus?|psus?|hdds?|hard drives?|motherboards?|coolers?|processors?|graphics cards?)\b/.test(lower);
+  if (!wantsParts) return null;
+  if (/\b(?:vs|versus|or|better|temps?|temperature|settings?|clean|cleaning|noisy|loud|broken|failing|do i have|is my)\b/.test(lower)) return null;
+  // "Best way to install a GPU" and "is 8 GB of RAM good?" ask for help or an opinion, not for something to buy
+  if (/^(?:is|are|does|do|did|has|will|why|how (?:do|can|to|does|long|often))\b/.test(lower) && !/\brecommend|\bbuy\b/.test(lower)) return null;
+  if (/\b(?:way|ways|drivers?|slots?|install|installing|check|update|updating|mean|means|difference|usage|using|full|upgrade first|position|cables?|connectors?|order)\b/.test(lower)) return null;
+  const wanted = PART_WORDS.find(([words]) => words.test(lower));
+  if (!wanted) return null;
+  const [, category, label] = wanted;
+
+  // "ryzen 5 7600x" and "i5 14600k" both hinge on the model number, matched whole
+  const numbers = new Set((budget ? lower.replace(budget.phrase, " ") : lower).match(/\b\d{3,5}[a-z0-9]*\b/g) ?? []);
+  const cpu = parts.find(
+    (p) => p.category === "cpu" && p.model.toLowerCase().split(/[\s-]+/).some((word) => /\d{3}/.test(word) && numbers.has(word)),
+  );
+  // A model number we can't place means the question is about something more specific
+  if (numbers.size > 0 && (!cpu || (category !== "cooler" && category !== "motherboard"))) return null;
+
+  const fits = parts
+    .filter((p) => p.category === category && !p.sold_out && hasFullSpecs({ category, specs: p.specs }))
+    .filter((p) => {
+      if (!cpu) return true;
+      if (category === "motherboard") return p.specs.socket === cpu.specs.socket;
+      return (
+        Boolean(p.specs.supportedSockets?.includes(cpu.specs.socket ?? "")) &&
+        (p.specs.maxTdpW ?? 0) >= (cpu.specs.maxTurboW ?? cpu.specs.tdpW ?? 0)
+      );
+    })
+    .filter((p) => !budget || priceOf(p) <= budget.amount)
+    // With a budget, show what it can stretch to; otherwise the cheapest way in
+    .sort((a, b) => (budget ? b.price_usd - a.price_usd : a.price_usd - b.price_usd))
+    .slice(0, 3);
+  if (fits.length === 0) return null;
+
+  const order = budget
+    ? `closest to your ${formatMoney(budget.amount, budgetMarket?.currency_code ?? "USD", budgetMarket?.currency_symbol ?? "$")} budget`
+    : "cheapest first";
+  const heading = cpu
+    ? `${label} that fit the **${cpu.brand} ${cpu.model}**, ${order}:`
+    : `${label} in our list, ${order}:`;
+  return {
+    reply: `${heading}\n\n${fits.map((p) => `- **${p.brand} ${p.model}**: ${p.summary} ${partPriceText(p, market)}`).join("\n")}${/\bbest\b/.test(lower) && !budget ? '\n\nThe best one depends on your budget. Try adding it, like "under $400".' : ""}\n\nOpen **PC Builder** below to see more and check that everything fits together.`,
+    recommendations: fits.map((p) => ({
+      type: "pc-part",
+      title: `${p.brand} ${p.model}`,
+      subtitle: p.summary,
+      href: "/build",
+      badge: p.category.toUpperCase(),
+      sourceUrl: p.official_url,
+    })),
+    sources: fits.map((p) => ({ title: `${p.brand} ${p.model}`, publisher: partPublisher(p), url: p.official_url })),
+    followUpChips: ["What does a GPU do?", "What is RAM?", "Can my PC run God of War?"],
+    diagnosticState: { candidateSlugs: [], turnCount: 1 },
+    highlightFixSlugs: [],
+    resolved: false,
+    provider: "fallback",
+  };
+}
+
 function matchesTerm(haystack: string, term: string): boolean {
   if (!term) return false;
   const escaped = escapeRegExp(term);
@@ -382,7 +547,21 @@ function expandTerms(normalizedLower: string): string[] {
       });
     }
   }
-  return Array.from(terms);
+  // "Hard drive" is storage, not "hard"ware; cleaning fans is about dust, not disk space
+  const isHardDrive = /\bhard (?:drive|disk)s?\b/.test(normalizedLower);
+  if (isHardDrive) terms.add("storage");
+  // Fitting a part is a different lesson from installing an app
+  const isFitting =
+    /\b(?:install|installing|fit|replace|replacing|swap|upgrade|upgrading)\b/.test(normalizedLower) &&
+    /\b(?:ssds?|rams?|gpus?|cpus?|hard drives?|graphics cards?|motherboards?|coolers?|power suppl(?:y|ies)|psus?)\b/.test(normalizedLower);
+  if (isFitting) ["hardware", "upgrades"].forEach((term) => terms.add(term));
+  const isDusting =
+    /\bclean(?:ing)?\b(?! up)/.test(normalizedLower) &&
+    /\b(?:fans?|vents?|heatsink|filters?|pc|computer|laptop|case)\b/.test(normalizedLower);
+  if (isDusting) ["dust", "airflow"].forEach((term) => terms.add(term));
+  return Array.from(terms).filter(
+    (term) => !(isHardDrive && term === "hard") && !(isFitting && /^install/.test(term)),
+  );
 }
 
 /** Whole words only, so "Steam" isn't "tea" and "update" isn't "date". Common endings are allowed. */
@@ -461,19 +640,20 @@ function symptomMatch(query: string, fix: CachedKnowledge["fixes"][number]): num
 
 /** Words that point strongly at one guide: [words, guide, points]. */
 const FIX_HINTS: [string, string, number][] = [
-  ["hot|warm|heat|overheat|loud|fan|gaming", "laptop-shuts-off-when-overheating", 18],
+  ["hot|warm|heat|overheat|loud|fan(?!s? (?:(?:are|is|still) )*spin)|gaming", "laptop-shuts-off-when-overheating", 18],
   ["unplug|unplugged|battery|charge|charger", "laptop-turns-off-immediately-unplugged", 18],
   ["blue screen|bsod|stop code|qr", "blue-screen-bsod-stop-code", 20],
   [SPILL, "liquid-spill-on-laptop-emergency", 26],
   [SWOLLEN, "swollen-laptop-battery-emergency", 28],
   ["clicks? off|psu|power supply|tower|wall", "desktop-turns-off-instantly-no-restart", 18],
-  ["hdmi|displayport|no signal|motherboard|gpu port|fans? spin", "pc-turns-on-no-display-signal", 14],
-  ["no signal|motherboard|gpu port|fans? spin", "pc-turns-on-no-display-signal", 8],
+  ["hdmi|displayport|no signal|motherboard|gpu port|fans? (?:(?:are|is|still) )*spin(?:ning)?", "pc-turns-on-no-display-signal", 14],
+  ["no signal|motherboard|gpu port|fans? (?:(?:are|is|still) )*spin(?:ning)?", "pc-turns-on-no-display-signal", 8],
   ["hdmi|displayport|usb-c|external|second screen|dual monitor|tv|projector", "external-monitor-not-detected-usbc", 14],
   ["external|tv|backlight|flashlight", "laptop-black-screen-external-test", 12],
   ["flicker|60 ?hz|refresh rate", "screen-flickering-or-stuck-60hz", 18],
   ["stuck (?:at|on) 80%?|not charging|(?:won't|doesn't|not|stopped) charg(?:e|ing)|plugged in", "laptop-plugged-in-not-charging", 20],
   ["overnight|bag|sleep", "battery-drains-fast-overnight", 20],
+  ["slower|(?:near|nearer|closer|close|next) (?:to )?(?:the |my )?router|other room|far from", "slow-internet-speed-fix", 14],
   ["dns|169\\.254|no internet", "wifi-connected-no-internet", 20],
   ["disconnect|dropping|drops", "wifi-keeps-disconnecting", 32],
   ["(?:added|adding|new|upgraded|installed|more) (?:my )?(?:ram|memory)|ram upgrade", "ram-upgrade-no-boot-or-wrong-speed", 26],
@@ -556,6 +736,115 @@ function smallTalkReply(text: string): string | null {
   return null;
 }
 
+type CommonAnswer = { asks: RegExp; not?: RegExp; reply: string; lesson?: string; link?: AiRecommendation };
+
+/** Dangerous enough to answer before anything else, in every mode. */
+const DANGER = /\b(?:smells?|smelling|odou?r)\b.*\bburn|\bburn(?:ing|t)?\b.*\b(?:smell|odou?r)|\bsmok(?:e|ing)\b.*\b(?:from|out|coming|laptop|pc|computer|charger|psu|battery)|\b(?:laptop|pc|computer|charger|psu|power supply|battery)\b.*\b(?:smok(?:e|ing)|sparks?|sparking|on fire|caught fire|electric shock)\b|\b(?:sparks?|sparking|electric shock)\b.*\b(?:laptop|pc|computer|charger|psu|power supply|battery|plug|cable)\b/;
+/** "Is it safe to smoke near my PC?" is about cigarettes. */
+const SMOKING_HABIT = /\b(?:safe|ok|okay|bad|can i|should i) (?:to |for me to )?smok|\bsmok(?:e|ing) (?:near|next to|around|beside)\b|\bcigarettes?\b/;
+
+/** Everyday questions the search can't answer well because no page has them as its title. */
+const COMMON_ANSWERS: CommonAnswer[] = [
+  {
+    asks: /\bhow (?:do|can|to|would|should)\b.*\b(?:build|assemble|put together)\b.*\b(?:pc|computer)\b|\bbuild(?:ing)? (?:a |my )(?:own |first )?(?:gaming )?(?:pc|computer)\b|\b(?:what|which) order\b.*\b(?:parts|components|build)\b/,
+    not: /\$|\bcost|\bprice|\bhow much\b/,
+    reply:
+      "Here's the usual order:\n\n1. **Choose parts that fit together.** The PC Builder below checks that for you.\n2. **On a table, outside the case:** put the processor, memory and M.2 SSD on the motherboard, then the cooler.\n3. **Fit the motherboard** in the case.\n4. **Add the power supply** and connect its motherboard and processor cables.\n5. **Put the graphics card in last** and plug in its power cable.\n6. **Connect the monitor to the graphics card**, switch on, and install Windows from a USB drive.\n\nYou can practise the whole thing first in the Virtual PC Assembly game.",
+    lesson: "final-mission-hardware-architect",
+    link: { type: "hardware", title: "Virtual PC Assembly", subtitle: "Practise putting a PC together", href: "/explore?mode=assembly", badge: "Practice" },
+  },
+  {
+    asks: /\b(?:(?:do|have|got|get) (?:i )?(?:have |got )?(?:a |an )?(?:virus|malware)|check (?:for|if).*\b(?:virus|malware)|(?:remove|clean|scan for|get rid of) (?:a |an |the |any )?(?:virus|viruses|malware)|(?:been|got|was i|am i) hacked)\b/,
+    reply:
+      "Signs to look for are pop-ups you didn't expect, new programs you didn't install, a browser that opens strange pages, or a computer that's suddenly slow.\n\n- **Windows:** open **Windows Security → Virus & threat protection** and run a **Quick scan**. If you're still worried, choose **Scan options → Full scan**.\n- **Mac:** its protection runs by itself. Remove apps you don't recognise and install the latest macOS update.\n\nIf you typed a password somewhere suspicious, change it from a different device and turn on two-step sign-in.",
+    lesson: "malware-ransomware-and-antivirus",
+  },
+  {
+    asks: /\b(?:call(?:ed|ing|er|s)?|phoned|rang)\b.*\b(?:microsoft|apple|windows|tech support|bank|virus)\b|\bpop-?up\b.*\b(?:call|number|microsoft)\b|\bis (?:this|it) a scam\b|\b(?:got|been|being) scammed\b/,
+    reply:
+      "That's almost certainly a **scam**. Microsoft and Apple don't phone people about viruses.\n\n- **Hang up**, and don't call back or use a number from a pop-up.\n- **Never** give them a code, a password, a payment or remote access.\n\n**If you already let them in:** disconnect from the internet, remove any program they had you install, run a full virus scan, and change your passwords from a different device. If you paid or shared bank details, call your bank now, using the number on your card.",
+    lesson: "spotting-phishing-and-scams",
+  },
+  {
+    asks: /\b(?:forgot|forgotten|lost|reset|can'?t remember)\b.*\b(?:windows|pc|computer|laptop|login)\b.*\b(?:password|pin)\b|\b(?:forgot|forgotten|lost|reset|can'?t remember)\b.*\b(?:password|pin)\b.*\b(?:windows|pc|computer|laptop)\b/,
+    reply:
+      "- **Forgot your PIN:** choose **I forgot my PIN** on the sign-in screen.\n- **Microsoft account:** on another device, go to account.microsoft.com and choose **Forgot password**. Then sign in with the new one.\n- **Local account:** type any password once. If you set up security questions, a **Reset password** link appears.\n\nIf none of these work, a repair shop may be able to help. They'll want proof that the computer is yours.",
+    lesson: "passwords-passkeys-and-mfa",
+  },
+  {
+    asks: /\b(?:how|best way|should i)\b.*\bback(?:ing)?[\s-]?up\b/,
+    reply:
+      "Keep **three copies** of anything you'd hate to lose, on **two kinds of storage**, with **one away from home** (the cloud counts).\n\n- **Windows:** search for **Windows Backup**, or use **File History** with an external drive.\n- **Mac:** plug in an external drive and turn on **Time Machine**.\n\nThen open one file from the backup, to make sure it really works.",
+    lesson: "backups-and-cloud-sync",
+  },
+  {
+    asks: /\bscreen\b.*\b(?:upside[\s-]?down|sideways|rotated|flipped)\b/,
+    reply:
+      "- **Windows:** open **Settings → System → Display** and set **Display orientation** to **Landscape**.\n- **Mac:** open **System Settings → Displays** and set **Rotation** to **Standard**.\n\nThe mouse moves the wrong way until it's fixed, so go slowly.",
+    lesson: "settings-displays-and-audio",
+  },
+  {
+    asks: /\b(?:ssd|hdd|hard (?:drive|disk))\b.*\b(?:vs|versus|or|and|better than)\b.*\b(?:ssd|hdd|hard (?:drive|disk))\b/,
+    reply:
+      "- **SSD:** no moving parts, so it's far faster and quieter. Best for Windows, apps and games.\n- **HDD (hard drive):** spinning discs, so it's slower and dislikes bumps, but you get more space for the money. Best for photos, videos and backups.\n\nIf your computer still starts from a hard drive, moving to an SSD is usually the biggest speed-up you can buy.",
+    lesson: "how-storage-works",
+  },
+  {
+    asks: /\b(?:best|good|cheap|recommend|which|what)\b.*\blaptops?\b.*\b(?:for|under|buy|get|school|student|work|college|university)\b|\b(?:recommend|buy|cheap) (?:a |me a )?(?:good )?laptop\b/,
+    not: /\b(?:battery|charger|cooler|ram|ssd|bag|stand|app|game|desktop)\b/,
+    reply:
+      "I don't have laptops in my list, but here's what to look for:\n\n- **Processor:** Intel Core i5 or Core Ultra 5, AMD Ryzen 5, or newer.\n- **Memory:** 16 GB. In many thin laptops you can't add more later.\n- **Storage:** an SSD of at least 512 GB.\n- **Graphics:** built-in is fine for school and work. Only gaming or 3D work needs a separate graphics card.\n\nAlso check the battery life in a review, and that it has the ports you need.",
+    lesson: "desktop-vs-laptop-architecture",
+  },
+  {
+    asks: /\b(?:how|where)\b.*\b(?:save|find|open|see)\b.*\b(?:my |a |saved )builds?\b/,
+    reply:
+      "On the **Build** page, type a name under **Save to My Builds** and press **Save Build**. You'll find it again under **My Builds**.\n\nWithout an account, builds stay in this browser only. Sign in to keep them on all your devices.",
+    link: { type: "pc-part", title: "My Builds", subtitle: "Your saved PCs", href: "/build?tool=my-builds", badge: "BUILD" },
+  },
+  {
+    asks: /\b(?:what (?:is|are|does)|how (?:do|can) i (?:get|earn))\b.*\b(?:xp|badges?)\b/,
+    not: /\bwindows\b/,
+    reply:
+      "**XP** are points for learning. You earn them by finishing lessons, passing the daily shortcut challenge and completing the hands-on games, and they raise your level. **Badges** mark bigger steps, like finishing a whole path.\n\nSign in to collect them. Your level and badges are on your **Profile** page.",
+    link: { type: "lesson", title: "Your profile", subtitle: "Level, XP and badges", href: "/profile", badge: "Profile" },
+  },
+];
+
+function commonAnswer(lower: string, kb: CachedKnowledge): { reply: string; recommendations: AiRecommendation[]; sources: OfficialSource[] } | null {
+  const found = COMMON_ANSWERS.find((a) => a.asks.test(lower) && !a.not?.test(lower));
+  if (!found) return null;
+  const lesson = kb.lessons.find((l) => l.slug === found.lesson);
+  const path = lesson && kb.paths.find((p) => p.id === lesson.path_id);
+  const recommendations: AiRecommendation[] = found.link ? [found.link] : [];
+  if (lesson && path) {
+    recommendations.push({ type: "lesson", title: lesson.title, subtitle: lesson.learnerLead, href: `/learn/${path.slug}/${lesson.slug}`, badge: path.title });
+  }
+  return { reply: found.reply, recommendations, sources: lesson?.sources.slice(0, 1) ?? [] };
+}
+
+/** "How much RAM do I have?" and "which GPU is in my laptop?" */
+function ownSpecsReply(lower: string): string | null {
+  const names = "ram|memory|storage|space|cpu|processor|gpu|graphics card|specs|motherboard";
+  const asks =
+    new RegExp(`\\b(?:how much|what|which)\\b.*\\b(?:${names})\\b.*\\b(?:do i have|have i got|is in my|does my (?:pc|computer|laptop|desktop|mac|macbook) have)\\b`).test(lower) ||
+    new RegExp(`\\b(?:check|see|find|find out) (?:what |which |how much )?(?:my |the )?(?:(?:pc|computer|laptop)(?:'s)? )?(?:${names})\\b(?!.*\\b(?:temp|temps|temperature|health|errors?)\\b)`).test(lower);
+  if (!asks) return null;
+  return "Here's how to see what's in your computer:\n\n- **Windows:** press **Ctrl + Shift + Esc**, then open **Performance**. It lists your processor, memory, drives and graphics card.\n- **Mac:** open the Apple menu, then **About This Mac**. For storage, look in **System Settings → General → Storage**.\n- **Linux (Ubuntu):** open **Settings → System → About**.\n\nTell me what you find and I can check whether a game or app will run on it.";
+}
+
+/** Devices the guides don't cover: say so instead of offering the nearest laptop guide. */
+function notCoveredReply(lower: string): string | null {
+  if (/\b(?:pc|computer|laptop|desktop|macbook|windows|bluetooth|usb|file|transfer|connect)\b/.test(lower)) return null;
+  if (/\bprinters?\b/.test(lower)) {
+    return "I don't have a printer guide yet, but these fix most printer problems:\n\n1. Turn the printer off, wait 30 seconds and turn it back on.\n2. Check for paper, ink and jams, and that it's on the same Wi-Fi as your computer.\n3. On your computer, open the printer list, clear any stuck jobs and make sure the right printer is chosen.\n\nIf it still won't print, remove the printer from the list, add it again, or check the maker's support page.";
+  }
+  if (/\b(?:phone|iphone|android|tablet|ipad|smartwatch)\b/.test(lower)) {
+    return "I only have guides for computers, so I can't walk you through phones and tablets. The maker's support page is the best place for that. If a **laptop or desktop** is giving you trouble, tell me what it's doing!";
+  }
+  return null;
+}
+
 async function handleFixDiagnostic(
   req: AiChatRequest,
   kb: CachedKnowledge,
@@ -581,10 +870,11 @@ async function handleFixDiagnostic(
 
   // Preserve candidates from previous turn when narrowing on follow-up clues or cycling next cause.
   if (prev?.candidateSlugs?.length && turnCount > 1) {
-    const prevSet = new Set(prev.candidateSlugs);
+    // Earlier favourites keep a lead, best first, so a vague new detail doesn't reshuffle them
+    const lead = new Map(prev.candidateSlugs.map((slug, i, all) => [slug, (all.length - i) * 4]));
     ranked = ranked.map((item) => ({
       fix: item.fix,
-      score: item.score + (prevSet.has(item.fix.slug) ? (askingNextCause ? 10 : 6) : 0),
+      score: item.score + (lead.has(item.fix.slug) ? (askingNextCause ? 10 : 4 + lead.get(item.fix.slug)!) : 0),
     }));
   }
 
@@ -1172,7 +1462,7 @@ function searchInternalCatalog(
             title: `${p.brand} ${p.model}`,
             href: "/build",
             badge: p.category.toUpperCase(),
-            summary: p.summary,
+            summary: `${p.summary} ${partPriceText(p)}`,
             sourceUrl: p.official_url,
           },
         });
@@ -1230,8 +1520,25 @@ export async function runLearnItAi(
   const kb = await getKnowledge();
   const mode = req.mode;
   const text = req.message.trim();
-  const { normalized: lower } = normalizeQuery(text);
   const prev = req.diagnosticState;
+  const { normalized } = normalizeQuery(text);
+  const lower = mode === "fix" || prev?.specCheck ? normalized : readInContext(normalized, req.history ?? []);
+
+  if (DANGER.test(normalized) && !SMOKING_HABIT.test(normalized)) {
+    return {
+      reply:
+        "**Stop using it now. If there's smoke or fire, leave the room and call the emergency services.**\n\nIf there isn't:\n\n1. **Unplug it at the wall**, then hold the power button for about 10 seconds to switch it off.\n2. **Don't charge it or switch it back on**, even if it seems fine.\n3. Keep it away from anything that can burn. **Don't touch it if it's very hot or swollen.**\n\nThen have a repair technician look at it. Don't open the power supply or battery yourself.",
+      recommendations: [
+        { type: "fix", title: "Guided check with a report for a technician", subtitle: "Step by step, with safety checks", href: "/build?tool=troubleshoot", badge: "Guided check" },
+      ],
+      sources: [],
+      followUpChips: ["My laptop battery is swollen", "My PC won't turn on"],
+      diagnosticState: { candidateSlugs: [], turnCount: 0 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
+  }
 
   if (isOpenAiConfigured() && (await allowPaidAi())) {
     const agentResult = await runOpenAiAgent({
@@ -1247,7 +1554,7 @@ export async function runLearnItAi(
     }
   }
 
-  const smallTalk = smallTalkReply(text);
+  const smallTalk = smallTalkReply(text) ?? ownSpecsReply(normalized) ?? notCoveredReply(normalized);
   if (smallTalk) {
     return {
       reply: smallTalk,
@@ -1257,6 +1564,18 @@ export async function runLearnItAi(
         ? ["My laptop shut off", "Wi-Fi says Connected, no internet", "Computer feels very slow or keeps freezing"]
         : ["My laptop shut off", "Can my laptop run Valorant?", "Screenshot shortcut on Mac"],
       diagnosticState: prev ?? { candidateSlugs: [], turnCount: 0 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
+  }
+
+  const common = prev?.specCheck ? null : commonAnswer(normalized, kb);
+  if (common) {
+    return {
+      ...common,
+      followUpChips: ["What is RAM?", "My laptop shut off", "Can my laptop run Valorant?"],
+      diagnosticState: { candidateSlugs: [], turnCount: 0 },
       highlightFixSlugs: [],
       resolved: false,
       provider: "fallback",
@@ -1296,7 +1615,7 @@ export async function runLearnItAi(
       if (!mergedSpecs.ramGb) missing.push("RAM");
       const summary = formatSavedSpecsSummary(mergedSpecs);
       return {
-        reply: `Got it — saved so far: ${summary}.\n\nShare your **${missing.join(" and ")}** and I'll tell you if your device can run **${prev.specCheck.name}**.`,
+        reply: `Got it — saved so far: ${summary}.\n\nShare your **${missing.join(" and ")}** and I'll tell you if your device can run **${prev.specCheck.name}**.${missing.includes("GPU") ? " No separate graphics card? Just say \"no graphics card\"." : ""}`,
         recommendations: [],
         sources: [],
         followUpChips: [
@@ -1460,6 +1779,23 @@ export async function runLearnItAi(
     .sort((a, b) => b.score - a.score)
     .slice(0, 4);
 
+  const advice = shortcutIntent ? null : partAdvice(lower, kb.parts);
+  if (advice) return advice;
+
+  if ((/\b(?:how much (?:is|are|for|does|do|would|should|will)|prices?|costs?|budget)\b/.test(lower) || (readBudget(lower) ?? /\b(?:best|good|cheap)\b.*\$\s?\d/.test(lower))) && !/\b(?:ram|memory|storage|space|vram|power|watts?|electricity|data|disk)\b/.test(lower) && /\b(?:gaming pc|pcs?|computer|pc build|desktop)\b/.test(lower) && !/\d{4}/.test(lower)) {
+    return {
+      reply: "It depends on what the PC is for. Open the **PC Builder** below, choose a goal and your budget, and **Quick Build** picks parts that work together and shows the total in your currency.",
+      recommendations: [{ type: "pc-part", title: "PC Builder", subtitle: "Pick parts and see the full price", href: "/build", badge: "BUILD" }],
+      sources: [],
+      followUpChips: ["Recommend a graphics card", "Recommend a power supply", "What does a GPU do?"],
+      diagnosticState: { candidateSlugs: [], turnCount: 1 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
+  }
+
+  const asksPrice = /\b(?:price|prices|cost|costs|how much|cheap|cheapest)\b/.test(lower);
   const isDefinitionQuery = /^(?:what(?:'s| is| are)|who is|explain|tell me about)\s+/i.test(lower);
 
   const lessonHits = kb.lessons
@@ -1496,16 +1832,21 @@ export async function runLearnItAi(
     .sort((a, b) => b.score - a.score)
     .slice(0, 3);
 
+  // "What is a gigabyte?" isn't about the brand
+  const partTerms =
+    isDefinitionQuery && specificTerms.length === 1 && !/\d/.test(specificTerms[0]) ? [] : specificTerms;
   const partHits = kb.parts
     .map((p) => {
       let score = 0;
       const primary = `${p.brand} ${p.model}`;
-      if (!specificTerms.some((t) => matchesTerm(primary, t))) return { p, score: 0 };
+      if (!partTerms.some((t) => matchesTerm(primary, t))) return { p, score: 0 };
       const hay = `${primary} ${p.category} ${p.summary}`;
       for (const t of specificTerms) {
         if (matchesTerm(p.brand, t)) score += 5;
         if (matchesTerm(p.model, t)) score += 6;
         else if (matchesTerm(hay, t)) score += 2;
+        // "9950x" is the 9950X, not the 9950X3D
+        if (p.model.toLowerCase().split(/[\s-]+/).includes(t)) score += 1;
       }
       return { p, score };
     })
@@ -1615,7 +1956,7 @@ export async function runLearnItAi(
       badge: p.category.toUpperCase(),
       sourceUrl: p.official_url,
     });
-    addSource({ title: `${p.brand} ${p.model}`, publisher: p.brand, url: p.official_url });
+    addSource({ title: `${p.brand} ${p.model}`, publisher: partPublisher(p), url: p.official_url });
   });
 
   fixHits.forEach(({ f }) => {
@@ -1636,12 +1977,12 @@ export async function runLearnItAi(
     const top = shortcutHits[0].s;
     const osName = top.os === "macos" ? "macOS" : top.os === "linux" ? "Linux (GNOME)" : "Windows";
     reply = `On **${osName}**, press **${top.keys.join(" + ")}** to **${top.action.toLowerCase()}**. ${top.description}\n\nRelated shortcuts are linked below — click any to open the Shortcut Trainer.`;
-  } else if (lessonHits.length > 0) {
+  } else if (lessonHits.length > 0 && !(asksPrice && partHits.length > 0 && partTerms.some((t) => /\d/.test(t)))) {
     const top = lessonHits[0].l;
     reply = `**${top.title}** — ${top.learnerLead}\n\nOpen the linked lesson or official docs below for the full walkthrough.`;
   } else if (partHits.length > 0) {
     const p = partHits[0].p;
-    reply = `**${p.brand} ${p.model}** — ${p.summary}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances.`;
+    reply = `**${p.brand} ${p.model}** — ${p.summary} ${partPriceText(p, readMarket(lower))}\n\nOpen **PC Builder** below to check live compatibility, wattage, and 3D case clearances.`;
   } else if (fixHits.length > 0) {
     const f = fixHits[0].f;
     reply = `That sounds closest to **${f.title}** (Difficulty ${f.difficulty_level}/5 · ${f.difficulty_label}). Open the guide below and walk through each step!`;

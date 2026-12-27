@@ -10,14 +10,15 @@ import {
 } from "@/app/actions/auth";
 import type { AuthActionState } from "@/lib/auth-state";
 import { Button } from "@/components/site-ui";
+import { keepPageOnFailure } from "@/lib/keep-page";
 
 type AuthFormVariant = "signup" | "login" | "forgot-password" | "reset-password";
 
 const actionByVariant = {
-  signup: signUpAction,
-  login: loginAction,
-  "forgot-password": requestPasswordResetAction,
-  "reset-password": updatePasswordAction,
+  signup: keepPageOnFailure(signUpAction),
+  login: keepPageOnFailure(loginAction),
+  "forgot-password": keepPageOnFailure(requestPasswordResetAction),
+  "reset-password": keepPageOnFailure(updatePasswordAction),
 } satisfies Record<AuthFormVariant, (state: AuthActionState, formData: FormData) => Promise<AuthActionState>>;
 
 const buttonLabel: Record<AuthFormVariant, string> = {

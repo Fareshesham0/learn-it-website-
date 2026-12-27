@@ -47,10 +47,33 @@ const GPU_TIER_ORDER = [
   "nvidia-rtx-5090-32gb",
 ];
 
+/** Cards without test results of their own, placed on the same scale as the list above. Most specific name first. */
+const OTHER_GPU_SCORES: [RegExp, number][] = [
+  [/RX 6400/i, 0.2],
+  [/Arc A380/i, 0.22],
+  [/RX 6500 XT/i, 0.24],
+  [/RTX 3050/i, 0.28],
+  [/RTX 3060 Ti/i, 0.5],
+  [/RTX 3060/i, 0.41],
+  [/RX 6600 XT/i, 0.42],
+  [/RX 6700 XT/i, 0.53],
+  [/RTX 3070 Ti/i, 0.56],
+  [/RTX 3070/i, 0.54],
+  [/RTX 5060 Ti/i, 0.57],
+  [/RTX 3080 Ti/i, 0.68],
+  [/RTX 3080/i, 0.62],
+  [/RTX 4070/i, 0.63],
+  [/RX 6800 XT/i, 0.63],
+  [/RX 6900 XT/i, 0.67],
+  [/RTX 4080/i, 0.88],
+];
+
 function gpuScore(gpu?: PcPartRecord): number {
   if (!gpu) return 0.1;
   const idx = GPU_TIER_ORDER.indexOf(SAME_CHIP_AS[gpu.slug] ?? gpu.slug);
   if (idx >= 0) return 0.35 + (idx / (GPU_TIER_ORDER.length - 1)) * 0.65;
+  const known = OTHER_GPU_SCORES.find(([name]) => name.test(gpu.model));
+  if (known) return known[1];
   const vram = gpu.specs.vramGb ?? 8;
   const tdp = gpu.specs.tdpW ?? 150;
   return Math.min(1, 0.3 + (vram / 32) * 0.35 + (tdp / 575) * 0.35);
@@ -418,6 +441,8 @@ export function analyzeBottleneck(
     const minVram = Math.max(12, (gpu?.specs.vramGb ?? 8) + 4);
     const upGpu = catalog
       .filter((p) => p.category === "gpu" && !p.sold_out && hasFullSpecs(p) && (p.specs.vramGb ?? 0) >= minVram)
+      // More memory on a slower card would be a step back
+      .filter((p) => gpuScore(p) >= gpuScore(gpu))
       .sort((a, b) => a.price_usd - b.price_usd)[0];
     if (upGpu) {
       upgradeAdvice = {

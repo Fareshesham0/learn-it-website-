@@ -11,10 +11,27 @@ import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 import type { LessonContent, OfficialSource } from "@/lib/supabase/database.types";
 
-export const metadata: Metadata = { title: "Lesson" };
 export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ pathSlug: string; lessonSlug: string }> };
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { pathSlug, lessonSlug } = await params;
+  try {
+    const supabase = await getRequestSupabase();
+    const { data } = await supabase
+      .from("lessons")
+      .select("title, summary, learning_paths!inner(slug)")
+      .eq("slug", lessonSlug)
+      .eq("learning_paths.slug", pathSlug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (data) return { title: data.title, description: data.summary ?? undefined };
+  } catch {
+    // The page itself explains the problem
+  }
+  return { title: "Lesson" };
+}
 
 function isLessonContent(val: unknown): val is LessonContent {
   if (!val || typeof val !== "object") return false;

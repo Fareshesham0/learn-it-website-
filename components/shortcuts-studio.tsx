@@ -274,7 +274,11 @@ export function ShortcutsStudio({
       setProgress(next);
 
       if (authenticated) {
-        const res = await recordShortcutAttemptAction({ shortcutId, correct });
+        const res = await recordShortcutAttemptAction({ shortcutId, correct }).catch(() => null);
+        if (!res) {
+          setXpToast("That answer couldn't be saved. Check your connection.");
+          return;
+        }
         if (res.xpAwarded && res.xpAwarded > 0) {
           setXpToast(
             `Shortcut mastered! +${res.xpAwarded} XP${res.badgeAwarded ? ` · Badge unlocked: ${res.badgeAwarded}` : ""}`,
@@ -477,6 +481,7 @@ export function ShortcutsStudio({
             </div>
           )}
 
+          <h2 className="sr-only">All shortcuts</h2>
           <div className="shortcuts-grid">
             {filtered.map((s) => {
               const mastered = progress[s.id]?.mastered;

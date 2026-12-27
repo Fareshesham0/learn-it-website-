@@ -7,10 +7,26 @@ import { SignInLink } from "@/components/sign-in-link";
 import { LoadProblem } from "@/components/load-problem";
 import { getCurrentUser, getRequestSupabase } from "@/lib/supabase/session";
 
-export const metadata: Metadata = { title: "Learning Path" };
 export const dynamic = "force-dynamic";
 
 type PageProps = { params: Promise<{ pathSlug: string }> };
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { pathSlug } = await params;
+  try {
+    const supabase = await getRequestSupabase();
+    const { data } = await supabase
+      .from("learning_paths")
+      .select("title, description")
+      .eq("slug", pathSlug)
+      .eq("is_published", true)
+      .maybeSingle();
+    if (data) return { title: data.title, description: data.description ?? undefined };
+  } catch {
+    // The page itself explains the problem
+  }
+  return { title: "Learning Path" };
+}
 
 function formatDuration(minutes: number) {
   if (minutes < 60) return `${minutes} min`;

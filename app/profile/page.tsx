@@ -21,6 +21,9 @@ import Link from "next/link";
 export const metadata: Metadata = { title: "Profile" };
 export const dynamic = "force-dynamic";
 
+/** The rest are a tap away in the PC Builder. */
+const PROFILE_BUILDS = 6;
+
 export default async function ProfilePage() {
   let supabase;
   try {
@@ -232,7 +235,7 @@ export default async function ProfilePage() {
         />
         {savedBuilds.length > 0 ? (
           <div className="my-builds-grid">
-            {savedBuilds.map((build) => {
+            {savedBuilds.slice(0, PROFILE_BUILDS).map((build) => {
               const tone = build.compatibility_status === "ready" ? "success" : build.compatibility_status === "warnings" ? "warning" : "error";
               return (
                 <article className="saved-build-card" key={build.id}>
@@ -244,7 +247,7 @@ export default async function ProfilePage() {
                     <StatusBadge tone={tone}>{build.compatibility_status}</StatusBadge>
                   </div>
                   <div className="saved-build-stats">
-                    <span><strong>{Object.values(build.parts ?? {}).filter(Boolean).length}</strong> parts</span>
+                    <span><strong>{Object.values(build.parts ?? {}).filter(Boolean).length}</strong> {Object.values(build.parts ?? {}).filter(Boolean).length === 1 ? "part" : "parts"}</span>
                     <span><strong>{build.estimated_wattage}W</strong> draw</span>
                   </div>
                   <Link className="button-secondary" href={`/build?build=${build.id}`}>
@@ -253,6 +256,9 @@ export default async function ProfilePage() {
                 </article>
               );
             })}
+            {savedBuilds.length > PROFILE_BUILDS && (
+              <Link className="button-secondary" href="/build?tool=my-builds">See all {savedBuilds.length} builds</Link>
+            )}
           </div>
         ) : (
           <div className="profile-learning-empty">

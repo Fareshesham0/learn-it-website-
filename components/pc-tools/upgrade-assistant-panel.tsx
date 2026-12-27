@@ -7,7 +7,7 @@ import { useGuestImport } from "@/components/use-guest-import";
 import { onGuestItemsChange, readGuestItems, updateGuestItems } from "@/lib/guest-storage";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { ExplodedCaseDiagram } from "@/components/pc-tools/exploded-case-diagram";
-import { ALL_PART_CATEGORIES, type PcPartRecord } from "@/lib/pc-compatibility";
+import { ALL_PART_CATEGORIES, partsByName, type PcPartRecord } from "@/lib/pc-compatibility";
 import { formatMoney } from "@/lib/pc-pricing";
 import { analyzePcUpgrade } from "@/lib/pc-upgrade";
 import type {
@@ -107,7 +107,7 @@ export function UpgradeAssistantPanel({
   }, [customParts, useCustomCase, customCaseName, customCaseMaxGpu]);
 
   const targetOptions = useMemo(
-    () => catalog.filter((p) => p.category === targetCategory),
+    () => partsByName(catalog, targetCategory),
     [catalog, targetCategory],
   );
 
@@ -240,9 +240,7 @@ export function UpgradeAssistantPanel({
                   }
                 >
                   <option value="">None / Not sure</option>
-                  {catalog
-                    .filter((p) => p.category === meta.key)
-                    .map((p) => (
+                  {partsByName(catalog, meta.key).map((p) => (
                       <option key={p.slug} value={p.slug}>
                         {p.brand} {p.model}
                       </option>

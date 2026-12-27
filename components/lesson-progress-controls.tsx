@@ -6,6 +6,10 @@ import { ArrowRight, Award, CheckCircle2, Sparkles } from "lucide-react";
 import { completeLessonAction, startLessonAction } from "@/app/actions/learning";
 import { SignInLink } from "@/components/sign-in-link";
 import { Button, StatusBadge } from "@/components/site-ui";
+import { keepPageOnFailure } from "@/lib/keep-page";
+
+const startLesson = keepPageOnFailure(startLessonAction);
+const completeLesson = keepPageOnFailure(completeLessonAction);
 
 export function LessonProgressControls({
   pathSlug,
@@ -24,8 +28,8 @@ export function LessonProgressControls({
   isFinalMission?: boolean;
   isLastInPath?: boolean;
 }) {
-  const [startState, startAction, starting] = useActionState(startLessonAction, null);
-  const [completeState, completeAction, completing] = useActionState(completeLessonAction, null);
+  const [startState, startAction, starting] = useActionState(startLesson, null);
+  const [completeState, completeAction, completing] = useActionState(completeLesson, null);
   const currentStatus = completeState?.status === "success"
     ? "completed"
     : startState?.status === "success"

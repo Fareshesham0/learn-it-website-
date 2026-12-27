@@ -70,7 +70,8 @@ export function LearningModeProvider({
         startTransition(async () => {
           const formData = new FormData();
           formData.set("learning_mode", next);
-          await updateLearningModeAction(null, formData);
+          // Offline, the choice still holds in this browser
+          await updateLearningModeAction(null, formData).catch(() => null);
         });
       }
     },

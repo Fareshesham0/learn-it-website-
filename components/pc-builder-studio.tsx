@@ -902,7 +902,7 @@ export function PcBuilderStudio({
               <div className="parts-toolbar">
                 <div>
                   <h3>{activeCategoryMeta.label}</h3>
-                  <small>{visibleParts.length} options</small>
+                  <small role="status">{visibleParts.length} {visibleParts.length === 1 ? "option" : "options"}</small>
                 </div>
                 <div className="parts-toolbar-filters">
                   <input
@@ -1080,7 +1080,7 @@ export function PcBuilderStudio({
           {importNotice && <p className="auth-message auth-message-success" role="status">{importNotice}</p>}
           {savedBuilds.length === 0 ? (
             <div className="profile-learning-empty">
-              <h3>No saved builds yet</h3>
+              <h2>No saved builds yet</h2>
               <p>Pick your parts in the PC Builder tab, give your build a name, and save it here anytime.</p>
               <button type="button" className="button button-primary" onClick={() => switchTab("builder")} style={{ marginTop: 12 }}>
                 Open PC Builder
@@ -1105,7 +1105,7 @@ export function PcBuilderStudio({
                     {b.notes && <p className="saved-build-notes">{b.notes}</p>}
                     <div className="saved-build-stats">
                       <span><strong>{b.estimated_wattage}W</strong> est. draw</span>
-                      <span><strong>{chosenBrands.length}</strong> parts</span>
+                      <span><strong>{chosenBrands.length}</strong> {chosenBrands.length === 1 ? "part" : "parts"}</span>
                       {b.market_code && <span>{markets.find((m) => m.country_code === b.market_code)?.name ?? b.market_code} prices</span>}
                     </div>
                     <ul className="saved-build-parts">

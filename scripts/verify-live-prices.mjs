@@ -76,6 +76,22 @@ assert.equal(hit("samsung-990-pro-2tb", ssd, 169, "Newegg", { second_hand_condit
 assert.equal(hit("samsung-990-pro-2tb", ssd, 12), undefined);
 
 // Cheapest store first; a lone lowball is dropped as an outlier.
+// With the whole catalog at hand, a listing may only price the part it names in full
+const { MORE_PARTS } = load("lib/data/more-parts.ts");
+const everyPart = [...ALL_PC_PARTS, ...MORE_PARTS];
+const nameOf = (p) => `${p.brand.split("/")[0].trim()} ${p.model}`;
+const mixUps = [];
+for (const target of everyPart) {
+  for (const other of everyPart) {
+    const ratio = other.price_usd / target.price_usd;
+    if (other.category !== target.category || nameOf(other) === nameOf(target) || (ratio > 0.88 && ratio < 1.12)) continue;
+    const listing = { title: nameOf(other), extracted_price: other.price_usd, price: `$${other.price_usd}`, source: "Newegg.com" };
+    if (matchShoppingResults(target, [listing], everyPart)[0]?.isExactMatch) mixUps.push(`${nameOf(target)} <- ${nameOf(other)}`);
+  }
+}
+// The RM850e is in the list twice, as the general and the 2025 entry, so those two may share a price
+assert.deepEqual(mixUps.filter((m) => m.split("RM850e").length !== 3), [], "a part took the price of a similar one");
+
 const many = matchShoppingResults(part("samsung-990-pro-2tb"), [
   { title: ssd, extracted_price: 320, source: "Best Buy" },
   { title: ssd, extracted_price: 299, source: "Amazon.com" },

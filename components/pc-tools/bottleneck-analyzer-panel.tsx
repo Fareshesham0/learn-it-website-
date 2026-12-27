@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { Activity, CheckCircle2, Info } from "lucide-react";
 import { ExplainPopover } from "@/components/pc-tools/explain-popover";
 import { analyzeBottleneck, WORKLOAD_OPTIONS } from "@/lib/pc-bottleneck";
-import type { PcPartRecord } from "@/lib/pc-compatibility";
+import { partsByName, type PcPartRecord } from "@/lib/pc-compatibility";
 import { formatMoney } from "@/lib/pc-pricing";
 import type {
   BenchmarkRecord,
@@ -52,10 +52,10 @@ export function BottleneckAnalyzerPanel({
   const [workload, setWorkload] = useState<BottleneckWorkload>("aaa_gaming");
   const [resolution, setResolution] = useState<"1080p" | "1440p" | "4K">("1440p");
 
-  const cpus = useMemo(() => catalog.filter((p) => p.category === "cpu"), [catalog]);
-  const gpus = useMemo(() => catalog.filter((p) => p.category === "gpu"), [catalog]);
-  const rams = useMemo(() => catalog.filter((p) => p.category === "ram"), [catalog]);
-  const ssds = useMemo(() => catalog.filter((p) => p.category === "storage"), [catalog]);
+  const cpus = useMemo(() => partsByName(catalog, "cpu"), [catalog]);
+  const gpus = useMemo(() => partsByName(catalog, "gpu"), [catalog]);
+  const rams = useMemo(() => partsByName(catalog, "ram"), [catalog]);
+  const ssds = useMemo(() => partsByName(catalog, "storage"), [catalog]);
 
   const result = useMemo(
     () =>
