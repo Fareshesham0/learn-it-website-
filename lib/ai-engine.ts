@@ -736,6 +736,93 @@ function smallTalkReply(text: string): string | null {
   return null;
 }
 
+type CommonAnswer = { asks: RegExp; not?: RegExp; reply: string; lesson?: string; link?: AiRecommendation };
+
+/** Dangerous enough to answer before anything else, in every mode. */
+const DANGER = /\b(?:smells?|smelling|odou?r)\b.*\bburn|\bburn(?:ing|t)?\b.*\b(?:smell|odou?r)|\bsmok(?:e|ing)\b.*\b(?:from|out|coming|laptop|pc|computer|charger|psu|battery)|\b(?:laptop|pc|computer|charger|psu|power supply|battery)\b.*\b(?:smok(?:e|ing)|sparks?|sparking|on fire|caught fire|electric shock)\b|\b(?:sparks?|sparking|electric shock)\b.*\b(?:laptop|pc|computer|charger|psu|power supply|battery|plug|cable)\b/;
+/** "Is it safe to smoke near my PC?" is about cigarettes. */
+const SMOKING_HABIT = /\b(?:safe|ok|okay|bad|can i|should i) (?:to |for me to )?smok|\bsmok(?:e|ing) (?:near|next to|around|beside)\b|\bcigarettes?\b/;
+
+/** Everyday questions the search can't answer well because no page has them as its title. */
+const COMMON_ANSWERS: CommonAnswer[] = [
+  {
+    asks: /\bhow (?:do|can|to|would|should)\b.*\b(?:build|assemble|put together)\b.*\b(?:pc|computer)\b|\bbuild(?:ing)? (?:a |my )(?:own |first )?(?:gaming )?(?:pc|computer)\b|\b(?:what|which) order\b.*\b(?:parts|components|build)\b/,
+    not: /\$|\bcost|\bprice|\bhow much\b/,
+    reply:
+      "Here's the usual order:\n\n1. **Choose parts that fit together.** The PC Builder below checks that for you.\n2. **On a table, outside the case:** put the processor, memory and M.2 SSD on the motherboard, then the cooler.\n3. **Fit the motherboard** in the case.\n4. **Add the power supply** and connect its motherboard and processor cables.\n5. **Put the graphics card in last** and plug in its power cable.\n6. **Connect the monitor to the graphics card**, switch on, and install Windows from a USB drive.\n\nYou can practise the whole thing first in the Virtual PC Assembly game.",
+    lesson: "final-mission-hardware-architect",
+    link: { type: "hardware", title: "Virtual PC Assembly", subtitle: "Practise putting a PC together", href: "/explore?mode=assembly", badge: "Practice" },
+  },
+  {
+    asks: /\b(?:(?:do|have|got|get) (?:i )?(?:have |got )?(?:a |an )?(?:virus|malware)|check (?:for|if).*\b(?:virus|malware)|(?:remove|clean|scan for|get rid of) (?:a |an |the |any )?(?:virus|viruses|malware)|(?:been|got|was i|am i) hacked)\b/,
+    reply:
+      "Signs to look for are pop-ups you didn't expect, new programs you didn't install, a browser that opens strange pages, or a computer that's suddenly slow.\n\n- **Windows:** open **Windows Security → Virus & threat protection** and run a **Quick scan**. If you're still worried, choose **Scan options → Full scan**.\n- **Mac:** its protection runs by itself. Remove apps you don't recognise and install the latest macOS update.\n\nIf you typed a password somewhere suspicious, change it from a different device and turn on two-step sign-in.",
+    lesson: "malware-ransomware-and-antivirus",
+  },
+  {
+    asks: /\b(?:call(?:ed|ing|er|s)?|phoned|rang)\b.*\b(?:microsoft|apple|windows|tech support|bank|virus)\b|\bpop-?up\b.*\b(?:call|number|microsoft)\b|\bis (?:this|it) a scam\b|\b(?:got|been|being) scammed\b/,
+    reply:
+      "That's almost certainly a **scam**. Microsoft and Apple don't phone people about viruses.\n\n- **Hang up**, and don't call back or use a number from a pop-up.\n- **Never** give them a code, a password, a payment or remote access.\n\n**If you already let them in:** disconnect from the internet, remove any program they had you install, run a full virus scan, and change your passwords from a different device. If you paid or shared bank details, call your bank now, using the number on your card.",
+    lesson: "spotting-phishing-and-scams",
+  },
+  {
+    asks: /\b(?:forgot|forgotten|lost|reset|can'?t remember)\b.*\b(?:windows|pc|computer|laptop|login)\b.*\b(?:password|pin)\b|\b(?:forgot|forgotten|lost|reset|can'?t remember)\b.*\b(?:password|pin)\b.*\b(?:windows|pc|computer|laptop)\b/,
+    reply:
+      "- **Forgot your PIN:** choose **I forgot my PIN** on the sign-in screen.\n- **Microsoft account:** on another device, go to account.microsoft.com and choose **Forgot password**. Then sign in with the new one.\n- **Local account:** type any password once. If you set up security questions, a **Reset password** link appears.\n\nIf none of these work, a repair shop may be able to help. They'll want proof that the computer is yours.",
+    lesson: "passwords-passkeys-and-mfa",
+  },
+  {
+    asks: /\b(?:how|best way|should i)\b.*\bback(?:ing)?[\s-]?up\b/,
+    reply:
+      "Keep **three copies** of anything you'd hate to lose, on **two kinds of storage**, with **one away from home** (the cloud counts).\n\n- **Windows:** search for **Windows Backup**, or use **File History** with an external drive.\n- **Mac:** plug in an external drive and turn on **Time Machine**.\n\nThen open one file from the backup, to make sure it really works.",
+    lesson: "backups-and-cloud-sync",
+  },
+  {
+    asks: /\bscreen\b.*\b(?:upside[\s-]?down|sideways|rotated|flipped)\b/,
+    reply:
+      "- **Windows:** open **Settings → System → Display** and set **Display orientation** to **Landscape**.\n- **Mac:** open **System Settings → Displays** and set **Rotation** to **Standard**.\n\nThe mouse moves the wrong way until it's fixed, so go slowly.",
+    lesson: "settings-displays-and-audio",
+  },
+  {
+    asks: /\b(?:ssd|hdd|hard (?:drive|disk))\b.*\b(?:vs|versus|or|and|better than)\b.*\b(?:ssd|hdd|hard (?:drive|disk))\b/,
+    reply:
+      "- **SSD:** no moving parts, so it's far faster and quieter. Best for Windows, apps and games.\n- **HDD (hard drive):** spinning discs, so it's slower and dislikes bumps, but you get more space for the money. Best for photos, videos and backups.\n\nIf your computer still starts from a hard drive, moving to an SSD is usually the biggest speed-up you can buy.",
+    lesson: "how-storage-works",
+  },
+  {
+    asks: /\b(?:best|good|cheap|recommend|which|what)\b.*\blaptops?\b.*\b(?:for|under|buy|get|school|student|work|college|university)\b|\b(?:recommend|buy|cheap) (?:a |me a )?(?:good )?laptop\b/,
+    not: /\b(?:battery|charger|cooler|ram|ssd|bag|stand|app|game|desktop)\b/,
+    reply:
+      "I don't have laptops in my list, but here's what to look for:\n\n- **Processor:** Intel Core i5 or Core Ultra 5, AMD Ryzen 5, or newer.\n- **Memory:** 16 GB. In many thin laptops you can't add more later.\n- **Storage:** an SSD of at least 512 GB.\n- **Graphics:** built-in is fine for school and work. Only gaming or 3D work needs a separate graphics card.\n\nAlso check the battery life in a review, and that it has the ports you need.",
+    lesson: "desktop-vs-laptop-architecture",
+  },
+  {
+    asks: /\b(?:how|where)\b.*\b(?:save|find|open|see)\b.*\b(?:my |a |saved )builds?\b/,
+    reply:
+      "On the **Build** page, type a name under **Save to My Builds** and press **Save Build**. You'll find it again under **My Builds**.\n\nWithout an account, builds stay in this browser only. Sign in to keep them on all your devices.",
+    link: { type: "pc-part", title: "My Builds", subtitle: "Your saved PCs", href: "/build?tool=my-builds", badge: "BUILD" },
+  },
+  {
+    asks: /\b(?:what (?:is|are|does)|how (?:do|can) i (?:get|earn))\b.*\b(?:xp|badges?)\b/,
+    not: /\bwindows\b/,
+    reply:
+      "**XP** are points for learning. You earn them by finishing lessons, passing the daily shortcut challenge and completing the hands-on games, and they raise your level. **Badges** mark bigger steps, like finishing a whole path.\n\nSign in to collect them. Your level and badges are on your **Profile** page.",
+    link: { type: "lesson", title: "Your profile", subtitle: "Level, XP and badges", href: "/profile", badge: "Profile" },
+  },
+];
+
+function commonAnswer(lower: string, kb: CachedKnowledge): { reply: string; recommendations: AiRecommendation[]; sources: OfficialSource[] } | null {
+  const found = COMMON_ANSWERS.find((a) => a.asks.test(lower) && !a.not?.test(lower));
+  if (!found) return null;
+  const lesson = kb.lessons.find((l) => l.slug === found.lesson);
+  const path = lesson && kb.paths.find((p) => p.id === lesson.path_id);
+  const recommendations: AiRecommendation[] = found.link ? [found.link] : [];
+  if (lesson && path) {
+    recommendations.push({ type: "lesson", title: lesson.title, subtitle: lesson.learnerLead, href: `/learn/${path.slug}/${lesson.slug}`, badge: path.title });
+  }
+  return { reply: found.reply, recommendations, sources: lesson?.sources.slice(0, 1) ?? [] };
+}
+
 /** "How much RAM do I have?" and "which GPU is in my laptop?" */
 function ownSpecsReply(lower: string): string | null {
   const names = "ram|memory|storage|space|cpu|processor|gpu|graphics card|specs|motherboard";
@@ -1437,6 +1524,22 @@ export async function runLearnItAi(
   const { normalized } = normalizeQuery(text);
   const lower = mode === "fix" || prev?.specCheck ? normalized : readInContext(normalized, req.history ?? []);
 
+  if (DANGER.test(normalized) && !SMOKING_HABIT.test(normalized)) {
+    return {
+      reply:
+        "**Stop using it now. If there's smoke or fire, leave the room and call the emergency services.**\n\nIf there isn't:\n\n1. **Unplug it at the wall**, then hold the power button for about 10 seconds to switch it off.\n2. **Don't charge it or switch it back on**, even if it seems fine.\n3. Keep it away from anything that can burn. **Don't touch it if it's very hot or swollen.**\n\nThen have a repair technician look at it. Don't open the power supply or battery yourself.",
+      recommendations: [
+        { type: "fix", title: "Guided check with a report for a technician", subtitle: "Step by step, with safety checks", href: "/build?tool=troubleshoot", badge: "Guided check" },
+      ],
+      sources: [],
+      followUpChips: ["My laptop battery is swollen", "My PC won't turn on"],
+      diagnosticState: { candidateSlugs: [], turnCount: 0 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
+  }
+
   if (isOpenAiConfigured() && (await allowPaidAi())) {
     const agentResult = await runOpenAiAgent({
       message: text,
@@ -1461,6 +1564,18 @@ export async function runLearnItAi(
         ? ["My laptop shut off", "Wi-Fi says Connected, no internet", "Computer feels very slow or keeps freezing"]
         : ["My laptop shut off", "Can my laptop run Valorant?", "Screenshot shortcut on Mac"],
       diagnosticState: prev ?? { candidateSlugs: [], turnCount: 0 },
+      highlightFixSlugs: [],
+      resolved: false,
+      provider: "fallback",
+    };
+  }
+
+  const common = prev?.specCheck ? null : commonAnswer(normalized, kb);
+  if (common) {
+    return {
+      ...common,
+      followUpChips: ["What is RAM?", "My laptop shut off", "Can my laptop run Valorant?"],
+      diagnosticState: { candidateSlugs: [], turnCount: 0 },
       highlightFixSlugs: [],
       resolved: false,
       provider: "fallback",
@@ -1667,7 +1782,7 @@ export async function runLearnItAi(
   const advice = shortcutIntent ? null : partAdvice(lower, kb.parts);
   if (advice) return advice;
 
-  if (/\b(?:how much (?:is|are|for|does|do|would|should|will)|prices?|costs?|budget)\b/.test(lower) && !/\b(?:ram|memory|storage|space|vram|power|watts?|electricity|data|disk)\b/.test(lower) && /\b(?:gaming pc|pcs?|computer|pc build|desktop)\b/.test(lower) && !/\d{4}/.test(lower)) {
+  if ((/\b(?:how much (?:is|are|for|does|do|would|should|will)|prices?|costs?|budget)\b/.test(lower) || (readBudget(lower) ?? /\b(?:best|good|cheap)\b.*\$\s?\d/.test(lower))) && !/\b(?:ram|memory|storage|space|vram|power|watts?|electricity|data|disk)\b/.test(lower) && /\b(?:gaming pc|pcs?|computer|pc build|desktop)\b/.test(lower) && !/\d{4}/.test(lower)) {
     return {
       reply: "It depends on what the PC is for. Open the **PC Builder** below, choose a goal and your budget, and **Quick Build** picks parts that work together and shows the total in your currency.",
       recommendations: [{ type: "pc-part", title: "PC Builder", subtitle: "Pick parts and see the full price", href: "/build", badge: "BUILD" }],
