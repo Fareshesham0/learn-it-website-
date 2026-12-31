@@ -110,10 +110,12 @@ function MiniGameHud({
   current,
   total,
   streak,
+  score,
 }: {
   current: number;
   total: number;
   streak: number;
+  score?: number;
 }) {
   const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
   return (
@@ -123,6 +125,11 @@ function MiniGameHud({
       </div>
       <div className="mini-game-hud-pills">
         <span className="sort-progress-pill">{current} / {total}</span>
+        {typeof score === "number" && score > 0 && (
+          <span className="mini-game-score" key={score}>
+            +{score} pts
+          </span>
+        )}
         {streak >= 2 && (
           <span className="mini-game-streak" key={streak}>
             <Flame size={13} aria-hidden="true" /> {streak}x Streak!
@@ -228,6 +235,7 @@ function SortGame({
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [placed, setPlaced] = useState<{ label: string; bucket: 0 | 1 }[]>([]);
   const [streak, setStreak] = useState(0);
+  const [score, setScore] = useState(0);
   const [mistakes, setMistakes] = useState(0);
   const [shakeTick, setShakeTick] = useState(0);
   const [dragOffsetX, setDragOffsetX] = useState(0);
@@ -241,9 +249,11 @@ function SortGame({
     if (!active) return;
     if (active.bucketIndex === bucketIndex) {
       const nextIndex = currentIndex + 1;
+      const nextStreak = streak + 1;
       setPlaced((prev) => [...prev, { label: active.label, bucket: bucketIndex }]);
       setFeedback({ ok: true, text: `Nice! ${active.hint}` });
-      setStreak((s) => s + 1);
+      setStreak(nextStreak);
+      setScore((sc) => sc + 10 + (nextStreak >= 2 ? (nextStreak - 1) * 5 : 0));
       setCurrentIndex(nextIndex);
       setDragOffsetX(0);
       playGameTone(nextIndex >= game.items.length ? "win" : "ok", muted);
@@ -261,11 +271,11 @@ function SortGame({
 
   return (
     <div className="mini-game-body">
-      <MiniGameHud current={placed.length} total={game.items.length} streak={streak} />
+      <MiniGameHud current={placed.length} total={game.items.length} streak={streak} score={score} />
       {!done && active ? (
         <div
           key={`${currentIndex}-${shakeTick}`}
-          className={`sort-active-item${shakeTick > 0 && feedback && !feedback.ok ? " is-shaking" : " is-popping"}`}
+          className={`sort-active-item${shakeTick > 0 && feedback && !feedback.ok ? " is-shaking" : " is-popping"}${swipeHint === 0 ? " is-swipe-a" : swipeHint === 1 ? " is-swipe-b" : ""}`}
           style={{
             transform: dragOffsetX !== 0 ? `translateX(${dragOffsetX}px) rotate(${dragOffsetX * 0.04}deg)` : undefined,
             touchAction: "pan-y",
@@ -298,11 +308,11 @@ function SortGame({
         >
           <div className="sort-item-visual">
             <span className="sort-item-icon-ring">
-              <ItemIcon label={active.label} size={28} />
+              <ItemIcon label={active.label} size={30} />
             </span>
           </div>
           <strong>{active.label}</strong>
-          <span className="sort-swipe-tip">Tap a bucket or drag card left / right</span>
+          <span className="sort-swipe-tip">← Drag left or tap a bucket · Drag right →</span>
           <div className="sort-bucket-buttons">
             <button
               type="button"
