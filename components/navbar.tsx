@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { UserRound } from "lucide-react";
 import { MobileMenu } from "@/components/mobile-menu";
 import { NavSearchTrigger } from "@/components/nav-search-trigger";
@@ -48,7 +49,7 @@ export async function Navbar() {
     <header className="site-header">
       <div className="navbar-wrap">
         <Link className="brand" href="/" aria-label="Learn It home">
-          <span className="brand-mark" aria-hidden="true">L</span>
+          <Image src="/learn-it-mark.svg" width={36} height={36} alt="" className="brand-logo" />
           <span>Learn It</span>
         </Link>
         <nav className="desktop-nav" aria-label="Main navigation">

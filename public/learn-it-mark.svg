@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs><linearGradient id="tile" x1="4" y1="2" x2="60" y2="64" gradientUnits="userSpaceOnUse"><stop stop-color="#3865EF"/><stop offset="1" stop-color="#263DB6"/></linearGradient></defs>
+  <rect width="64" height="64" rx="18" fill="url(#tile)"/>
+  <path d="M17 16h9v27h20v8H22a5 5 0 0 1-5-5V16Z" fill="#fff"/>
+  <path d="M33 16h9v19h-9z" fill="#BBD0FF"/>
+  <circle cx="37.5" cy="10.5" r="4.5" fill="#FFBC52"/>
+  <path d="M47 24h4v4h-4zM47 32h4v4h-4z" fill="#BBD0FF"/>
+</svg>
