@@ -4,6 +4,8 @@ import { useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
   ArrowUp,
   ArrowUpFromLine,
   BatteryCharging,
@@ -106,6 +108,104 @@ function ItemIcon({ label, size }: { label: string; size: number }) {
   return <Sparkles size={size} aria-hidden="true" />;
 }
 
+/** Small, scalable illustrations used throughout the game cards. */
+function GameIllustration({ label }: { label: string }) {
+  const name = label.toLowerCase();
+  let drawing: React.ReactNode = null;
+  if (name.includes("keyboard")) {
+    drawing = (
+      <g transform="rotate(-8 60 45)">
+        <rect x="10" y="27" width="100" height="42" rx="8" fill="#5268C7" />
+        <rect x="10" y="22" width="100" height="42" rx="8" fill="#C6D7FF" />
+        {[0, 1, 2].map((row) => Array.from({ length: 10 }, (_, col) => (
+          <rect key={`${row}-${col}`} x={17 + col * 8.7} y={28 + row * 8} width="6.2" height="5.4" rx="1.5" fill={row === 0 ? "#F7FAFF" : "#819DF1"} strokeWidth="1" />
+        )))}
+        <rect x="37" y="52" width="43" height="5" rx="2" fill="#F7FAFF" strokeWidth="1" />
+        <rect x="87" y="52" width="14" height="5" rx="2" fill="#FFB951" strokeWidth="1" />
+      </g>
+    );
+  } else if (name.includes("monitor") || name.includes("screen") || name.includes("display")) {
+    drawing = (
+      <g>
+        <path d="M53 57h14l3 15H50z" fill="#819DF1" />
+        <rect x="39" y="70" width="42" height="6" rx="3" fill="#C6D7FF" />
+        <rect x="17" y="12" width="86" height="49" rx="7" fill="#5268C7" />
+        <rect x="23" y="18" width="74" height="35" rx="3" fill="#66DDF0" />
+        <path d="m26 45 18-16 14 11 13-13 22 19" fill="#8D77F4" strokeWidth="1.5" />
+        <circle cx="82" cy="26" r="4" fill="#FFB951" strokeWidth="1" />
+      </g>
+    );
+  } else if (name.includes("mouse")) {
+    drawing = (
+      <g transform="rotate(18 60 45)">
+        <rect x="41" y="10" width="38" height="65" rx="19" fill="#5268C7" />
+        <path d="M41 38V29a19 19 0 0 1 38 0v9z" fill="#C6D7FF" />
+        <path d="M60 11v27" />
+        <rect x="56" y="20" width="8" height="15" rx="4" fill="#FFB951" />
+      </g>
+    );
+  } else if (name.includes("mic")) {
+    drawing = (
+      <g>
+        <rect x="48" y="9" width="24" height="43" rx="12" fill="#A995FF" />
+        <path d="M53 20h14m-14 7h14m-14 7h14" strokeWidth="2" />
+        <path d="M41 34v5a19 19 0 0 0 38 0v-5M60 58v13m-14 3h28" strokeWidth="5" stroke="#5268C7" />
+      </g>
+    );
+  } else if (name.includes("speaker") || name.includes("headphone")) {
+    drawing = (
+      <g>
+        <rect x="29" y="10" width="62" height="66" rx="10" fill="#5268C7" />
+        <circle cx="60" cy="49" r="17" fill="#C6D7FF" />
+        <circle cx="60" cy="49" r="8" fill="#67DDEE" />
+        <circle cx="60" cy="23" r="5" fill="#FFB951" />
+      </g>
+    );
+  } else if (name.includes("cpu") || name.includes("processor") || name.includes("chip")) {
+    drawing = (
+      <g transform="rotate(-8 60 43)">
+        {[0, 1, 2, 3, 4].map((n) => (
+          <path key={n} d={`M${35 + n * 12} 12v10m0 43v10M23 ${25 + n * 10}h10m54 0h10`} stroke="#FFB951" strokeWidth="5" />
+        ))}
+        <rect x="31" y="20" width="58" height="47" rx="7" fill="#5268C7" />
+        <rect x="39" y="26" width="42" height="34" rx="4" fill="#A995FF" />
+        <path d="M48 36h24m-24 7h16m-16 7h20" stroke="#F7FAFF" strokeWidth="2" />
+      </g>
+    );
+  } else if (name.includes("camera") || name.includes("webcam")) {
+    drawing = (
+      <g>
+        <path d="M54 56h12l5 15H49z" fill="#5268C7" />
+        <rect x="38" y="69" width="44" height="6" rx="3" fill="#819DF1" />
+        <rect x="23" y="16" width="74" height="44" rx="20" fill="#A995FF" />
+        <circle cx="60" cy="38" r="16" fill="#5268C7" />
+        <circle cx="60" cy="38" r="9" fill="#67DDEE" />
+        <circle cx="57" cy="35" r="3" fill="#F7FAFF" />
+        <circle cx="84" cy="30" r="3" fill="#FFB951" />
+      </g>
+    );
+  } else if (name.includes("printer")) {
+    drawing = (
+      <g>
+        <rect x="37" y="8" width="46" height="32" rx="3" fill="#F7FAFF" />
+        <rect x="19" y="29" width="82" height="34" rx="8" fill="#819DF1" />
+        <rect x="33" y="49" width="54" height="8" rx="3" fill="#5268C7" />
+        <path d="M39 53h42v22H39z" fill="#F7FAFF" />
+        <circle cx="88" cy="39" r="3" fill="#FFB951" />
+      </g>
+    );
+  }
+  return (
+    <span className={`game-illustration${drawing ? "" : " is-symbol"}`} aria-hidden="true">
+      {drawing ? (
+        <svg viewBox="0 0 120 86" fill="none" stroke="#253467" strokeWidth="2.3" strokeLinejoin="round" strokeLinecap="round">
+          {drawing}
+        </svg>
+      ) : <ItemIcon label={label} size={40} />}
+    </span>
+  );
+}
+
 function MiniGameHud({
   current,
   total,
@@ -118,7 +218,7 @@ function MiniGameHud({
   const pct = total > 0 ? Math.min(100, Math.round((current / total) * 100)) : 0;
   return (
     <div className="mini-game-hud" aria-label={`Progress ${current} of ${total}`}>
-      <div className="mini-game-progress-track">
+      <div className="mini-game-progress-track" aria-hidden="true">
         <div className="mini-game-progress-fill" style={{ width: `${pct}%` }} />
       </div>
       <div className="mini-game-hud-pills">
@@ -280,12 +380,13 @@ function SortGame({
             const delta = Math.max(-120, Math.min(120, e.clientX - dragStartRef.current));
             setDragOffsetX(delta);
           }}
-          onPointerUp={() => {
+          onPointerUp={(e) => {
             if (dragStartRef.current === null) return;
+            const distance = e.clientX - dragStartRef.current;
             dragStartRef.current = null;
-            if (dragOffsetX <= -55) {
+            if (distance <= -55) {
               handlePick(0);
-            } else if (dragOffsetX >= 55) {
+            } else if (distance >= 55) {
               handlePick(1);
             } else {
               setDragOffsetX(0);
@@ -296,13 +397,16 @@ function SortGame({
             setDragOffsetX(0);
           }}
         >
-          <div className="sort-item-visual">
-            <span className="sort-item-icon-ring">
-              <ItemIcon label={active.label} size={28} />
-            </span>
+          <div className="sort-card-kicker" aria-hidden="true">
+            <span>Card {String(currentIndex + 1).padStart(2, "0")}</span>
+          </div>
+          <div className="sort-item-visual" data-tone={currentIndex % 4}>
+            <span className="sort-orbit sort-orbit-one" aria-hidden="true">✦</span>
+            <span className="sort-orbit sort-orbit-two" aria-hidden="true" />
+            <GameIllustration label={active.label} />
           </div>
           <strong>{active.label}</strong>
-          <span className="sort-swipe-tip">Tap a bucket or drag card left / right</span>
+          <span className="sort-swipe-tip"><ArrowLeft size={13} aria-hidden="true" /> Swipe or tap a choice <ArrowRight size={13} aria-hidden="true" /></span>
           <div className="sort-bucket-buttons">
             <button
               type="button"
@@ -419,8 +523,9 @@ function MatchGame({
                     setWrongMsg(null);
                   }}
                 >
-                  {isMatched ? <CheckCircle2 size={14} aria-hidden="true" /> : <ItemIcon label={pair.left} size={14} />}
+                  <GameIllustration label={pair.left} />
                   <span>{pair.left}</span>
+                  {isMatched && <CheckCircle2 size={16} aria-hidden="true" />}
                 </button>
               );
             })}
@@ -507,6 +612,7 @@ function SequenceGame({
             className={`sequence-item${checked === true ? " is-correct" : checked === false && stepIdx === pos ? " is-correct" : ""}`}
           >
             <span className="sequence-pos">{pos + 1}</span>
+            <GameIllustration label={game.steps[stepIdx]} />
             <span className="sequence-text">{game.steps[stepIdx]}</span>
             <div className="sequence-arrows">
               <button
@@ -576,7 +682,7 @@ function ScenarioGame({
   return (
     <div className="mini-game-body">
       <div className="scenario-story-pill">
-        <Lightbulb size={15} aria-hidden="true" />
+        <span className="scenario-story-icon"><Lightbulb size={26} aria-hidden="true" /></span>
         <span>Pick the smartest move below</span>
       </div>
       <div className="scenario-options">
@@ -588,6 +694,7 @@ function ScenarioGame({
             onClick={(e) => handleChoose(idx, e.currentTarget)}
           >
             <span className="scenario-letter">{String.fromCharCode(65 + idx)}</span>
+            <GameIllustration label={opt.label} />
             <span>{opt.label}</span>
           </button>
         ))}

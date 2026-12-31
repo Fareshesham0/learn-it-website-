@@ -1274,3 +1274,93 @@ h1, h2, h3 { overflow-wrap: break-word; }
   .page-main { padding-block: 0; }
   h1, h2, h3 { break-after: avoid; }
 }
+
+/* Lesson games */
+.mini-game-card {
+  border: 1px solid color-mix(in srgb, #7264ef 55%, var(--line));
+  border-radius: 22px;
+  background: radial-gradient(ellipse at top right, rgba(113, 82, 245, .13), transparent 48%), var(--surface);
+  box-shadow: 0 12px 32px rgba(65, 57, 150, .10);
+  padding: clamp(14px, 2.5vw, 24px);
+}
+.mini-game-title-row .eyebrow { color: var(--color-blue-text); letter-spacing: .09em; font-weight: 850; }
+.mini-game-title-row h3 { font-size: clamp(21px, 3vw, 28px); letter-spacing: -.04em; line-height: 1.15; }
+.mini-game-badge-icon {
+  width: 48px; height: 48px; border-radius: 15px; color: white;
+  background: linear-gradient(145deg, #6848e8, #2856df);
+  box-shadow: 0 5px 0 #3637a6, 0 9px 18px rgba(78, 64, 211, .25);
+}
+.mini-game-prompt { font-size: 15px; margin: 12px 0 17px; }
+.mini-game-progress-track { height: 10px; border: 0; background: color-mix(in srgb, #7969ef 15%, var(--surface)); }
+.mini-game-progress-fill { background: linear-gradient(90deg, #26c5e9, #6655ef, #d05ddc); }
+.mini-game-hud-pills .sort-progress-pill { background: #e5e2ff; color: #393097; padding: 4px 11px; }
+.mini-game-body { gap: 15px; }
+.mini-game-card .sort-active-item {
+  position: relative; isolation: isolate; overflow: hidden;
+  padding: 34px 18px 20px; gap: 9px; border: 1px solid #6665d7; border-radius: 19px;
+  background: radial-gradient(ellipse at 50% 23%, rgba(119, 100, 255, .42), transparent 52%),
+    linear-gradient(145deg, #20204e, #173968);
+  color: #fff;
+}
+.sort-active-item::before {
+  content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(190, 205, 255, .08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(190, 205, 255, .08) 1px, transparent 1px);
+  background-size: 23px 23px;
+  mask-image: linear-gradient(to bottom, black, transparent 95%);
+}
+.sort-card-kicker { position: absolute; top: 12px; left: 14px; color: #d5d9ff; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .12em; }
+.sort-card-kicker span { display: inline-block; padding: 3px 9px; border: 1px solid rgba(189, 192, 255, .32); border-radius: 999px; background: rgba(28, 32, 77, .65); }
+.sort-item-visual { position: relative; width: min(210px, 75%); height: 120px; margin: 2px 0; }
+.sort-item-visual::before {
+  content: ""; position: absolute; inset: 8px 20px; border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(105, 199, 255, .38), rgba(122, 93, 255, .1) 60%, transparent 72%);
+}
+.sort-item-visual .game-illustration { position: relative; z-index: 1; width: 155px; height: 108px; color: #d1dcff; background: none; border: 0; filter: drop-shadow(0 8px 5px rgba(8, 15, 49, .35)); }
+.game-illustration { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border: 1px solid rgba(108, 104, 234, .27); border-radius: 10px; background: rgba(107, 99, 238, .13); color: var(--color-blue-text); }
+.game-illustration svg { max-width: 100%; max-height: 100%; }
+.game-illustration svg[viewBox="0 0 120 86"] { width: 100%; height: 100%; }
+.sort-orbit { position: absolute; color: #ffca63; pointer-events: none; }
+.sort-orbit-one { left: 4%; top: 23%; font-size: 21px; }
+.sort-orbit-two { right: 5%; bottom: 18%; width: 9px; height: 9px; border-radius: 3px; background: #7fe5ff; transform: rotate(35deg); }
+.sort-active-item > strong { font-size: clamp(23px, 3.5vw, 34px); font-weight: 850; letter-spacing: -.045em; line-height: 1.1; color: #fff; }
+.sort-active-item .sort-swipe-tip { display: inline-flex; align-items: center; gap: 6px; color: #d5ddff; font-size: 12px; }
+.sort-bucket-buttons { width: min(540px, 100%); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 5px; }
+.sort-choice-btn { justify-content: center; min-height: 48px; padding: 8px 10px; line-height: 1.2; }
+.sort-choice-btn.is-bucket-a, .sort-choice-btn.is-bucket-a:hover, .sort-choice-btn.is-bucket-a.is-hovered {
+  background: #65ddf5; border-color: #a0efff; color: #12314b; box-shadow: 0 4px 0 #2497bd;
+}
+.sort-choice-btn.is-bucket-b, .sort-choice-btn.is-bucket-b:hover, .sort-choice-btn.is-bucket-b.is-hovered {
+  background: #c5a9ff; border-color: #dfceff; color: #32205f; box-shadow: 0 4px 0 #8963d8;
+}
+.sort-choice-btn:active { translate: 0 3px; box-shadow: none !important; }
+.sort-bucket-box { border-style: solid; border-radius: 14px; min-height: 64px; }
+.sort-bucket-box.is-bucket-a { background: color-mix(in srgb, #31c8ef 9%, var(--surface)); }
+.sort-bucket-box.is-bucket-b { background: color-mix(in srgb, #a975ff 10%, var(--surface)); }
+.match-tile, .sequence-item, .scenario-option { border-radius: 14px; border-color: color-mix(in srgb, #8174ea 28%, var(--line)); }
+.match-tile .game-illustration, .sequence-item .game-illustration { width: 44px; height: 38px; }
+.match-tile .game-illustration svg:not([viewBox="0 0 120 86"]), .sequence-item .game-illustration svg:not([viewBox="0 0 120 86"]) { width: 22px; height: 22px; }
+.scenario-story-pill { gap: 10px; padding: 8px 15px 8px 8px; color: var(--color-text); background: color-mix(in srgb, #8366f5 14%, var(--surface)); border-color: rgba(125, 98, 238, .4); font-size: 14px; }
+.scenario-story-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: #30225f; background: #d7c4ff; }
+.scenario-letter, .sequence-pos { background: #e5e2ff; color: #393097; }
+@media (max-width: 520px) {
+  .mini-game-header { flex-wrap: wrap; }
+  .mini-game-header-actions { margin-left: auto; }
+  .sort-bucket-buttons { gap: 8px; }
+  .sort-choice-btn { font-size: 12px; }
+  .mini-game-card .sort-active-item { padding-inline: 10px; }
+  .sequence-item .game-illustration { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mini-game-card *, .mini-game-card *::before, .mini-game-card *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}
+.sort-item-visual .game-illustration.is-symbol {
+  width: 86px; height: 86px; border: 1px solid rgba(207, 214, 255, .45);
+  border-radius: 24px; background: linear-gradient(145deg, #6456db, #344aa7);
+  color: #fff; transform: rotate(-6deg); box-shadow: 0 7px 0 rgba(17, 22, 71, .5);
+}
+.sort-item-visual[data-tone="1"] .game-illustration.is-symbol { background: linear-gradient(145deg, #087fa8, #3058b4); }
+.sort-item-visual[data-tone="2"] .game-illustration.is-symbol { background: linear-gradient(145deg, #9153c8, #5141ad); }
+.sort-item-visual[data-tone="3"] .game-illustration.is-symbol { background: linear-gradient(145deg, #b36a20, #8a3e72); }
+.scenario-option .game-illustration { width: 38px; height: 34px; }
+.scenario-option .game-illustration.is-symbol svg { width: 20px; height: 20px; }
